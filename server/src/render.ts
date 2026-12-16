@@ -86,3 +86,63 @@ export function renderHash(input: {
 }): string {
   return sha256(JSON.stringify({ v: RENDER_VERSION, ...input }));
 }
+
+/** Haalt lengte en beeldformaat van een video op met ffprobe. Geeft null als het geen bruikbare video is. */
+export async function probeVideo(file: string): Promise<{ durationMs: number; width: number; height: number } | null> {
+  try {
+    const { stdout } = await run("ffprobe", [
+      "-v", "error", "-select_streams", "v:0",
+      "-show_entries", "stream=width,height,codec_type:format=duration",
+      "-of", "json", file,
+    ]);
+    const info = JSON.parse(stdout);
+    const stream = info.streams?.[0];
+    const duration = Number(info.format?.duration);
+    if (stream?.codec_type !== "video" || !(duration > 0) || !stream.width) return null;
+    return { durationMs: Math.round(duration * 1000), width: stream.width, height: stream.height };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Zet een geüploade video om naar een clip voor de speler: 1920x1080 (met zwarte randen als
+ * de verhouding anders is), 30 fps, H.264 zonder geluid, met fade, `durationS` seconden lang
+ * (een kortere video wordt herhaald).
+ */
+export async function videoToClip(input: string, durationS: number): Promise<Buffer> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "signage-video-"));
+  try {
+    const output = path.join(dir, "clip.mp4");
+    const fade = `fade=t=in:st=0:d=${FADE_S},fade=t=out:st=${Math.max(0, durationS - FADE_S).toFixed(2)}:d=${FADE_S}`;
+    await run(
+      "ffmpeg",
+      [
+        "-y", "-loglevel", "error",
+        // Herhalen als de dia langer moet duren dan de video zelf.
+        "-stream_loop", "-1", "-i", input,
+        "-t", durationS.toFixed(2),
+        "-vf", `scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=decrease,pad=${WIDTH}:${HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${FPS},${fade},format=yuv420p`,
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+        "-profile:v", "high", "-level", "4.1",
+        "-movflags", "+faststart", "-an",
+        output,
+      ],
+      { maxBuffer: 1024 * 1024 },
+    );
+    return await fs.readFile(output);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** Eén beeld uit de video (na 1 seconde, of het eerste beeld bij kortere video's) als PNG. */
+export async function videoFrame(input: string, durationMs: number): Promise<Buffer> {
+  const at = durationMs > 2000 ? "1" : "0";
+  const { stdout } = await run(
+    "ffmpeg",
+    ["-loglevel", "error", "-ss", at, "-i", input, "-frames:v", "1", "-vf", `scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=decrease,pad=${WIDTH}:${HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=black`, "-f", "image2pipe", "-c:v", "png", "-"],
+    { encoding: "buffer", maxBuffer: 50 * 1024 * 1024 },
+  );
+  return stdout as unknown as Buffer;
+}
