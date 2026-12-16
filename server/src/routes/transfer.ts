@@ -1,0 +1,177 @@
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { sha256 } from "../auth.js";
+import type { Db } from "../db.js";
+import { detectImageType, mediaPath, writeAtomic } from "../storage.js";
+import { getTemplate, templates } from "../templates.js";
+import { go, uuid } from "./common.js";
+
+/**
+ * Een presentatie exporteren als één JSON-bestand (dia's, gebruikte afbeeldingen en de
+ * huisstijl) en weer importeren, bijvoorbeeld in een andere organisatie of op een nieuwe server.
+ */
+
+export const EXPORT_FORMAT = "signage-presentation";
+
+const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable();
+
+export const exportSchema = z.object({
+  format: z.literal(EXPORT_FORMAT),
+  version: z.literal(1),
+  presentation: z.object({ name: z.string().trim().min(1).max(100), default_duration_s: z.number().int().min(3).max(600) }),
+  brand: z.object({ primary: color, accent: color, logo: z.string().max(100).nullable() }).nullable(),
+  slides: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1).max(100),
+        template: z.enum(Object.keys(templates) as [string, ...string[]]),
+        fields: z.record(z.string().max(100), z.string().max(4000)),
+        enabled: z.boolean(),
+        show_from: date,
+        show_until: date,
+        duration_s: z.number().int().min(3).max(600).nullable(),
+      }),
+    )
+    .max(200),
+  media: z.record(z.string().max(100), z.object({ filename: z.string().max(200), data: z.string() })).refine((m) => Object.keys(m).length <= 50, "te veel afbeeldingen"),
+});
+
+export type PresentationExport = z.infer<typeof exportSchema>;
+
+export async function exportPresentation(db: Db, orgId: string, presentationId: string): Promise<PresentationExport | null> {
+  const pres = (await db.query("SELECT name, default_duration_s FROM presentations WHERE id = $1 AND org_id = $2", [presentationId, orgId])).rows[0];
+  if (!pres) return null;
+  const org = (await db.query("SELECT brand_primary, brand_accent, logo_media_id FROM organizations WHERE id = $1", [orgId])).rows[0];
+  const { rows: slides } = await db.query(
+    "SELECT label, template, fields, enabled, show_from, show_until, duration_s FROM slides WHERE presentation_id = $1 ORDER BY position",
+    [presentationId],
+  );
+
+  // Alleen de afbeeldingen die in deze presentatie of als logo gebruikt worden.
+  const mediaIds = new Set<string>(org.logo_media_id ? [org.logo_media_id] : []);
+  for (const s of slides)
+    for (const f of getTemplate(s.template).fields) if (f.kind === "image" && s.fields[f.name]) mediaIds.add(s.fields[f.name]);
+  const media: PresentationExport["media"] = {};
+  if (mediaIds.size) {
+    const { rows } = await db.query("SELECT id, filename, stored_name FROM media WHERE org_id = $1 AND id = ANY($2::uuid[])", [orgId, [...mediaIds]]);
+    for (const m of rows) media[m.id] = { filename: m.filename, data: (await fs.readFile(mediaPath(m.stored_name))).toString("base64") };
+  }
+  return {
+    format: EXPORT_FORMAT,
+    version: 1,
+    presentation: { name: pres.name, default_duration_s: pres.default_duration_s },
+    brand: { primary: org.brand_primary, accent: org.brand_accent, logo: org.logo_media_id && media[org.logo_media_id] ? org.logo_media_id : null },
+    slides,
+    media,
+  };
+}
+
+export async function importPresentation(db: Db, orgId: string, data: PresentationExport, opts: { applyBrand: boolean }): Promise<string> {
+  // Eerst alle afbeeldingen controleren, zodat een fout niets half achterlaat.
+  const decoded = new Map<string, { filename: string; buf: Buffer; type: NonNullable<ReturnType<typeof detectImageType>> }>();
+  for (const [ref, m] of Object.entries(data.media)) {
+    const buf = Buffer.from(m.data, "base64");
+    const type = detectImageType(buf);
+    if (!type) throw new Error(`Afbeelding ${m.filename} is geen PNG of JPEG`);
+    decoded.set(ref, { filename: m.filename, buf, type });
+  }
+
+  const written: string[] = [];
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    const newIds = new Map<string, string>();
+    for (const [ref, m] of decoded) {
+      const storedName = `${crypto.randomUUID()}.${m.type.ext}`;
+      await writeAtomic(mediaPath(storedName), m.buf);
+      written.push(storedName);
+      const { rows } = await client.query("INSERT INTO media (org_id, filename, stored_name, mime, sha256) VALUES ($1, $2, $3, $4, $5) RETURNING id", [
+        orgId,
+        m.filename,
+        storedName,
+        m.type.mime,
+        sha256(m.buf),
+      ]);
+      newIds.set(ref, rows[0].id);
+    }
+
+    const name = data.presentation.name;
+    const { rows } = await client.query("INSERT INTO presentations (org_id, name, default_duration_s) VALUES ($1, $2, $3) RETURNING id", [
+      orgId,
+      name,
+      data.presentation.default_duration_s,
+    ]);
+    const presentationId: string = rows[0].id;
+    for (const [i, s] of data.slides.entries()) {
+      const def = getTemplate(s.template);
+      const fields: Record<string, string> = {};
+      for (const f of def.fields) {
+        const value = s.fields[f.name];
+        if (!value) continue;
+        if (f.kind === "image") {
+          const id = newIds.get(value);
+          if (id) fields[f.name] = id; // verwijzing naar een afbeelding die niet in het bestand zit: weglaten
+        } else fields[f.name] = value;
+      }
+      await client.query(
+        `INSERT INTO slides (org_id, presentation_id, position, label, template, fields, enabled, show_from, show_until, duration_s)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [orgId, presentationId, i, s.label, s.template, fields, s.enabled, s.show_from, s.show_until, s.duration_s],
+      );
+    }
+
+    if (opts.applyBrand && data.brand) {
+      await client.query("UPDATE organizations SET brand_primary = $2, brand_accent = $3, logo_media_id = coalesce($4, logo_media_id) WHERE id = $1", [
+        orgId,
+        data.brand.primary.toLowerCase(),
+        data.brand.accent.toLowerCase(),
+        data.brand.logo ? (newIds.get(data.brand.logo) ?? null) : null,
+      ]);
+      await client.query("UPDATE slides SET render_status = 'pending', updated_at = now() WHERE org_id = $1", [orgId]);
+    }
+    await client.query("COMMIT");
+    return presentationId;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    await Promise.all(written.map((f) => fs.rm(mediaPath(f), { force: true })));
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function transferRoutes(app: FastifyInstance, { db }: { db: Db }) {
+  app.get<{ Params: { id: string } }>("/presentations/:id/export.json", async (req, reply) => {
+    if (!uuid.safeParse(req.params.id).success) return reply.code(404).send("Niet gevonden");
+    const data = await exportPresentation(db, req.user!.orgId, req.params.id);
+    if (!data) return reply.code(404).send("Niet gevonden");
+    const filename = data.presentation.name.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-") || "presentatie";
+    return reply.header("content-disposition", `attachment; filename="${filename}.json"`).type("application/json").send(JSON.stringify(data, null, 2));
+  });
+
+  app.post("/presentations/import", async (req, reply) => {
+    let json: string | null = null;
+    let applyBrand = false;
+    for await (const part of req.parts()) {
+      if (part.type === "file") {
+        const buf = await part.toBuffer().catch(() => null);
+        if (!buf || part.file.truncated) return go(reply, "/presentations", "Het bestand is te groot (maximaal 20 MB).");
+        json = buf.toString("utf8");
+      } else if (part.fieldname === "applyBrand") applyBrand = part.value === "1";
+    }
+    if (!json) return go(reply, "/presentations", "Kies een exportbestand.");
+    let parsed: PresentationExport;
+    try {
+      parsed = exportSchema.parse(JSON.parse(json));
+    } catch {
+      return go(reply, "/presentations", "Dit is geen geldig exportbestand van een presentatie.");
+    }
+    // De huisstijl is van de hele organisatie; alleen een beheerder mag die overschrijven.
+    const id = await importPresentation(db, req.user!.orgId, parsed, { applyBrand: applyBrand && req.user!.role === "admin" }).catch((err: Error) => err);
+    if (id instanceof Error) return go(reply, "/presentations", `Importeren mislukt: ${id.message}`);
+    return go(reply, `/presentations/${id}`, `Geïmporteerd: ${parsed.slides.length} dia's. Ze worden nu gemaakt.`);
+  });
+}
