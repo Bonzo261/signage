@@ -56,6 +56,15 @@ function img(src: string, style: Style): El {
 const INK = "#1b2430";
 const MUTED = "#5b6675";
 
+/** Logo op een wit vlak, zodat een logo met donkere tekst ook op de hoofdkleur leesbaar is. */
+function logoBadge(src: string, height: number): El {
+  return h(
+    "div",
+    { display: "flex", alignItems: "center", backgroundColor: "#ffffff", borderRadius: Math.round(height / 4), padding: `${Math.round(height / 8)}px ${Math.round(height / 4)}px` },
+    img(src, { height, objectFit: "contain" }),
+  );
+}
+
 function footer(brand: Brand): El {
   return h(
     "div",
@@ -64,13 +73,13 @@ function footer(brand: Brand): El {
       alignItems: "center",
       justifyContent: "space-between",
       height: 120,
-      padding: "0 80px",
+      padding: "0 100px 0 128px",
       backgroundColor: brand.primary,
       color: "#ffffff",
       fontSize: 40,
       fontWeight: 700,
     },
-    brand.logo ? img(brand.logo, { height: 80, objectFit: "contain" }) : h("div", { display: "flex" }, brand.orgName),
+    brand.logo ? logoBadge(brand.logo, 76) : h("div", { display: "flex" }, brand.orgName),
     brand.logo ? h("div", { display: "flex" }, brand.orgName) : null,
   );
 }
@@ -245,7 +254,7 @@ const mededeling: TemplateDef = {
       h("div", { display: "flex", width: 160, height: 16, borderRadius: 8, backgroundColor: brand.accent, marginBottom: 60 }),
       h("div", { display: "flex", justifyContent: "center", maxWidth: 1600, fontSize: fitFontSize((f.headline ?? "").length * 3, 120, 72), fontWeight: 700, lineHeight: 1.1 }, f.headline ?? ""),
       f.subline ? h("div", { display: "flex", justifyContent: "center", maxWidth: 1500, fontSize: 52, marginTop: 48, opacity: 0.9 }, f.subline) : null,
-      brand.logo ? img(brand.logo, { height: 110, marginTop: 90, objectFit: "contain" }) : null,
+      brand.logo ? h("div", { display: "flex", marginTop: 90 }, logoBadge(brand.logo, 110)) : null,
     );
   },
 };
