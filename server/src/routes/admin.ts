@@ -1,0 +1,552 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { z } from "zod";
+import { SESSION_COOKIE, createSession, deleteSession, getSessionUser, sha256, verifyPassword, type SessionUser } from "../auth.js";
+import { config } from "../config.js";
+import type { Db } from "../db.js";
+import { createOrganization } from "../orgs.js";
+import { normalizePairingCode } from "../pairing.js";
+import { todayIn } from "../playlist.js";
+import { mediaPath, previewPath, writeAtomic } from "../storage.js";
+import { getTemplate, templates } from "../templates.js";
+import { html, layout, raw, type Raw } from "../views.js";
+
+declare module "fastify" {
+  interface FastifyRequest {
+    user: SessionUser | null;
+  }
+}
+
+const ALLOWED_IMAGE_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg" };
+const DAY_NAMES = ["ma", "di", "wo", "do", "vr", "za", "zo"];
+
+function send(reply: FastifyReply, req: FastifyRequest, title: string, body: Raw, refresh?: number) {
+  const flash = typeof (req.query as Record<string, unknown>)?.msg === "string" ? String((req.query as Record<string, string>).msg) : null;
+  return reply.type("text/html; charset=utf-8").send(layout({ title, user: req.user, body, flash, refresh }));
+}
+
+const go = (reply: FastifyReply, url: string, msg?: string) => reply.redirect(msg ? `${url}?msg=${encodeURIComponent(msg)}` : url, 303);
+
+const uuid = z.string().uuid();
+const optDate = z.preprocess((v) => (v === "" ? null : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable());
+const optInt = (min: number, max: number) => z.preprocess((v) => (v === "" || v === undefined ? null : Number(v)), z.number().int().min(min).max(max).nullable());
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+function slideState(s: { enabled: boolean; show_from: string | null; show_until: string | null; render_status: string }, today: string) {
+  if (!s.enabled) return html`<span class="badge">Uit</span>`;
+  if (s.show_until && s.show_until < today) return html`<span class="badge warn">Verlopen</span>`;
+  if (s.show_from && s.show_from > today) return html`<span class="badge warn">Vanaf ${s.show_from}</span>`;
+  if (s.render_status === "error") return html`<span class="badge err">Fout bij renderen</span>`;
+  if (s.render_status !== "done") return html`<span class="badge warn">Wordt gemaakt…</span>`;
+  return html`<span class="badge ok">Op het scherm</span>`;
+}
+
+export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
+  app.decorateRequest("user", null);
+
+  app.addHook("preHandler", async (req, reply) => {
+    req.user = await getSessionUser(db, req.cookies[SESSION_COOKIE]);
+    const open = ["/login", "/signup"].includes(req.routeOptions.url ?? "");
+    if (!req.user && !open) return go(reply, "/login");
+  });
+
+  const setSessionCookie = (reply: FastifyReply, token: string) =>
+    reply.setCookie(SESSION_COOKIE, token, { path: "/", httpOnly: true, sameSite: "lax", secure: config.secureCookies, maxAge: 30 * 86400 });
+
+  // ---------- Inloggen en aanmelden ----------
+
+  app.get("/login", async (req, reply) => {
+    if (req.user) return go(reply, "/presentations");
+    return send(
+      reply,
+      req,
+      "Inloggen",
+      html`<div class="card" style="max-width:420px;margin:40px auto"><h1>Inloggen</h1>
+      <form method="post" action="/login"><label for="email">E-mailadres</label><input id="email" type="email" name="email" required autofocus>
+      <label for="password">Wachtwoord</label><input id="password" type="password" name="password" required>
+      <p><button type="submit">Inloggen</button></p></form>
+      ${config.allowSignup ? html`<p class="muted">Nog geen account? <a href="/signup">Maak een organisatie aan</a>.</p>` : ""}</div>`,
+    );
+  });
+
+  app.post("/login", async (req, reply) => {
+    const body = z.object({ email: z.string(), password: z.string() }).safeParse(req.body);
+    if (!body.success) return go(reply, "/login", "Vul je e-mailadres en wachtwoord in.");
+    const { rows } = await db.query("SELECT id, password_hash FROM users WHERE email = lower($1)", [body.data.email.trim()]);
+    // Altijd een hash vergelijken, ook als de gebruiker niet bestaat, zodat de responstijd niets verraadt.
+    const ok = await verifyPassword(body.data.password, rows[0]?.password_hash ?? "$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvali");
+    if (!rows[0] || !ok) return go(reply, "/login", "E-mailadres of wachtwoord klopt niet.");
+    setSessionCookie(reply, await createSession(db, rows[0].id));
+    return go(reply, "/presentations");
+  });
+
+  app.post("/logout", async (req, reply) => {
+    await deleteSession(db, req.cookies[SESSION_COOKIE]);
+    reply.clearCookie(SESSION_COOKIE, { path: "/" });
+    return go(reply, "/login");
+  });
+
+  app.get("/signup", async (req, reply) => {
+    if (!config.allowSignup) return reply.code(404).send("Aanmelden staat uit");
+    return send(
+      reply,
+      req,
+      "Organisatie aanmaken",
+      html`<div class="card" style="max-width:480px;margin:40px auto"><h1>Organisatie aanmaken</h1>
+      <form method="post" action="/signup">
+      <label for="orgName">Naam van de organisatie</label><input id="orgName" type="text" name="orgName" required placeholder="Zwemschool De Golf">
+      <label for="userName">Jouw naam</label><input id="userName" type="text" name="userName" required>
+      <label for="email">E-mailadres</label><input id="email" type="email" name="email" required>
+      <label for="password">Wachtwoord</label><input id="password" type="password" name="password" required minlength="10">
+      <div class="help">Minstens 10 tekens.</div>
+      <p><button type="submit">Aanmaken</button></p></form></div>`,
+    );
+  });
+
+  app.post("/signup", async (req, reply) => {
+    if (!config.allowSignup) return reply.code(404).send("Aanmelden staat uit");
+    const body = z
+      .object({ orgName: z.string().trim().min(2).max(100), userName: z.string().trim().min(1).max(100), email: z.string().trim().email(), password: z.string().min(10).max(200) })
+      .safeParse(req.body);
+    if (!body.success) return go(reply, "/signup", "Controleer de velden; het wachtwoord moet minstens 10 tekens hebben.");
+    const exists = await db.query("SELECT 1 FROM users WHERE email = lower($1)", [body.data.email]);
+    if (exists.rowCount) return go(reply, "/signup", "Er bestaat al een account met dit e-mailadres.");
+    const { userId } = await createOrganization(db, body.data);
+    setSessionCookie(reply, await createSession(db, userId));
+    return go(reply, "/presentations", "Welkom! Je organisatie heeft vier basisdia's gekregen. Pas de tekst aan en zet ze aan.");
+  });
+
+  app.get("/", async (_req, reply) => go(reply, "/presentations"));
+
+  // ---------- Presentaties ----------
+
+  app.get("/presentations", async (req, reply) => {
+    const { rows } = await db.query(
+      `SELECT p.id, p.name, p.default_duration_s, count(s.id)::int AS slides, count(s.id) FILTER (WHERE s.enabled)::int AS enabled
+         FROM presentations p LEFT JOIN slides s ON s.presentation_id = p.id
+        WHERE p.org_id = $1 GROUP BY p.id ORDER BY p.created_at`,
+      [req.user!.orgId],
+    );
+    return send(
+      reply,
+      req,
+      "Presentaties",
+      html`<h1>Presentaties</h1>
+      ${rows.map(
+        (p) => html`<div class="card row"><div class="grow"><a href="/presentations/${p.id}"><strong>${p.name}</strong></a>
+          <div class="muted">${p.enabled} van ${p.slides} dia's aan · ${p.default_duration_s} seconden per dia</div></div>
+          <a class="btn secondary" href="/presentations/${p.id}">Openen</a></div>`,
+      )}
+      <h2>Nieuwe presentatie</h2>
+      <form class="card row" method="post" action="/presentations"><input class="grow" type="text" name="name" required placeholder="Naam, bijvoorbeeld Diplomadag" style="width:auto">
+      <button type="submit">Aanmaken</button></form>`,
+    );
+  });
+
+  app.post("/presentations", async (req, reply) => {
+    const body = z.object({ name: z.string().trim().min(1).max(100) }).safeParse(req.body);
+    if (!body.success) return go(reply, "/presentations", "Geef de presentatie een naam.");
+    const { rows } = await db.query("INSERT INTO presentations (org_id, name) VALUES ($1, $2) RETURNING id", [req.user!.orgId, body.data.name]);
+    return go(reply, `/presentations/${rows[0].id}`);
+  });
+
+  async function loadPresentation(req: FastifyRequest, id: string) {
+    if (!uuid.safeParse(id).success) return null;
+    const { rows } = await db.query("SELECT * FROM presentations WHERE id = $1 AND org_id = $2", [id, req.user!.orgId]);
+    return rows[0] ?? null;
+  }
+
+  app.get<{ Params: { id: string } }>("/presentations/:id", async (req, reply) => {
+    const pres = await loadPresentation(req, req.params.id);
+    if (!pres) return reply.code(404).send("Niet gevonden");
+    const { rows: slides } = await db.query("SELECT * FROM slides WHERE presentation_id = $1 ORDER BY position", [pres.id]);
+    const today = todayIn(config.timezone);
+    const busy = slides.some((s) => s.render_status === "pending" || s.render_status === "rendering");
+    return send(
+      reply,
+      req,
+      pres.name,
+      html`<p><a href="/presentations">← Presentaties</a></p><h1>${pres.name}</h1>
+      ${busy ? html`<p class="muted">Dia's worden gemaakt; deze pagina ververst vanzelf.</p>` : ""}
+      ${slides.map(
+        (s, i) => html`<div class="card row slide ${s.enabled ? "" : "off"}">
+          <a href="/slides/${s.id}"><img class="thumb" src="/slides/${s.id}/preview.png?v=${s.render_hash ?? "none"}" alt=""></a>
+          <div class="grow"><a href="/slides/${s.id}"><strong>${s.label}</strong></a> ${slideState(s, today)}
+            <div class="muted">${getTemplate(s.template).label} · ${s.duration_s ?? pres.default_duration_s} s
+            ${s.show_from || s.show_until ? html` · tonen ${s.show_from ? html`vanaf ${s.show_from} ` : ""}${s.show_until ? html`t/m ${s.show_until}` : ""}` : ""}</div>
+            ${s.render_status === "error" ? html`<div class="help">${s.render_error}</div>` : ""}</div>
+          <form class="inline" method="post" action="/slides/${s.id}/toggle"><button class="secondary" type="submit">${s.enabled ? "Uitzetten" : "Aanzetten"}</button></form>
+          <form class="inline" method="post" action="/slides/${s.id}/move"><input type="hidden" name="dir" value="up"><button class="secondary" type="submit" ${i === 0 ? raw("disabled") : ""} aria-label="Omhoog">↑</button></form>
+          <form class="inline" method="post" action="/slides/${s.id}/move"><input type="hidden" name="dir" value="down"><button class="secondary" type="submit" ${i === slides.length - 1 ? raw("disabled") : ""} aria-label="Omlaag">↓</button></form>
+        </div>`,
+      )}
+      <h2>Dia toevoegen</h2>
+      <form class="card" method="post" action="/presentations/${pres.id}/slides">
+        <label for="template">Soort dia</label><select id="template" name="template">${Object.values(templates).map((t) => html`<option value="${t.id}">${t.label}: ${t.description}</option>`)}</select>
+        <label for="label">Naam (alleen voor jezelf)</label><input id="label" type="text" name="label" required placeholder="Bijvoorbeeld Zomerrooster">
+        <p><button type="submit">Toevoegen</button></p></form>
+      <h2>Instellingen</h2>
+      <form class="card" method="post" action="/presentations/${pres.id}">
+        <label for="name">Naam</label><input id="name" type="text" name="name" value="${pres.name}" required>
+        <label for="dur">Standaardduur per dia (seconden)</label><input id="dur" type="number" name="default_duration_s" min="3" max="600" value="${pres.default_duration_s}">
+        <p><button type="submit">Opslaan</button></p></form>
+      <form method="post" action="/presentations/${pres.id}/delete" onsubmit="return confirm('Presentatie en alle dia\\'s verwijderen?')"><button class="danger" type="submit">Presentatie verwijderen</button></form>`,
+      busy ? 5 : undefined,
+    );
+  });
+
+  app.post<{ Params: { id: string } }>("/presentations/:id", async (req, reply) => {
+    const pres = await loadPresentation(req, req.params.id);
+    if (!pres) return reply.code(404).send("Niet gevonden");
+    const body = z.object({ name: z.string().trim().min(1).max(100), default_duration_s: z.coerce.number().int().min(3).max(600) }).safeParse(req.body);
+    if (!body.success) return go(reply, `/presentations/${pres.id}`, "Controleer de naam en de duur (3 tot 600 seconden).");
+    await db.query("UPDATE presentations SET name = $2, default_duration_s = $3 WHERE id = $1", [pres.id, body.data.name, body.data.default_duration_s]);
+    if (body.data.default_duration_s !== pres.default_duration_s) {
+      await db.query("UPDATE slides SET render_status = 'pending', updated_at = now() WHERE presentation_id = $1 AND duration_s IS NULL", [pres.id]);
+    }
+    return go(reply, `/presentations/${pres.id}`, "Opgeslagen.");
+  });
+
+  app.post<{ Params: { id: string } }>("/presentations/:id/delete", async (req, reply) => {
+    const pres = await loadPresentation(req, req.params.id);
+    if (!pres) return reply.code(404).send("Niet gevonden");
+    await db.query("DELETE FROM presentations WHERE id = $1", [pres.id]);
+    return go(reply, "/presentations", "Presentatie verwijderd.");
+  });
+
+  app.post<{ Params: { id: string } }>("/presentations/:id/slides", async (req, reply) => {
+    const pres = await loadPresentation(req, req.params.id);
+    if (!pres) return reply.code(404).send("Niet gevonden");
+    const body = z.object({ template: z.enum(Object.keys(templates) as [string, ...string[]]), label: z.string().trim().min(1).max(100) }).safeParse(req.body);
+    if (!body.success) return go(reply, `/presentations/${pres.id}`, "Kies een soort dia en geef hem een naam.");
+    const { rows } = await db.query(
+      `INSERT INTO slides (org_id, presentation_id, position, label, template, enabled)
+       VALUES ($1, $2, (SELECT coalesce(max(position) + 1, 0) FROM slides WHERE presentation_id = $2), $3, $4, false) RETURNING id`,
+      [req.user!.orgId, pres.id, body.data.label, body.data.template],
+    );
+    return go(reply, `/slides/${rows[0].id}`, "Vul de dia in en zet hem aan.");
+  });
+
+  // ---------- Dia's ----------
+
+  async function loadSlide(req: FastifyRequest, id: string) {
+    if (!uuid.safeParse(id).success) return null;
+    const { rows } = await db.query(
+      "SELECT s.*, p.default_duration_s, p.name AS presentation_name FROM slides s JOIN presentations p ON p.id = s.presentation_id WHERE s.id = $1 AND s.org_id = $2",
+      [id, req.user!.orgId],
+    );
+    return rows[0] ?? null;
+  }
+
+  app.get<{ Params: { id: string } }>("/slides/:id", async (req, reply) => {
+    const s = await loadSlide(req, req.params.id);
+    if (!s) return reply.code(404).send("Niet gevonden");
+    const def = getTemplate(s.template);
+    const { rows: media } = await db.query("SELECT id, filename FROM media WHERE org_id = $1 ORDER BY created_at DESC", [req.user!.orgId]);
+    const field = (f: (typeof def.fields)[number]) => {
+      const value = s.fields[f.name] ?? "";
+      const id = `f_${f.name}`;
+      const input =
+        f.kind === "text"
+          ? html`<input id="${id}" type="text" name="${id}" value="${value}" ${f.required ? raw("required") : ""}>`
+          : f.kind === "image"
+            ? html`<select id="${id}" name="${id}"><option value="">Geen</option>${media.map((m) => html`<option value="${m.id}" ${m.id === value ? raw("selected") : ""}>${m.filename}</option>`)}</select>
+                <div class="help">Nieuwe foto's upload je bij <a href="/media">Media</a>.</div>`
+            : html`<textarea id="${id}" name="${id}">${value}</textarea>`;
+      return html`<label for="${id}">${f.label}</label>${input}${f.help ? html`<div class="help">${f.help}</div>` : ""}`;
+    };
+    return send(
+      reply,
+      req,
+      s.label,
+      html`<p><a href="/presentations/${s.presentation_id}">← ${s.presentation_name}</a></p><h1>${s.label}</h1>
+      <div class="row" style="align-items:flex-start">
+        <form class="card grow" method="post" action="/slides/${s.id}">
+          <label><input type="checkbox" name="enabled" value="1" ${s.enabled ? raw("checked") : ""}> Deze dia staat aan</label>
+          <label for="label">Naam (alleen voor jezelf)</label><input id="label" type="text" name="label" value="${s.label}" required>
+          ${def.fields.map(field)}
+          <div class="row"><div class="grow"><label for="from">Tonen vanaf</label><input id="from" type="date" name="show_from" value="${s.show_from ?? ""}"></div>
+            <div class="grow"><label for="until">Tonen tot en met</label><input id="until" type="date" name="show_until" value="${s.show_until ?? ""}"></div></div>
+          <div class="help">Leeg laten = altijd tonen. Na de einddatum verdwijnt de dia vanzelf van het scherm.</div>
+          <label for="dur">Duur in seconden</label><input id="dur" type="number" name="duration_s" min="3" max="600" value="${s.duration_s ?? ""}" placeholder="${s.default_duration_s} (standaard)">
+          <p><button type="submit">Opslaan</button></p>
+        </form>
+        <div class="card" style="width:420px"><strong>Voorbeeld</strong><img src="/slides/${s.id}/preview.png?v=${s.render_hash ?? "none"}" alt="" style="width:100%;margin-top:8px;border-radius:6px;background:#dde3ea">
+          <div class="muted">${s.render_status === "done" ? "Actueel" : s.render_status === "error" ? html`Fout: ${s.render_error}` : "Wordt bijgewerkt na opslaan…"}</div></div>
+      </div>
+      <form method="post" action="/slides/${s.id}/delete" onsubmit="return confirm('Dia verwijderen?')"><button class="danger" type="submit">Dia verwijderen</button></form>`,
+      s.render_status === "pending" || s.render_status === "rendering" ? 5 : undefined,
+    );
+  });
+
+  app.post<{ Params: { id: string } }>("/slides/:id", async (req, reply) => {
+    const s = await loadSlide(req, req.params.id);
+    if (!s) return reply.code(404).send("Niet gevonden");
+    const def = getTemplate(s.template);
+    const form = req.body as Record<string, string>;
+    const parsed = z
+      .object({ label: z.string().trim().min(1).max(100), show_from: optDate, show_until: optDate, duration_s: optInt(3, 600) })
+      .safeParse(form);
+    if (!parsed.success) return go(reply, `/slides/${s.id}`, "Controleer de datums en de duur (3 tot 600 seconden).");
+    if (parsed.data.show_from && parsed.data.show_until && parsed.data.show_from > parsed.data.show_until)
+      return go(reply, `/slides/${s.id}`, "De einddatum ligt vóór de begindatum.");
+    const fields: Record<string, string> = {};
+    for (const f of def.fields) {
+      const value = String(form[`f_${f.name}`] ?? "").slice(0, 4000);
+      if (f.kind === "image" && value) {
+        const own = await db.query("SELECT 1 FROM media WHERE id = $1 AND org_id = $2", [value, req.user!.orgId]);
+        if (!uuid.safeParse(value).success || !own.rowCount) continue;
+      }
+      if (value) fields[f.name] = f.kind === "text" ? value.trim() : value.replace(/\r\n/g, "\n");
+    }
+    await db.query(
+      `UPDATE slides SET label = $2, fields = $3, enabled = $4, show_from = $5, show_until = $6, duration_s = $7,
+              render_status = 'pending', updated_at = now() WHERE id = $1`,
+      [s.id, parsed.data.label, fields, form.enabled === "1", parsed.data.show_from, parsed.data.show_until, parsed.data.duration_s],
+    );
+    return go(reply, `/slides/${s.id}`, "Opgeslagen. Het voorbeeld wordt bijgewerkt.");
+  });
+
+  app.post<{ Params: { id: string } }>("/slides/:id/toggle", async (req, reply) => {
+    const s = await loadSlide(req, req.params.id);
+    if (!s) return reply.code(404).send("Niet gevonden");
+    await db.query("UPDATE slides SET enabled = NOT enabled WHERE id = $1", [s.id]);
+    return go(reply, `/presentations/${s.presentation_id}`);
+  });
+
+  app.post<{ Params: { id: string } }>("/slides/:id/move", async (req, reply) => {
+    const s = await loadSlide(req, req.params.id);
+    if (!s) return reply.code(404).send("Niet gevonden");
+    const up = (req.body as Record<string, string>)?.dir === "up";
+    const { rows } = await db.query(
+      `SELECT id, position FROM slides WHERE presentation_id = $1 AND position ${up ? "<" : ">"} $2 ORDER BY position ${up ? "DESC" : "ASC"} LIMIT 1`,
+      [s.presentation_id, s.position],
+    );
+    if (rows[0]) {
+      await db.query("UPDATE slides SET position = CASE WHEN id = $1 THEN $4::int ELSE $3::int END WHERE id IN ($1, $2)", [s.id, rows[0].id, s.position, rows[0].position]);
+    }
+    return go(reply, `/presentations/${s.presentation_id}`);
+  });
+
+  app.post<{ Params: { id: string } }>("/slides/:id/delete", async (req, reply) => {
+    const s = await loadSlide(req, req.params.id);
+    if (!s) return reply.code(404).send("Niet gevonden");
+    await db.query("DELETE FROM slides WHERE id = $1", [s.id]);
+    fs.rm(previewPath(s.id), { force: true }, () => {});
+    return go(reply, `/presentations/${s.presentation_id}`, "Dia verwijderd.");
+  });
+
+  app.get<{ Params: { id: string } }>("/slides/:id/preview.png", async (req, reply) => {
+    const s = await loadSlide(req, req.params.id);
+    const file = s ? previewPath(s.id) : null;
+    if (!file || !fs.existsSync(file)) {
+      // Lege grijze 16:9-afbeelding zolang er nog geen voorbeeld is.
+      return reply
+        .type("image/svg+xml")
+        .send('<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"><rect width="100%" height="100%" fill="#dde3ea"/></svg>');
+    }
+    return reply.type("image/png").header("cache-control", "private, max-age=86400").send(fs.createReadStream(file));
+  });
+
+  // ---------- Media ----------
+
+  app.get("/media", async (req, reply) => {
+    const { rows } = await db.query("SELECT id, filename FROM media WHERE org_id = $1 ORDER BY created_at DESC", [req.user!.orgId]);
+    return send(
+      reply,
+      req,
+      "Media",
+      html`<h1>Media</h1>
+      <form class="card" method="post" action="/media" enctype="multipart/form-data">
+        <label for="file">Foto of logo uploaden (PNG of JPEG, maximaal 20 MB)</label><input id="file" type="file" name="file" accept="image/png,image/jpeg" required>
+        <p><button type="submit">Uploaden</button></p></form>
+      <div class="grid">${rows.map(
+        (m) => html`<div class="card"><img src="/media/${m.id}" alt=""><div class="muted" style="word-break:break-all">${m.filename}</div>
+          <form method="post" action="/media/${m.id}/delete"><button class="danger" type="submit">Verwijderen</button></form></div>`,
+      )}</div>`,
+    );
+  });
+
+  app.post("/media", async (req, reply) => {
+    const file = await req.file();
+    if (!file) return go(reply, "/media", "Kies een bestand.");
+    const ext = ALLOWED_IMAGE_TYPES[file.mimetype];
+    const data = await file.toBuffer().catch(() => null);
+    if (!data || file.file.truncated) return go(reply, "/media", "Het bestand is te groot (maximaal 20 MB).");
+    if (!ext) return go(reply, "/media", "Alleen PNG- en JPEG-bestanden worden ondersteund.");
+    // Controleer de echte inhoud, niet alleen wat de browser opgeeft.
+    const isPng = data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    const isJpeg = data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
+    if ((ext === "png" && !isPng) || (ext === "jpg" && !isJpeg)) return go(reply, "/media", "Dit bestand is geen geldige PNG of JPEG.");
+    const storedName = `${crypto.randomUUID()}.${ext}`;
+    await writeAtomic(mediaPath(storedName), data);
+    await db.query("INSERT INTO media (org_id, filename, stored_name, mime, sha256) VALUES ($1, $2, $3, $4, $5)", [
+      req.user!.orgId,
+      file.filename.slice(0, 200),
+      storedName,
+      file.mimetype,
+      sha256(data),
+    ]);
+    return go(reply, "/media", "Geüpload.");
+  });
+
+  app.get<{ Params: { id: string } }>("/media/:id", async (req, reply) => {
+    if (!uuid.safeParse(req.params.id).success) return reply.code(404).send("Niet gevonden");
+    const { rows } = await db.query("SELECT stored_name, mime FROM media WHERE id = $1 AND org_id = $2", [req.params.id, req.user!.orgId]);
+    if (!rows[0]) return reply.code(404).send("Niet gevonden");
+    return reply.type(rows[0].mime).header("cache-control", "private, max-age=86400").send(fs.createReadStream(mediaPath(rows[0].stored_name)));
+  });
+
+  app.post<{ Params: { id: string } }>("/media/:id/delete", async (req, reply) => {
+    if (!uuid.safeParse(req.params.id).success) return reply.code(404).send("Niet gevonden");
+    const orgId = req.user!.orgId;
+    const used = await db.query(
+      `SELECT label FROM slides WHERE org_id = $1 AND EXISTS (SELECT 1 FROM jsonb_each_text(fields) WHERE value = $2)
+       UNION ALL SELECT 'logo in de huisstijl' FROM organizations WHERE id = $1 AND logo_media_id = $2::uuid`,
+      [orgId, req.params.id],
+    );
+    if (used.rowCount) return go(reply, "/media", `Wordt nog gebruikt in: ${used.rows.map((r) => r.label).join(", ")}.`);
+    const { rows } = await db.query("DELETE FROM media WHERE id = $1 AND org_id = $2 RETURNING stored_name", [req.params.id, orgId]);
+    if (rows[0]) fs.rm(mediaPath(rows[0].stored_name), { force: true }, () => {});
+    return go(reply, "/media", "Verwijderd.");
+  });
+
+  // ---------- Huisstijl ----------
+
+  app.get("/settings", async (req, reply) => {
+    const { rows } = await db.query("SELECT * FROM organizations WHERE id = $1", [req.user!.orgId]);
+    const org = rows[0];
+    const { rows: media } = await db.query("SELECT id, filename FROM media WHERE org_id = $1 ORDER BY created_at DESC", [req.user!.orgId]);
+    return send(
+      reply,
+      req,
+      "Huisstijl",
+      html`<h1>Huisstijl</h1><form class="card" method="post" action="/settings">
+        <label for="name">Naam van de organisatie</label><input id="name" type="text" name="name" value="${org.name}" required>
+        <div class="row"><div><label for="p">Hoofdkleur</label><input id="p" type="color" name="brand_primary" value="${org.brand_primary}"></div>
+          <div><label for="a">Accentkleur</label><input id="a" type="color" name="brand_accent" value="${org.brand_accent}"></div></div>
+        <label for="logo">Logo</label><select id="logo" name="logo_media_id"><option value="">Geen logo (naam tonen)</option>
+          ${media.map((m) => html`<option value="${m.id}" ${m.id === org.logo_media_id ? raw("selected") : ""}>${m.filename}</option>`)}</select>
+        <div class="help">Upload het logo eerst bij <a href="/media">Media</a>. Een liggend logo met transparante achtergrond werkt het best.</div>
+        <p><button type="submit">Opslaan</button></p><p class="muted">Na opslaan worden alle dia's opnieuw gemaakt met de nieuwe huisstijl.</p></form>`,
+    );
+  });
+
+  app.post("/settings", async (req, reply) => {
+    const body = z
+      .object({ name: z.string().trim().min(2).max(100), brand_primary: color, brand_accent: color, logo_media_id: z.preprocess((v) => (v === "" ? null : v), uuid.nullable()) })
+      .safeParse(req.body);
+    if (!body.success) return go(reply, "/settings", "Controleer de velden.");
+    const orgId = req.user!.orgId;
+    if (body.data.logo_media_id) {
+      const own = await db.query("SELECT 1 FROM media WHERE id = $1 AND org_id = $2", [body.data.logo_media_id, orgId]);
+      if (!own.rowCount) return go(reply, "/settings", "Onbekend logo.");
+    }
+    await db.query("UPDATE organizations SET name = $2, brand_primary = $3, brand_accent = $4, logo_media_id = $5 WHERE id = $1", [
+      orgId,
+      body.data.name,
+      body.data.brand_primary.toLowerCase(),
+      body.data.brand_accent.toLowerCase(),
+      body.data.logo_media_id,
+    ]);
+    await db.query("UPDATE slides SET render_status = 'pending', updated_at = now() WHERE org_id = $1", [orgId]);
+    return go(reply, "/settings", "Opgeslagen. De dia's worden opnieuw gemaakt.");
+  });
+
+  // ---------- Spelers ----------
+
+  app.get("/players", async (req, reply) => {
+    const orgId = req.user!.orgId;
+    const { rows: players } = await db.query(
+      `SELECT pl.*, (pl.last_seen_at > now() - interval '2 minutes') AS online FROM players pl WHERE pl.org_id = $1 ORDER BY pl.name`,
+      [orgId],
+    );
+    const { rows: presentations } = await db.query("SELECT id, name FROM presentations WHERE org_id = $1 ORDER BY created_at", [orgId]);
+    const presOptions = (selected: string | null) =>
+      html`<option value="">Geen</option>${presentations.map((p) => html`<option value="${p.id}" ${p.id === selected ? raw("selected") : ""}>${p.name}</option>`)}`;
+    const positions = { "top-left": "Linksboven", "top-right": "Rechtsboven", "bottom-left": "Linksonder", "bottom-right": "Rechtsonder" };
+    return send(
+      reply,
+      req,
+      "Spelers",
+      html`<h1>Spelers</h1>
+      ${players.length === 0 ? html`<p class="muted">Nog geen spelers gekoppeld.</p>` : ""}
+      ${players.map((pl) => {
+        const sch = pl.schedule as { on: string; off: string; days: number[] } | null;
+        return html`<form class="card" method="post" action="/players/${pl.id}">
+          <div class="row"><strong class="grow">${pl.name}</strong>
+            ${pl.online ? html`<span class="badge ok">Online</span>` : html`<span class="badge err">Offline</span>`}
+            <span class="muted">${pl.last_seen_at ? html`laatst gezien ${new Date(pl.last_seen_at).toLocaleString("nl-NL", { timeZone: config.timezone })}` : ""}</span></div>
+          <div class="row"><div class="grow"><label>Naam</label><input type="text" name="name" value="${pl.name}" required></div>
+            <div class="grow"><label>Presentatie</label><select name="presentation_id">${presOptions(pl.presentation_id)}</select></div></div>
+          <div class="row"><label><input type="checkbox" name="clock_enabled" value="1" ${pl.clock_enabled ? raw("checked") : ""}> Klok tonen</label>
+            <select name="clock_position" style="width:auto">${Object.entries(positions).map(([v, l]) => html`<option value="${v}" ${v === pl.clock_position ? raw("selected") : ""}>${l}</option>`)}</select></div>
+          <label><input type="checkbox" name="schedule_enabled" value="1" ${sch ? raw("checked") : ""}> Tv automatisch aan en uit (via HDMI-CEC)</label>
+          <div class="row"><div><label>Aan om</label><input type="time" name="on" value="${sch?.on ?? "07:00"}"></div><div><label>Uit om</label><input type="time" name="off" value="${sch?.off ?? "21:00"}"></div>
+            <div><label>Dagen</label>${DAY_NAMES.map((d, i) => html`<label style="display:inline;font-weight:400;margin-right:8px"><input type="checkbox" name="days" value="${i + 1}" ${!sch || sch.days.includes(i + 1) ? raw("checked") : ""}> ${d}</label>`)}</div></div>
+          <p class="row"><button type="submit">Opslaan</button><button class="danger" type="submit" formaction="/players/${pl.id}/delete" onclick="return confirm('Speler ontkoppelen? Het scherm toont dan weer een koppelcode.')">Ontkoppelen</button></p>
+        </form>`;
+      })}
+      <h2>Speler koppelen</h2>
+      <form class="card" method="post" action="/players/claim">
+        <p class="muted">Sluit de speler aan op de tv. Het scherm toont een koppelcode van zes tekens.</p>
+        <div class="row"><div><label for="code">Koppelcode</label><input id="code" class="code" type="text" name="code" required maxlength="8" autocomplete="off" style="width:200px"></div>
+          <div class="grow"><label for="pname">Naam</label><input id="pname" type="text" name="name" required placeholder="Bijvoorbeeld Tv bij de ingang"></div>
+          <div class="grow"><label for="ppres">Presentatie</label><select id="ppres" name="presentation_id">${presOptions(presentations[0]?.id ?? null)}</select></div></div>
+        <p><button type="submit">Koppelen</button></p></form>`,
+    );
+  });
+
+  app.post("/players/claim", async (req, reply) => {
+    const body = z.object({ code: z.string(), name: z.string().trim().min(1).max(100), presentation_id: z.preprocess((v) => (v === "" ? null : v), uuid.nullable()) }).safeParse(req.body);
+    if (!body.success) return go(reply, "/players", "Vul de koppelcode en een naam in.");
+    const orgId = req.user!.orgId;
+    if (body.data.presentation_id) {
+      const own = await db.query("SELECT 1 FROM presentations WHERE id = $1 AND org_id = $2", [body.data.presentation_id, orgId]);
+      if (!own.rowCount) return go(reply, "/players", "Onbekende presentatie.");
+    }
+    const { rowCount } = await db.query(
+      `UPDATE players SET org_id = $2, name = $3, presentation_id = $4, claimed_at = now(), pairing_code = NULL, pairing_expires_at = NULL
+        WHERE pairing_code = $1 AND org_id IS NULL AND pairing_expires_at > now()`,
+      [normalizePairingCode(body.data.code), orgId, body.data.name, body.data.presentation_id],
+    );
+    if (!rowCount) return go(reply, "/players", "Deze koppelcode is onbekend of verlopen. Controleer de code op het scherm.");
+    return go(reply, "/players", `Gekoppeld. ${body.data.name} haalt binnen een minuut de presentatie op.`);
+  });
+
+  app.post<{ Params: { id: string } }>("/players/:id", async (req, reply) => {
+    if (!uuid.safeParse(req.params.id).success) return reply.code(404).send("Niet gevonden");
+    const b = req.body as Record<string, string | string[]>;
+    const parsed = z
+      .object({
+        name: z.string().trim().min(1).max(100),
+        presentation_id: z.preprocess((v) => (v === "" ? null : v), uuid.nullable()),
+        clock_position: z.enum(["top-left", "top-right", "bottom-left", "bottom-right"]),
+        on: time,
+        off: time,
+      })
+      .safeParse(b);
+    if (!parsed.success) return go(reply, "/players", "Controleer de velden van de speler.");
+    const orgId = req.user!.orgId;
+    if (parsed.data.presentation_id) {
+      const own = await db.query("SELECT 1 FROM presentations WHERE id = $1 AND org_id = $2", [parsed.data.presentation_id, orgId]);
+      if (!own.rowCount) return go(reply, "/players", "Onbekende presentatie.");
+    }
+    const days = ([] as string[]).concat(b.days ?? []).map(Number).filter((d) => d >= 1 && d <= 7);
+    const schedule = b.schedule_enabled === "1" ? { on: parsed.data.on, off: parsed.data.off, days: [...new Set(days)].sort() } : null;
+    const { rowCount } = await db.query(
+      "UPDATE players SET name = $3, presentation_id = $4, clock_enabled = $5, clock_position = $6, schedule = $7 WHERE id = $1 AND org_id = $2",
+      [req.params.id, orgId, parsed.data.name, parsed.data.presentation_id, b.clock_enabled === "1", parsed.data.clock_position, schedule],
+    );
+    if (!rowCount) return reply.code(404).send("Niet gevonden");
+    return go(reply, "/players", "Opgeslagen.");
+  });
+
+  app.post<{ Params: { id: string } }>("/players/:id/delete", async (req, reply) => {
+    if (!uuid.safeParse(req.params.id).success) return reply.code(404).send("Niet gevonden");
+    await db.query("DELETE FROM players WHERE id = $1 AND org_id = $2", [req.params.id, req.user!.orgId]);
+    return go(reply, "/players", "Speler ontkoppeld.");
+  });
+}

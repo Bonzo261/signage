@@ -1,0 +1,144 @@
+import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Db } from "../src/db.js";
+import { renderNext } from "../src/worker.js";
+import { post, setupTestApp, signup } from "./helpers.js";
+
+let db: Db;
+let app: FastifyInstance;
+
+beforeAll(async () => {
+  ({ db, app } = await setupTestApp());
+});
+afterAll(async () => {
+  await app.close();
+  await db.end();
+});
+
+async function registerPlayer() {
+  const res = await app.inject({ method: "POST", url: "/api/player/register", payload: { agentVersion: "test" } });
+  expect(res.statusCode).toBe(200);
+  return res.json() as { playerId: string; secret: string; pairingCode: string };
+}
+
+const manifest = (secret: string) => app.inject({ method: "GET", url: "/api/player/manifest", headers: { authorization: `Bearer ${secret}` } });
+
+async function renderAll() {
+  while (await renderNext(db)) {
+    /* tot de wachtrij leeg is */
+  }
+}
+
+describe("van aanmelden tot afspelen", () => {
+  it("koppelt een speler met de code van het scherm en levert daarna de clips", async () => {
+    const cookie = await signup(app, "Zwemschool De Golf", "eigenaar@example.com");
+
+    // Nieuwe organisatie heeft vier basisdia's die uit staan.
+    const { rows: slides } = await db.query("SELECT id, label, enabled FROM slides ORDER BY position");
+    expect(slides.map((s) => s.label)).toEqual(["Betalen", "Diplomazwemmen", "Huisregels", "Vakanties"]);
+    expect(slides.every((s) => !s.enabled)).toBe(true);
+
+    const player = await registerPlayer();
+    let m = await manifest(player.secret);
+    expect(m.json()).toEqual({ state: "pending", pairingCode: player.pairingCode });
+
+    // Zonder koppeling geen clips.
+    expect((await app.inject({ method: "GET", url: `/api/player/clips/${"a".repeat(64)}.mp4`, headers: { authorization: `Bearer ${player.secret}` } })).statusCode).toBe(401);
+
+    // Beheerder typt de code met kleine letters en een streepje: moet toch werken.
+    const typed = `${player.pairingCode.slice(0, 3)}-${player.pairingCode.slice(3)}`.toLowerCase();
+    const { rows: pres } = await db.query("SELECT id FROM presentations");
+    const claim = await post(app, cookie, "/players/claim", { code: typed, name: "Tv ingang", presentation_id: pres[0].id });
+    expect(claim.headers.location).toContain("Gekoppeld");
+
+    m = await manifest(player.secret);
+    expect(m.json()).toMatchObject({ state: "active", name: "Tv ingang", clips: [] });
+
+    // Dia aanpassen en aanzetten; korte duur zodat de test snel is.
+    await post(app, cookie, `/slides/${slides[0].id}`, { label: "Betalen", f_title: "Betalen", f_body: "Via incasso", enabled: "1", duration_s: "3", show_from: "", show_until: "" });
+    await renderAll();
+
+    m = await manifest(player.secret);
+    const body = m.json();
+    expect(body.clips).toHaveLength(1);
+    expect(body.clips[0]).toMatchObject({ id: slides[0].id, durationMs: 3000 });
+    const version1 = body.version;
+
+    const clip = await app.inject({ method: "GET", url: body.clips[0].url, headers: { authorization: `Bearer ${player.secret}` } });
+    expect(clip.statusCode).toBe(200);
+    expect(clip.headers["content-type"]).toBe("video/mp4");
+    expect(clip.rawPayload.subarray(4, 8).toString()).toBe("ftyp");
+
+    // Dia uitzetten: verdwijnt uit de afspeellijst zonder opnieuw te renderen.
+    await post(app, cookie, `/slides/${slides[0].id}/toggle`, {});
+    m = await manifest(player.secret);
+    expect(m.json().clips).toHaveLength(0);
+    expect(m.json().version).not.toBe(version1);
+
+    // Klok en schema komen in het manifest.
+    await post(app, cookie, `/players/${player.playerId}`, {
+      name: "Tv ingang",
+      presentation_id: pres[0].id,
+      clock_enabled: "1",
+      clock_position: "bottom-right",
+      schedule_enabled: "1",
+      on: "07:30",
+      off: "21:00",
+      days: ["1", "2", "3", "4", "5", "6"],
+    });
+    expect((await manifest(player.secret)).json()).toMatchObject({
+      clock: { enabled: true, position: "bottom-right" },
+      schedule: { on: "07:30", off: "21:00", days: [1, 2, 3, 4, 5, 6] },
+    });
+
+    // Ontkoppelen: speler moet zich opnieuw aanmelden.
+    await post(app, cookie, `/players/${player.playerId}/delete`, {});
+    expect((await manifest(player.secret)).statusCode).toBe(401);
+  });
+
+  it("geeft een nieuwe koppelcode als de oude verlopen is", async () => {
+    const player = await registerPlayer();
+    await db.query("UPDATE players SET pairing_expires_at = now() - interval '1 minute' WHERE id = $1", [player.playerId]);
+    const m = (await manifest(player.secret)).json();
+    expect(m.state).toBe("pending");
+    expect(m.pairingCode).not.toBe(player.pairingCode);
+  });
+
+  it("weigert een onbekende of verlopen koppelcode", async () => {
+    const cookie = await signup(app, "Andere school", "ander@example.com");
+    const res = await post(app, cookie, "/players/claim", { code: "ZZZZZZ", name: "x", presentation_id: "" });
+    expect(res.headers.location).toContain("onbekend");
+  });
+});
+
+describe("scheiding tussen organisaties", () => {
+  it("laat een organisatie niets van een andere zien of wijzigen", async () => {
+    const a = await signup(app, "School A", "a@example.com");
+    const b = await signup(app, "School B", "b@example.com");
+    const { rows } = await db.query(
+      "SELECT s.id, s.presentation_id FROM slides s JOIN organizations o ON o.id = s.org_id WHERE o.name = 'School A' LIMIT 1",
+    );
+    const slideA = rows[0];
+
+    expect((await app.inject({ method: "GET", url: `/slides/${slideA.id}`, headers: { cookie: a } })).statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: `/slides/${slideA.id}`, headers: { cookie: b } })).statusCode).toBe(404);
+    expect((await app.inject({ method: "GET", url: `/presentations/${slideA.presentation_id}`, headers: { cookie: b } })).statusCode).toBe(404);
+    expect((await post(app, b, `/slides/${slideA.id}/toggle`, {})).statusCode).toBe(404);
+
+    // School B kan geen speler aan een presentatie van school A hangen.
+    const player = await registerPlayer();
+    const res = await post(app, b, "/players/claim", { code: player.pairingCode, name: "x", presentation_id: slideA.presentation_id });
+    expect(res.headers.location).toContain("Onbekende%20presentatie");
+  });
+
+  it("stuurt niet-ingelogde bezoekers naar de inlogpagina", async () => {
+    const res = await app.inject({ method: "GET", url: "/presentations" });
+    expect(res.statusCode).toBe(303);
+    expect(res.headers.location).toBe("/login");
+  });
+
+  it("weigert formulieren die van een andere website komen", async () => {
+    const res = await app.inject({ method: "POST", url: "/logout", headers: { origin: "https://evil.example", host: "localhost" } });
+    expect(res.statusCode).toBe(403);
+  });
+});

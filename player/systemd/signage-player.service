@@ -1,0 +1,18 @@
+[Unit]
+Description=Signage-speler
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=signage
+Group=signage
+SupplementaryGroups=video render audio
+WorkingDirectory=/opt/signage-player
+ExecStart=/usr/bin/python3 -m signage_player.agent
+Restart=always
+RestartSec=5
+# mpv tekent rechtstreeks op het scherm (DRM), zonder bureaublad.
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target
