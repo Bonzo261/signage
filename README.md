@@ -1,3 +1,104 @@
 # Signage
 
-Signage-systeem: beheerserver en Raspberry Pi-speler.
+Een eenvoudig signage-systeem voor een tv aan de muur: een **beheerserver** waarin je dia's maakt,
+en een **Raspberry Pi Zero 2 W** achter de tv die ze afspeelt. Gemaakt voor een zwemschool, en
+geschikt voor meerdere organisaties op één server.
+
+```
+Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──▶ MP4-clip per dia
+                                  ▲
+                 manifest + clips │ (de Pi haalt alles zelf op, geen open poorten nodig)
+                                  │
+                         Raspberry Pi + mpv ──HDMI──▶ tv
+```
+
+## Hoe het werkt
+
+- **Dia's uit sjablonen.** De beheerder kiest een sjabloon (Informatie, Lijst of data, Foto, Mededeling)
+  en vult alleen tekst, datums en foto's in. Kleuren en logo komen uit de huisstijl.
+- **Vooraf gerenderd.** De server maakt van elke dia een korte H.264-clip (1080p, 30 fps, met fade).
+  De Pi Zero 2 W speelt die vloeiend af met hardware-decodering; er draait geen browser op de Pi.
+- **Aan/uit en datums.** Elke dia heeft een schakelaar en een optionele begin- en einddatum. Aan- of
+  uitzetten verandert alleen de afspeellijst; er hoeft niets opnieuw gerenderd te worden.
+- **Koppelen met een code.** Een nieuwe Pi toont een koppelcode op de tv. De beheerder voert die in bij
+  *Spelers*, geeft de speler een naam en kiest een presentatie.
+- **Klok en tv aan/uit.** Per speler een optionele klok (getekend door mpv over de video) en een schema
+  waarmee de Pi de tv via HDMI-CEC aan en in standby zet.
+- **Offline.** De Pi bewaart de laatste afspeellijst en clips en speelt door zonder internet.
+
+Nieuwe organisaties beginnen met vier basisdia's (Betalen, Diplomazwemmen, Huisregels, Vakanties) die
+uit staan tot de tekst is aangepast.
+
+## Server
+
+Node.js 22 + TypeScript (Fastify), PostgreSQL, ffmpeg. Dia's worden opgemaakt met
+[satori](https://github.com/vercel/satori) en [resvg](https://github.com/yisibl/resvg-js), dus zonder headless browser.
+
+### In de cloud draaien
+
+Op een VPS met Docker, en een domeinnaam die naar die VPS wijst:
+
+```sh
+cp .env.example .env     # vul DOMAIN en POSTGRES_PASSWORD in
+docker compose up -d
+```
+
+Caddy vraagt automatisch een HTTPS-certificaat aan. Ga naar `https://<domein>/signup` om de eerste
+organisatie aan te maken en zet daarna `ALLOW_SIGNUP=false` in `.env` (en `docker compose up -d`).
+
+### Lokaal ontwikkelen
+
+```sh
+cd server
+npm install
+createdb signage                     # PostgreSQL 16
+DATABASE_URL=postgres://localhost/signage npm run dev      # http://localhost:3000
+DATABASE_URL=postgres://localhost/signage npm run worker   # in een tweede terminal
+```
+
+De server voert databasemigraties zelf uit bij het opstarten. Tests (gebruiken database `signage_test`):
+
+```sh
+TEST_DATABASE_URL=postgres://localhost/signage_test npm test
+npm run typecheck
+```
+
+| Variabele | Standaard | Betekenis |
+| --- | --- | --- |
+| `DATABASE_URL` | `postgres://signage:signage@localhost:5432/signage` | PostgreSQL-verbinding |
+| `DATA_DIR` | `./data` | Uploads, previews en clips |
+| `ALLOW_SIGNUP` | `true` | Mogen nieuwe organisaties zich aanmelden via `/signup` |
+| `SECURE_COOKIES` | `false` | `true` achter HTTPS |
+| `TZ_DISPLAY` | `Europe/Amsterdam` | Tijdzone voor begin- en einddatums |
+| `PAIRING_CODE_TTL_MINUTES` | `15` | Geldigheid van een koppelcode |
+
+## Speler (Raspberry Pi)
+
+Python 3 (alleen de standaardbibliotheek), mpv, `cec-ctl` en [Comitup](https://davesteele.github.io/comitup/) voor de wifi-hotspot.
+
+1. Zet **Raspberry Pi OS Lite** (64-bit of 32-bit) op een SD-kaart. Stel in Raspberry Pi Imager alvast
+   een gebruiker en, als je die weet, de wifi in.
+2. Kopieer de map `player` naar de Pi en voer uit:
+   ```sh
+   sudo ./install.sh https://signage.voorbeeld.nl
+   sudo reboot
+   ```
+   Het script toont een hotspot-wachtwoord en zet het ook in `/boot/firmware/hotspot-wachtwoord.txt`.
+   Zet het op een sticker op de Pi.
+3. De tv toont een koppelcode. Ga in de beheeromgeving naar **Spelers → Speler koppelen**.
+
+Zonder bekende wifi start de Pi de hotspot `Signage-Setup-xxxx`. Verbind met je telefoon; er opent
+een pagina waar je het wifi-netwerk kiest. Een presentatie die al in de cache staat, blijft intussen spelen.
+
+Het serveradres staat in `/etc/signage/player.json` en kan worden overschreven met `server_url=...` in
+`signage.txt` op de bootpartitie (handig: SD-kaart in een laptop). Zet in het menu van de tv
+**HDMI-CEC** aan (Anynet+, Bravia Sync, SimpLink, ...) voor het aan/uit-schema.
+
+Tests: `cd player && python3 -m unittest discover -s tests -t .`
+
+## Nog niet gebouwd
+
+- Serveradres invullen op de hotspot-pagina (nu via `signage.txt` of het installatiescript).
+- Een kant-en-klaar SD-kaart-image (pi-gen/sdm) in plaats van het installatiescript.
+- Gebruikers uitnodigen en de rol *redacteur*; wachtwoord vergeten.
+- Video als dia, overgangen anders dan fade, planning per dag en uur, schermafbeelding van de speler.

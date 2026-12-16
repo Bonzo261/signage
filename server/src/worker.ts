@@ -1,0 +1,108 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { sha256 } from "./auth.js";
+import { createPool, type Db } from "./db.js";
+import { pngToClip, renderHash, renderSlidePng } from "./render.js";
+import { clipPath, ensureDirs, mediaPath, previewPath, writeAtomic } from "./storage.js";
+import { getTemplate, type ResolvedImages } from "./templates.js";
+
+type MediaRow = { id: string; stored_name: string; mime: string; sha256: string };
+
+async function loadMedia(db: Db, orgId: string, id: string | null | undefined): Promise<MediaRow | null> {
+  if (!id) return null;
+  const { rows } = await db.query("SELECT id, stored_name, mime, sha256 FROM media WHERE id = $1 AND org_id = $2", [id, orgId]);
+  return rows[0] ?? null;
+}
+
+async function dataUri(m: MediaRow): Promise<string> {
+  const buf = await fs.readFile(mediaPath(m.stored_name));
+  return `data:${m.mime};base64,${buf.toString("base64")}`;
+}
+
+/** Pakt één dia die gerenderd moet worden. Geeft false als er niets te doen is. */
+export async function renderNext(db: Db): Promise<boolean> {
+  // Dia's die langer dan 10 minuten op 'rendering' staan (bijv. na een crash) opnieuw oppakken.
+  const claim = await db.query(
+    `UPDATE slides SET render_status = 'rendering', updated_at = now()
+      WHERE id = (
+        SELECT id FROM slides
+         WHERE render_status = 'pending' OR (render_status = 'rendering' AND updated_at < now() - interval '10 minutes')
+         ORDER BY updated_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+      RETURNING *`,
+  );
+  const slide = claim.rows[0];
+  if (!slide) return false;
+
+  try {
+    const orgRes = await db.query("SELECT o.*, p.default_duration_s FROM organizations o JOIN presentations p ON p.id = $2 WHERE o.id = $1", [
+      slide.org_id,
+      slide.presentation_id,
+    ]);
+    const org = orgRes.rows[0];
+    const def = getTemplate(slide.template);
+    const durationS: number = slide.duration_s ?? org.default_duration_s;
+
+    const logo = await loadMedia(db, slide.org_id, org.logo_media_id);
+    const images: ResolvedImages = {};
+    const imageShas: Record<string, string | null> = {};
+    for (const field of def.fields.filter((f) => f.kind === "image")) {
+      const m = await loadMedia(db, slide.org_id, slide.fields[field.name]);
+      images[field.name] = m ? await dataUri(m) : null;
+      imageShas[field.name] = m?.sha256 ?? null;
+    }
+    const brand = { orgName: org.name, primary: org.brand_primary, accent: org.brand_accent, logo: logo ? await dataUri(logo) : null };
+    const hash = renderHash({
+      template: slide.template,
+      fields: slide.fields,
+      durationS,
+      brand: { orgName: brand.orgName, primary: brand.primary, accent: brand.accent, logoSha: logo?.sha256 ?? null },
+      imageShas,
+    });
+
+    const clipExists = slide.clip_sha && (await fs.stat(clipPath(slide.clip_sha)).catch(() => null));
+    if (hash === slide.render_hash && clipExists) {
+      await db.query("UPDATE slides SET render_status = 'done', render_error = NULL WHERE id = $1", [slide.id]);
+      return true;
+    }
+
+    const png = await renderSlidePng(slide.template, slide.fields, images, brand);
+    await writeAtomic(previewPath(slide.id), png);
+    const clip = await pngToClip(png, durationS, { kenBurns: def.kenBurns });
+    const clipSha = sha256(clip);
+    await writeAtomic(clipPath(clipSha), clip);
+
+    // Alleen opslaan als de dia intussen niet opnieuw is gewijzigd (dan staat hij weer op 'pending').
+    await db.query(
+      `UPDATE slides SET render_status = 'done', render_error = NULL, render_hash = $2, clip_sha = $3, clip_duration_ms = $4
+        WHERE id = $1 AND render_status = 'rendering'`,
+      [slide.id, hash, clipSha, durationS * 1000],
+    );
+  } catch (err) {
+    console.error(`Renderen van dia ${slide.id} mislukt:`, err);
+    await db.query("UPDATE slides SET render_status = 'error', render_error = $2 WHERE id = $1 AND render_status = 'rendering'", [
+      slide.id,
+      String((err as Error).message ?? err).slice(0, 500),
+    ]);
+  }
+  return true;
+}
+
+export async function runWorker(db: Db, signal?: AbortSignal): Promise<void> {
+  await ensureDirs();
+  while (!signal?.aborted) {
+    const worked = await renderNext(db).catch((err) => {
+      console.error("Worker-fout:", err);
+      return false;
+    });
+    if (!worked) await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  const db = createPool();
+  console.log("Render-worker gestart");
+  const ac = new AbortController();
+  for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => ac.abort());
+  runWorker(db, ac.signal).finally(() => db.end());
+}
