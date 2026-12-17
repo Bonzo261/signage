@@ -30,4 +30,6 @@ export const paths = {
   media: () => path.join(config.dataDir, "media"),
   clips: () => path.join(config.dataDir, "clips"),
   previews: () => path.join(config.dataDir, "previews"),
+  /** Map met de spelersoftware (player/ in de repo), die de server aanbiedt via /install. */
+  player: () => path.resolve(process.env.PLAYER_DIR ?? path.join(process.cwd(), "..", "player")),
 };

@@ -1,5 +1,8 @@
 # Server in de cloud: docker compose up -d
 # Vul eerst .env in (zie .env.example).
+# De server-image komt kant-en-klaar uit GitHub Container Registry. Bijwerken:
+#   docker compose pull && docker compose up -d
+# Zelf bouwen uit de broncode kan ook: docker compose up -d --build
 services:
   db:
     image: postgres:16
@@ -16,7 +19,10 @@ services:
       retries: 10
 
   server:
-    build: ./server
+    image: ghcr.io/${SIGNAGE_IMAGE_OWNER:-bonzo261}/signage-server:${SIGNAGE_VERSION:-latest}
+    build:
+      context: .
+      dockerfile: server/Dockerfile
     restart: unless-stopped
     depends_on:
       db:
@@ -32,7 +38,10 @@ services:
       - data:/data
 
   worker:
-    build: ./server
+    image: ghcr.io/${SIGNAGE_IMAGE_OWNER:-bonzo261}/signage-server:${SIGNAGE_VERSION:-latest}
+    build:
+      context: .
+      dockerfile: server/Dockerfile
     restart: unless-stopped
     command: ["node_modules/.bin/tsx", "src/worker.ts"]
     depends_on:

@@ -28,8 +28,12 @@ id signage >/dev/null 2>&1 || useradd --system --create-home --home-dir /var/lib
 usermod -aG video,render,audio signage
 install -d -o signage -g signage /var/lib/signage
 install -d /etc/signage /opt/signage-player
-rm -rf /opt/signage-player/signage_player /opt/signage-player/mpv
-cp -r "$SRC/signage_player" "$SRC/mpv" /opt/signage-player/
+rm -rf /opt/signage-player/signage_player /opt/signage-player/mpv /opt/signage-player/previous
+cp -r "$SRC/signage_player" "$SRC/mpv" "$SRC/rollback.sh" /opt/signage-player/
+chmod 755 /opt/signage-player/rollback.sh
+# De speler werkt zijn eigen code bij (signage_player/ en mpv/) met updates van de server.
+chown -R signage:signage /opt/signage-player
+rm -f /var/lib/signage/update-pending /var/lib/signage/update-blocked
 
 if [[ ! -f /etc/signage/player.json ]]; then
   cat > /etc/signage/player.json <<JSON

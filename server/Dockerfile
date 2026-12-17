@@ -1,12 +1,18 @@
+# Bouwen vanuit de hoofdmap van de repo: docker build -f server/Dockerfile .
 FROM node:22-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY server/package.json server/package-lock.json ./
 RUN npm ci --omit=dev
-COPY tsconfig.json ./
-COPY migrations ./migrations
-COPY src ./src
-ENV NODE_ENV=production DATA_DIR=/data
+COPY server/tsconfig.json ./
+COPY server/migrations ./migrations
+COPY server/src ./src
+# Spelersoftware, aangeboden via /install zodat een Pi hem van de server kan halen.
+COPY player/install.sh player/rollback.sh /opt/signage-player/
+COPY player/mpv /opt/signage-player/mpv
+COPY player/signage_player /opt/signage-player/signage_player
+COPY player/systemd /opt/signage-player/systemd
+ENV NODE_ENV=production DATA_DIR=/data PLAYER_DIR=/opt/signage-player
 VOLUME /data
 EXPOSE 3000
 USER node

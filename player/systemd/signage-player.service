@@ -8,6 +8,8 @@ User=signage
 Group=signage
 SupplementaryGroups=video render audio
 WorkingDirectory=/opt/signage-player
+# Zet na een mislukte automatische update de vorige versie terug.
+ExecStartPre=/opt/signage-player/rollback.sh
 ExecStart=/usr/bin/python3 -m signage_player.agent
 Restart=always
 RestartSec=5

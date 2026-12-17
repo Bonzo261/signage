@@ -1,0 +1,7 @@
+.git
+**/node_modules
+server/data
+server/test
+player/tests
+**/__pycache__
+.env

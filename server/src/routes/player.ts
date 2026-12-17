@@ -5,6 +5,7 @@ import { randomToken, sha256 } from "../auth.js";
 import { config } from "../config.js";
 import type { Db } from "../db.js";
 import { generatePairingCode } from "../pairing.js";
+import { playerPackage } from "../player-package.js";
 import { manifestVersion } from "../playlist.js";
 import { currentPlaylist } from "../presentation-playlist.js";
 import { clipPath } from "../storage.js";
@@ -51,6 +52,11 @@ async function newPairingCode(db: Db, playerId: string): Promise<string> {
   throw new Error("Kon geen unieke koppelcode maken");
 }
 
+async function agentInfo() {
+  const pkg = await playerPackage();
+  return pkg ? { version: pkg.version, sha256: pkg.sha256, url: "/install/player.tar.gz" } : null;
+}
+
 export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
   // Strenge limiet op aanmelden tegen misbruik; per IP.
   const registerHits = new Map<string, { count: number; reset: number }>();
@@ -86,7 +92,7 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
     if (!player.org_id) {
       let code = player.pairing_code;
       if (!code || !player.pairing_expires_at || player.pairing_expires_at < new Date()) code = await newPairingCode(db, player.id);
-      return { state: "pending", pairingCode: code };
+      return { state: "pending", pairingCode: code, agent: await agentInfo() };
     }
 
     let clips: Array<{ id: string; sha256: string; durationMs: number; url: string }> = [];
@@ -110,6 +116,8 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
       version: manifestVersion({ clips: clips.map((c) => c.sha256), clock, schedule, urgent }),
       // Bij een spoedmelding schakelt de speler meteen om, zonder de huidige clip af te spelen.
       urgent,
+      // Spelersoftware op deze server; wijkt de versie af, dan werkt de speler zichzelf bij.
+      agent: await agentInfo(),
       clips,
       clock,
       schedule,

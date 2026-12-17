@@ -41,6 +41,9 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   aanmelden open of dicht zetten.
 - **Status per speler.** Bij *Spelers* zie je welke dia nu op de tv staat (met voorbeeldplaatje), of de
   tv aan staat, het adres van de speler en meldingen zoals een mislukte download.
+- **Automatisch bijwerken.** De spelersoftware zit in de server-image. Elke speler vergelijkt zijn versie
+  met die van de server, werkt zichzelf bij (met controle van de checksum) en zet de vorige versie terug
+  als de nieuwe drie keer niet start.
 - **Offline.** De Pi bewaart de laatste afspeellijst en clips en speelt door zonder internet.
 - **Voorbeeld afspelen.** In de browser zie je een presentatie zoals hij op de tv draait, eventueel met klok.
 - **Gebruikers.** Een *beheerder* beheert alles; een *redacteur* past alleen dia's en media aan.
@@ -55,18 +58,42 @@ uit staan tot de tekst is aangepast.
 Node.js 22 + TypeScript (Fastify), PostgreSQL, ffmpeg. Dia's worden opgemaakt met
 [satori](https://github.com/vercel/satori) en [resvg](https://github.com/yisibl/resvg-js), dus zonder headless browser.
 
+### De server-image (GitHub Container Registry)
+
+Bij elke push naar `main` bouwt GitHub Actions ([image.yml](.github/workflows/image.yml)) de server-image en
+zet hem in GitHub Container Registry als `ghcr.io/bonzo261/signage-server`. Je vindt hem in de repo onder
+**Packages**. Tags:
+
+- `latest`: de laatste versie van `main`
+- `sha-<commit>`: precies één commit, handig om terug te gaan
+- `1.2.0` en `1.2`: na het pushen van een git-tag `v1.2.0` (`git tag v1.2.0 && git push --tags`)
+
+Omdat de repo privé is, is de image dat ook. Log op de VPS eenmalig in met een token:
+
+1. GitHub → *Settings → Developer settings → Personal access tokens → Tokens (classic)* → nieuw token met
+   alleen het recht **read:packages**.
+2. Op de VPS: `echo <token> | docker login ghcr.io -u <github-gebruikersnaam> --password-stdin`
+
+Docker onthoudt dit. Wil je de image openbaar maken (dan is inloggen niet nodig), dan kan dat bij het
+package onder *Package settings → Change visibility*; de broncode van de server zit dan wel in de image.
+
 ### In de cloud draaien
 
 Op een VPS met Docker, en een domeinnaam die naar die VPS wijst:
 
 ```sh
-cp .env.example .env     # vul DOMAIN en POSTGRES_PASSWORD in
+cp .env.example .env     # vul DOMAIN, POSTGRES_PASSWORD en PLATFORM_ADMINS in
+docker compose pull      # haalt de server-image op uit ghcr.io
 docker compose up -d
 ```
 
 Caddy vraagt automatisch een HTTPS-certificaat aan. Ga naar `https://<domein>/signup` om de eerste
 organisatie aan te maken, met het e-mailadres uit `PLATFORM_ADMINS`. Bij **Platform** in de beheeromgeving
 zet je daarna zelf aanmelden dicht en maak je nieuwe organisaties (klanten) aan.
+
+Op de VPS heb je alleen `docker-compose.yml`, `Caddyfile` en `.env` nodig; de rest zit in de image.
+Bijwerken naar de nieuwste versie: `docker compose pull && docker compose up -d`. De database wordt bij het
+starten automatisch bijgewerkt. Een vaste versie kiezen kan met `SIGNAGE_VERSION=1.2.0` in `.env`.
 
 ### Lokaal ontwikkelen
 
@@ -99,13 +126,18 @@ npm run typecheck
 
 Python 3 (alleen de standaardbibliotheek), mpv, `cec-ctl` en [Comitup](https://davesteele.github.io/comitup/) voor de wifi-hotspot.
 
-1. Zet **Raspberry Pi OS Lite** (64-bit of 32-bit) op een SD-kaart. Stel in Raspberry Pi Imager alvast
-   een gebruiker en, als je die weet, de wifi in.
-2. Kopieer de map `player` naar de Pi en voer uit:
+**Stap voor stap: zie [docs/pi-installatie.md](docs/pi-installatie.md).** In het kort:
+
+1. Zet **Raspberry Pi OS Lite (64-bit)** op een SD-kaart met Raspberry Pi Imager (hostnaam, gebruiker,
+   wifi en SSH alvast instellen).
+2. Log met SSH in op de Pi en haal de spelersoftware van je eigen server:
    ```sh
-   sudo ./install.sh https://signage.voorbeeld.nl
+   curl -fsSL https://signage.voorbeeld.nl/install | sudo bash
    sudo reboot
    ```
+   De server levert via `/install` een klein script en via `/install/player.tar.gz` de map `player`, dus
+   de Pi heeft geen toegang tot de repo nodig. Zonder server kan het ook: kopieer de map `player` naar de
+   Pi en voer `sudo ./install.sh https://signage.voorbeeld.nl` uit.
    Het script toont het wachtwoord van de speler en zet het ook in `/boot/firmware/speler-wachtwoord.txt`.
    Zet het op een sticker op de Pi: het is het wachtwoord van de hotspot én van de instelpagina.
 3. De tv toont een koppelcode. Ga in de beheeromgeving naar **Spelers → Speler koppelen**.
@@ -127,6 +159,6 @@ Tests: `cd player && python3 -m unittest discover -s tests -t .`
 
 ## Nog niet gebouwd
 
-- Een kant-en-klaar SD-kaart-image (pi-gen/sdm) in plaats van het installatiescript.
+- Een kant-en-klaar SD-kaart-image (pi-gen/sdm) in plaats van Pi OS Lite plus het installatiecommando.
 - Wachtwoord vergeten per e-mail (nu: een beheerder maakt een nieuw account of tijdelijk wachtwoord aan).
 - Overgangen anders dan fade, geluid bij video's.
