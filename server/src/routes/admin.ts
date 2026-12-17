@@ -8,9 +8,13 @@ import type { Db } from "../db.js";
 import { createOrganization } from "../orgs.js";
 import { normalizePairingCode } from "../pairing.js";
 import { todayIn } from "../playlist.js";
-import { mediaPath, previewPath, writeAtomic } from "../storage.js";
+import { detectImageType, mediaPath, previewPath, writeAtomic } from "../storage.js";
 import { getTemplate, templates } from "../templates.js";
-import { html, layout, raw, type Raw } from "../views.js";
+import { html, raw } from "../views.js";
+import { ADMIN_ONLY_PREFIXES, go, send, uuid } from "./common.js";
+import { previewRoutes } from "./preview.js";
+import { transferRoutes } from "./transfer.js";
+import { userRoutes } from "./users.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -18,17 +22,9 @@ declare module "fastify" {
   }
 }
 
-const ALLOWED_IMAGE_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg" };
 const DAY_NAMES = ["ma", "di", "wo", "do", "vr", "za", "zo"];
 
-function send(reply: FastifyReply, req: FastifyRequest, title: string, body: Raw, refresh?: number) {
-  const flash = typeof (req.query as Record<string, unknown>)?.msg === "string" ? String((req.query as Record<string, string>).msg) : null;
-  return reply.type("text/html; charset=utf-8").send(layout({ title, user: req.user, body, flash, refresh }));
-}
 
-const go = (reply: FastifyReply, url: string, msg?: string) => reply.redirect(msg ? `${url}?msg=${encodeURIComponent(msg)}` : url, 303);
-
-const uuid = z.string().uuid();
 const optDate = z.preprocess((v) => (v === "" ? null : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable());
 const optInt = (min: number, max: number) => z.preprocess((v) => (v === "" || v === undefined ? null : Number(v)), z.number().int().min(min).max(max).nullable());
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -50,7 +46,15 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     req.user = await getSessionUser(db, req.cookies[SESSION_COOKIE]);
     const open = ["/login", "/signup"].includes(req.routeOptions.url ?? "");
     if (!req.user && !open) return go(reply, "/login");
+    const url = req.routeOptions.url ?? "";
+    if (req.user?.role === "editor" && ADMIN_ONLY_PREFIXES.some((p) => url === p || url.startsWith(`${p}/`))) {
+      return reply.code(403).type("text/html; charset=utf-8").send("Alleen een beheerder kan dit onderdeel gebruiken.");
+    }
   });
+
+  await previewRoutes(app, { db });
+  await userRoutes(app, { db });
+  await transferRoutes(app, { db });
 
   const setSessionCookie = (reply: FastifyReply, token: string) =>
     reply.setCookie(SESSION_COOKIE, token, { path: "/", httpOnly: true, sameSite: "lax", secure: config.secureCookies, maxAge: 30 * 86400 });
@@ -141,7 +145,12 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       )}
       <h2>Nieuwe presentatie</h2>
       <form class="card row" method="post" action="/presentations"><input class="grow" type="text" name="name" required placeholder="Naam, bijvoorbeeld Diplomadag" style="width:auto">
-      <button type="submit">Aanmaken</button></form>`,
+      <button type="submit">Aanmaken</button></form>
+      <h2>Presentatie importeren</h2>
+      <form class="card" method="post" action="/presentations/import" enctype="multipart/form-data">
+        <label for="imp">Exportbestand (.json)</label><input id="imp" type="file" name="file" accept="application/json,.json" required>
+        ${req.user!.role === "admin" ? html`<label><input type="checkbox" name="applyBrand" value="1"> Ook de huisstijl (kleuren en logo) uit het bestand overnemen</label>` : ""}
+        <p><button type="submit">Importeren</button></p></form>`,
     );
   });
 
@@ -169,6 +178,9 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       req,
       pres.name,
       html`<p><a href="/presentations">← Presentaties</a></p><h1>${pres.name}</h1>
+      <p class="row"><a class="btn" href="/presentations/${pres.id}/play" target="_blank">Voorbeeld afspelen</a>
+        <a class="btn secondary" href="/presentations/${pres.id}/play?klok=top-right" target="_blank">Voorbeeld met klok</a>
+        <a class="btn secondary" href="/presentations/${pres.id}/export.json">Exporteren</a></p>
       ${busy ? html`<p class="muted">Dia's worden gemaakt; deze pagina ververst vanzelf.</p>` : ""}
       ${slides.map(
         (s, i) => html`<div class="card row slide ${s.enabled ? "" : "off"}">
@@ -372,21 +384,17 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   app.post("/media", async (req, reply) => {
     const file = await req.file();
     if (!file) return go(reply, "/media", "Kies een bestand.");
-    const ext = ALLOWED_IMAGE_TYPES[file.mimetype];
     const data = await file.toBuffer().catch(() => null);
     if (!data || file.file.truncated) return go(reply, "/media", "Het bestand is te groot (maximaal 20 MB).");
-    if (!ext) return go(reply, "/media", "Alleen PNG- en JPEG-bestanden worden ondersteund.");
-    // Controleer de echte inhoud, niet alleen wat de browser opgeeft.
-    const isPng = data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-    const isJpeg = data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
-    if ((ext === "png" && !isPng) || (ext === "jpg" && !isJpeg)) return go(reply, "/media", "Dit bestand is geen geldige PNG of JPEG.");
-    const storedName = `${crypto.randomUUID()}.${ext}`;
+    const type = detectImageType(data);
+    if (!type) return go(reply, "/media", "Alleen PNG- en JPEG-bestanden worden ondersteund.");
+    const storedName = `${crypto.randomUUID()}.${type.ext}`;
     await writeAtomic(mediaPath(storedName), data);
     await db.query("INSERT INTO media (org_id, filename, stored_name, mime, sha256) VALUES ($1, $2, $3, $4, $5)", [
       req.user!.orgId,
       file.filename.slice(0, 200),
       storedName,
-      file.mimetype,
+      type.mime,
       sha256(data),
     ]);
     return go(reply, "/media", "Geüpload.");

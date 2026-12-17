@@ -16,3 +16,10 @@ export async function writeAtomic(file: string, data: Buffer): Promise<void> {
 export const clipPath = (sha: string) => path.join(paths.clips(), `${sha}.mp4`);
 export const previewPath = (slideId: string) => path.join(paths.previews(), `${slideId}.png`);
 export const mediaPath = (storedName: string) => path.join(paths.media(), storedName);
+
+/** Herkent PNG en JPEG aan de inhoud, niet aan wat de browser opgeeft. */
+export function detectImageType(data: Buffer): { ext: "png" | "jpg"; mime: "image/png" | "image/jpeg" } | null {
+  if (data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { ext: "png", mime: "image/png" };
+  if (data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return { ext: "jpg", mime: "image/jpeg" };
+  return null;
+}

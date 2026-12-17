@@ -8,16 +8,6 @@ on:
 jobs:
   server:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: signage
-          POSTGRES_PASSWORD: signage
-          POSTGRES_DB: signage_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U signage" --health-interval 5s --health-retries 10
     defaults:
       run:
         working-directory: server
@@ -29,6 +19,11 @@ jobs:
           cache: npm
           cache-dependency-path: server/package-lock.json
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      # PostgreSQL van de runner zelf, zodat de tests niet afhangen van Docker Hub.
+      - name: PostgreSQL starten
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -c "CREATE USER signage WITH PASSWORD 'signage' SUPERUSER;" -c "CREATE DATABASE signage_test OWNER signage;"
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
