@@ -505,10 +505,37 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
 
   // ---------- Spelers ----------
 
+  type Status = { tvOn?: boolean | null; cached?: number; total?: number; addresses?: string[]; setupPort?: number; uptimeS?: number; diskFreeMb?: number; error?: string | null };
+  const playerStatus = (pl: { status: Status | null; current_slide_id: string | null; current_label: string | null; current_hash: string | null; agent_version: string | null; online: boolean }) => {
+    const st = pl.status;
+    if (!st) return "";
+    const facts: string[] = [];
+    if (st.tvOn === false) facts.push("tv uit volgens schema");
+    else if (st.tvOn) facts.push("tv aan");
+    if (st.total !== undefined && st.cached !== undefined && st.cached < st.total) facts.push(`clips binnenhalen: ${st.cached} van ${st.total}`);
+    if (st.addresses?.length) facts.push(`adres ${st.addresses.join(", ")}${st.setupPort ? ` (instelpagina op poort ${st.setupPort})` : ""}`);
+    if (st.diskFreeMb !== undefined && st.diskFreeMb < 500) facts.push(`nog ${st.diskFreeMb} MB vrij`);
+    if (pl.agent_version) facts.push(`versie ${pl.agent_version}`);
+    return html`<div class="row" style="align-items:center">
+      ${pl.current_slide_id
+        ? html`<img class="thumb" src="/slides/${pl.current_slide_id}/preview.png?v=${pl.current_hash ?? "none"}" alt="">
+               <div class="grow"><div>${pl.online ? "Nu op de tv" : "Laatst op de tv"}: <strong>${pl.current_label}</strong></div><div class="muted">${facts.join(" · ")}</div></div>`
+        : html`<div class="grow muted">${facts.join(" · ")}</div>`}
+      </div>
+      ${st.error ? html`<div class="flash">Melding van de speler: ${st.error}</div>` : ""}`;
+  };
+
   app.get("/players", async (req, reply) => {
     const orgId = req.user!.orgId;
     const { rows: players } = await db.query(
-      `SELECT pl.*, (pl.last_seen_at > now() - interval '2 minutes') AS online FROM players pl WHERE pl.org_id = $1 ORDER BY pl.name`,
+      `SELECT pl.*, (pl.last_seen_at > now() - interval '2 minutes') AS online,
+              cur.id AS current_slide_id, cur.label AS current_label, cur.render_hash AS current_hash
+         FROM players pl
+         LEFT JOIN LATERAL (
+           SELECT s.id, s.label, s.render_hash FROM slides s
+            WHERE s.org_id = pl.org_id AND s.clip_sha = pl.status->>'clipSha'
+            ORDER BY (s.presentation_id = pl.presentation_id) DESC NULLS LAST LIMIT 1) cur ON true
+        WHERE pl.org_id = $1 ORDER BY pl.name`,
       [orgId],
     );
     const { rows: presentations } = await db.query("SELECT id, name FROM presentations WHERE org_id = $1 ORDER BY created_at", [orgId]);
@@ -527,6 +554,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <div class="row"><strong class="grow">${pl.name}</strong>
             ${pl.online ? html`<span class="badge ok">Online</span>` : html`<span class="badge err">Offline</span>`}
             <span class="muted">${pl.last_seen_at ? html`laatst gezien ${new Date(pl.last_seen_at).toLocaleString("nl-NL", { timeZone: config.timezone })}` : ""}</span></div>
+          ${playerStatus(pl)}
           <div class="row"><div class="grow"><label>Naam</label><input type="text" name="name" value="${pl.name}" required></div>
             <div class="grow"><label>Presentatie</label><select name="presentation_id">${presOptions(pl.presentation_id)}</select></div></div>
           <div class="row"><label><input type="checkbox" name="clock_enabled" value="1" ${pl.clock_enabled ? raw("checked") : ""}> Klok tonen</label>

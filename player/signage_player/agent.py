@@ -16,6 +16,7 @@ import hashlib
 import json
 import logging
 import os
+import shutil
 import threading
 import time
 import urllib.error
@@ -110,6 +111,10 @@ class Server:
     def manifest(self, secret: str) -> dict:
         with self._request("GET", "/api/player/manifest", secret) as res:
             return json.load(res)
+
+    def report(self, secret: str, status: dict) -> None:
+        with self._request("POST", "/api/player/status", secret, body=status, timeout=10):
+            pass
 
     def download(self, url: str, secret: str, target: Path, expected_sha: str) -> None:
         tmp = target.with_suffix(".part")
@@ -271,10 +276,40 @@ class Player:
             self.download_missing(manifest)
         except (OSError, ValueError, ApiError) as err:
             log.warning("Downloaden mislukt, later opnieuw: %s", err)
+            self.last_error = f"Downloaden mislukt: {err}"[:200]
+            self.send_status(manifest)
             return  # blijf de vorige afspeellijst spelen
         self.manifest = manifest
         write_json(self.manifest_file, manifest)
         self.cleanup(manifest)
+        self.send_status(manifest)
+
+    def current_clip(self) -> str | None:
+        path = self.mpv.get("path", None)
+        if not path or self.mpv.get("idle-active", True):
+            return None
+        name = Path(str(path)).name
+        return name[:-4] if name.endswith(".mp4") and len(name) == 68 else None
+
+    def send_status(self, manifest: dict) -> None:
+        """Vertelt de server wat er op de tv staat; mislukken is niet erg."""
+        clips = manifest.get("clips", [])
+        try:
+            disk = shutil.disk_usage(self.config.data_dir)
+            status = {
+                "clipSha": self.current_clip(),
+                "tvOn": self.tv_on,
+                "cached": sum(1 for c in clips if (self.clips_dir / f"{c['sha256']}.mp4").exists()),
+                "total": len(clips),
+                "addresses": local_addresses()[:5],
+                "setupPort": self.config.setup_port,
+                "uptimeS": int(time.monotonic()),
+                "diskFreeMb": disk.free // (1024 * 1024),
+                "error": self.last_error,
+            }
+            self.server.report(self.state["secret"], status)
+        except (OSError, ValueError, ApiError) as err:
+            log.debug("Status melden mislukt: %s", err)
 
     def offline_notice(self) -> None:
         if not self.manifest:

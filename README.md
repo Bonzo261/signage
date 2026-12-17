@@ -32,6 +32,8 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   *Spelers*, geeft de speler een naam en kiest een presentatie.
 - **Klok en tv aan/uit.** Per speler een optionele klok (getekend door mpv over de video) en een schema
   waarmee de Pi de tv via HDMI-CEC aan en in standby zet.
+- **Status per speler.** Bij *Spelers* zie je welke dia nu op de tv staat (met voorbeeldplaatje), of de
+  tv aan staat, het adres van de speler en meldingen zoals een mislukte download.
 - **Offline.** De Pi bewaart de laatste afspeellijst en clips en speelt door zonder internet.
 - **Voorbeeld afspelen.** In de browser zie je een presentatie zoals hij op de tv draait, eventueel met klok.
 - **Gebruikers.** Een *beheerder* beheert alles; een *redacteur* past alleen dia's en media aan.
@@ -118,4 +120,4 @@ Tests: `cd player && python3 -m unittest discover -s tests -t .`
 
 - Een kant-en-klaar SD-kaart-image (pi-gen/sdm) in plaats van het installatiescript.
 - Wachtwoord vergeten per e-mail (nu: een beheerder maakt een nieuw account of tijdelijk wachtwoord aan).
-- Overgangen anders dan fade, schermafbeelding van de speler, geluid bij video's.
+- Overgangen anders dan fade, geluid bij video's.
