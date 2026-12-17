@@ -27,6 +27,17 @@ describe("speler installeren vanaf de server", () => {
     execFileSync("bash", ["-n"], { input: res.body });
   });
 
+  it("gebruikt PUBLIC_URL als die is ingesteld (achter een proxy zonder X-Forwarded-Proto)", async () => {
+    const { config } = await import("../src/config.js");
+    config.publicUrl = "https://signage.voorbeeld.nl";
+    try {
+      const res = await app.inject({ method: "GET", url: "/install", headers: { host: "127.0.0.1:3080" } });
+      expect(res.body).toContain('SERVER="https://signage.voorbeeld.nl"');
+    } finally {
+      config.publicUrl = "";
+    }
+  });
+
   it("weigert een vreemd host-adres (komt in een shellscript)", async () => {
     const res = await app.inject({ method: "GET", url: "/install", headers: { host: "x.nl;rm -rf /" } });
     expect(res.statusCode).toBe(400);

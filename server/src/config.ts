@@ -20,6 +20,11 @@ export const config = {
     .split(",")
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean),
+  /**
+   * Openbaar adres van de server, bijv. https://signage.voorbeeld.nl. Gebruikt in het installatiecommando
+   * voor spelers. Leeg = afleiden uit het verzoek (vereist X-Forwarded-Proto achter een proxy).
+   */
+  publicUrl: env("PUBLIC_URL", "").replace(/\/+$/, ""),
   /** Zet op true achter HTTPS, zodat de sessiecookie alleen via HTTPS gaat. */
   secureCookies: env("SECURE_COOKIES", "false") === "true",
   /** Hoe lang een koppelcode op de tv geldig is. */
