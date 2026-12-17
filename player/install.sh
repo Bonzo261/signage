@@ -37,12 +37,20 @@ if [[ ! -f /etc/signage/player.json ]]; then
   "server_url": "${SERVER_URL}",
   "data_dir": "/var/lib/signage",
   "mpv_args": ["--vo=gpu", "--gpu-context=drm", "--hwdec=auto-safe"],
-  "cec_device": "/dev/cec0"
+  "cec_device": "/dev/cec0",
+  "password_file": "${BOOT}/speler-wachtwoord.txt",
+  "setup_port": 8080
 }
 JSON
 fi
 # Op de bootpartitie kun je de server later wijzigen zonder in te loggen (SD-kaart in een laptop).
 [[ -f $BOOT/signage.txt ]] || printf '# Adres van de signage-server\nserver_url=%s\n' "$SERVER_URL" > "$BOOT/signage.txt"
+
+# Eén wachtwoord voor de hotspot én de instelpagina (poort 8080). Zet het op een sticker op de speler.
+if [[ ! -s $BOOT/speler-wachtwoord.txt ]]; then
+  tr -dc 'a-km-np-z2-9' </dev/urandom | head -c 10 > "$BOOT/speler-wachtwoord.txt"
+fi
+PASSWORD="$(tr -d '[:space:]' < "$BOOT/speler-wachtwoord.txt")"
 
 echo "==> Scherm: geen tekstconsole of cursor op de tv"
 systemctl disable --now getty@tty1.service || true
@@ -51,14 +59,11 @@ grep -q "consoleblank=0" "$BOOT/cmdline.txt" || sed -i 's/$/ consoleblank=0 logo
 if [[ $HOTSPOT -eq 1 ]]; then
   echo "==> Hotspot voor wifi-instellingen (Comitup)"
   apt-get install -y comitup
-  PASSWORD="$(tr -dc 'a-km-np-z2-9' </dev/urandom | head -c 10)"
   cat > /etc/comitup.conf <<CONF
 # Zonder bekende wifi start de Pi deze hotspot. Op je telefoon opent dan een pagina om wifi te kiezen.
 ap_name: Signage-Setup-<nnnn>
 ap_password: ${PASSWORD}
 CONF
-  echo "$PASSWORD" > "$BOOT/hotspot-wachtwoord.txt"
-  echo "    Hotspot-wachtwoord: $PASSWORD (ook opgeslagen in $BOOT/hotspot-wachtwoord.txt; zet het op een sticker)"
 fi
 
 echo "==> Dienst en nachtelijke herstart"
@@ -67,4 +72,6 @@ echo "0 4 * * * root /sbin/shutdown -r now" > /etc/cron.d/signage-reboot
 systemctl daemon-reload
 systemctl enable signage-player.service
 
+echo "Wachtwoord van de speler (hotspot en instelpagina): $PASSWORD"
+echo "    Ook opgeslagen in $BOOT/speler-wachtwoord.txt. Zet het op een sticker op de speler."
 echo "Klaar. Start opnieuw op met: sudo reboot"

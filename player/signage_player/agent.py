@@ -6,6 +6,7 @@ Hoofdlus van de speler.
 - Speelt de clips in een lus af met mpv; een nieuwe afspeellijst gaat in na de huidige clip.
 - Speelt bij een storing door met de laatste afspeellijst uit de cache.
 - Zet de tv aan en uit volgens het schema (HDMI-CEC) en toont optioneel een klok.
+- Biedt een instelpagina (poort 8080) om het serveradres te wijzigen of opnieuw te koppelen.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import hashlib
 import json
 import logging
 import os
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -27,11 +29,13 @@ from . import __version__
 from .cec import Cec
 from .mpv import Mpv
 from .schedule import tv_should_be_on
+from .setup_web import SetupServer, local_addresses
 
 log = logging.getLogger("signage")
 
 POLL_SECONDS = 30
 TICK_SECONDS = 2
+HOTSPOT_IP = "10.41.0.1"
 
 
 @dataclass
@@ -40,22 +44,39 @@ class Config:
     data_dir: Path
     mpv_args: list[str] = field(default_factory=list)
     cec_device: str = "/dev/cec0"
+    password_file: Path = Path("/boot/firmware/speler-wachtwoord.txt")
+    setup_port: int = 8080  # 0 = geen instelpagina
+
+    @property
+    def settings_file(self) -> Path:
+        """Instellingen die via de instelpagina zijn gewijzigd."""
+        return self.data_dir / "settings.json"
 
     @staticmethod
     def load(path: Path, boot_override: Path | None) -> "Config":
         raw = json.loads(path.read_text()) if path.exists() else {}
+        data_dir = Path(raw.get("data_dir", "/var/lib/signage"))
         server_url = raw.get("server_url")
-        # Een regel 'server_url=https://...' in signage.txt op de bootpartitie gaat voor.
+        # Een regel 'server_url=https://...' in signage.txt op de bootpartitie gaat voor op player.json.
+        boot_mtime = 0.0
         if boot_override and boot_override.exists():
             for line in boot_override.read_text().splitlines():
                 key, _, value = line.partition("=")
                 if key.strip() == "server_url" and value.strip():
                     server_url = value.strip()
+                    boot_mtime = boot_override.stat().st_mtime
+        # Een adres uit de instelpagina gaat voor, tenzij signage.txt daarna nog is aangepast.
+        settings_file = data_dir / "settings.json"
+        web = read_json(settings_file) or {}
+        if web.get("server_url") and settings_file.stat().st_mtime >= boot_mtime:
+            server_url = web["server_url"]
         return Config(
             server_url=server_url.rstrip("/") if server_url else None,
-            data_dir=Path(raw.get("data_dir", "/var/lib/signage")),
+            data_dir=data_dir,
             mpv_args=raw.get("mpv_args", ["--vo=gpu", "--gpu-context=drm", "--hwdec=auto-safe"]),
             cec_device=raw.get("cec_device", "/dev/cec0"),
+            password_file=Path(raw.get("password_file", "/boot/firmware/speler-wachtwoord.txt")),
+            setup_port=int(raw.get("setup_port", 8080)),
         )
 
 
@@ -132,12 +153,83 @@ class Player:
         self.remove_first_when_advanced = False
         self.tv_on: bool | None = None
         self.message: str | None = None
+        # Verzoeken van de instelpagina (andere thread); de hoofdlus voert ze uit.
+        self.lock = threading.Lock()
+        self.pending_url: str | None = None
+        self.pending_repair = False
+        self.last_ok: datetime | None = None
+        self.last_error: str | None = None
+        self.pairing_code: str | None = None
+
+    # ---------- Instelpagina ----------
+
+    def status(self) -> dict:
+        m = self.manifest
+        if not self.server:
+            label = "Geen server ingesteld"
+        elif self.pairing_code:
+            label = f"Wacht op koppelen (code {self.pairing_code})"
+        elif m:
+            label = "Gekoppeld, speelt af"
+        else:
+            label = "Verbinden met de server"
+        return {
+            "server_url": self.config.server_url,
+            "state_label": label,
+            "name": (m or {}).get("name"),
+            "clips": len((m or {}).get("clips", [])),
+            "last_ok": self.last_ok.strftime("%d-%m-%Y %H:%M:%S") if self.last_ok else None,
+            "last_error": self.last_error,
+            "version": __version__,
+        }
+
+    def request_server_url(self, url: str) -> None:
+        with self.lock:
+            self.pending_url = url
+
+    def request_repair(self) -> None:
+        with self.lock:
+            self.pending_repair = True
+
+    def apply_requests(self) -> bool:
+        """Voert wijzigingen uit de instelpagina uit. Geeft True als er meteen opnieuw gepolld moet worden."""
+        with self.lock:
+            url, repair = self.pending_url, self.pending_repair
+            self.pending_url, self.pending_repair = None, False
+        if url:
+            write_json(self.config.settings_file, {"server_url": url})
+            self.config.server_url = url
+            self.server = Server(url)
+            log.info("Nieuw serveradres: %s", url)
+        if url or repair:
+            self.forget_pairing()
+            self.mpv.stop()
+            self.playing_version = None
+            self.last_error = None
+            return True
+        return False
+
+    def forget_pairing(self) -> None:
+        self.state = {}
+        self.state_file.unlink(missing_ok=True)
+        self.manifest = None
+        self.manifest_file.unlink(missing_ok=True)
+        self.pairing_code = None
+
+    def setup_hint(self) -> str:
+        if not self.config.setup_port:
+            return ""
+        port = "" if self.config.setup_port == 80 else f":{self.config.setup_port}"
+        # 10.41.0.1 is het adres van de speler in de Comitup-hotspot.
+        ips = [ip for ip in local_addresses() if ip != HOTSPOT_IP]
+        where = f"http://{ips[0]}{port}" if ips else f"via de hotspot: http://{HOTSPOT_IP}{port}"
+        return f"\n\nInstellen: {where}"
 
     # ---------- Server ----------
 
     def poll(self) -> None:
         if not self.server:
-            self.show("Geen server ingesteld.\nZet 'server_url=https://...' in signage.txt op de SD-kaart.")
+            self.show("Geen server ingesteld.\nVerbind met de hotspot van de speler, of zet 'server_url=https://...'\nin signage.txt op de SD-kaart." + self.setup_hint())
             return
         try:
             if not self.state.get("secret"):
@@ -149,18 +241,20 @@ class Player:
         except ApiError as err:
             if err.status == 401:
                 log.warning("Server kent deze speler niet meer; opnieuw aanmelden")
-                self.state = {}
-                self.state_file.unlink(missing_ok=True)
-                self.manifest = None
-                self.manifest_file.unlink(missing_ok=True)
+                self.forget_pairing()
                 return
+            self.last_error = f"Serverfout {err.status}"
             log.warning("Serverfout: %s", err)
             self.offline_notice()
             return
         except (OSError, ValueError) as err:
+            self.last_error = f"Server niet bereikbaar: {err}"[:200]
             log.warning("Server niet bereikbaar: %s", err)
             self.offline_notice()
             return
+
+        self.last_ok = datetime.now()
+        self.last_error = None
 
         if manifest["state"] == "pending":
             self.manifest = None
@@ -168,8 +262,10 @@ class Player:
             self.mpv.stop()
             self.mpv.configure_clock(False, "top-right")
             self.playing_version = None
-            self.show(f"Koppelcode\n\n{manifest['pairingCode']}\n\nVoer deze code in bij Spelers in de beheeromgeving.")
+            self.pairing_code = manifest["pairingCode"]
+            self.show(f"Koppelcode\n\n{manifest['pairingCode']}\n\nVoer deze code in bij Spelers in de beheeromgeving." + self.setup_hint())
             return
+        self.pairing_code = None
 
         try:
             self.download_missing(manifest)
@@ -182,7 +278,7 @@ class Player:
 
     def offline_notice(self) -> None:
         if not self.manifest:
-            self.show("Geen verbinding met de server.\nControleer de wifi, of verbind met de hotspot van de speler om wifi in te stellen.")
+            self.show("Geen verbinding met de server.\nControleer de wifi, of verbind met de hotspot van de speler om wifi in te stellen." + self.setup_hint())
 
     def download_missing(self, manifest: dict) -> None:
         for clip in manifest["clips"]:
@@ -269,6 +365,8 @@ class Player:
                     self.mpv.start()
                     self.playing_version = None
                     self.message = None
+                if self.apply_requests():
+                    last_poll = 0.0
                 if time.monotonic() - last_poll >= POLL_SECONDS:
                     last_poll = time.monotonic()
                     self.poll()
@@ -289,7 +387,13 @@ def main() -> None:
     config = Config.load(args.config, args.boot_config)
     config.data_dir.mkdir(parents=True, exist_ok=True)
     mpv = Mpv(config.data_dir / "mpv.sock", config.mpv_args, Path(__file__).resolve().parent.parent / "mpv")
-    Player(config, mpv, Cec(config.cec_device)).run()
+    player = Player(config, mpv, Cec(config.cec_device))
+    if config.setup_port:
+        try:
+            SetupServer(player, config.password_file, config.setup_port).start()
+        except OSError as err:
+            log.warning("Instelpagina kan niet starten: %s", err)
+    player.run()
 
 
 if __name__ == "__main__":

@@ -95,22 +95,27 @@ Python 3 (alleen de standaardbibliotheek), mpv, `cec-ctl` en [Comitup](https://d
    sudo ./install.sh https://signage.voorbeeld.nl
    sudo reboot
    ```
-   Het script toont een hotspot-wachtwoord en zet het ook in `/boot/firmware/hotspot-wachtwoord.txt`.
-   Zet het op een sticker op de Pi.
+   Het script toont het wachtwoord van de speler en zet het ook in `/boot/firmware/speler-wachtwoord.txt`.
+   Zet het op een sticker op de Pi: het is het wachtwoord van de hotspot én van de instelpagina.
 3. De tv toont een koppelcode. Ga in de beheeromgeving naar **Spelers → Speler koppelen**.
 
 Zonder bekende wifi start de Pi de hotspot `Signage-Setup-xxxx`. Verbind met je telefoon; er opent
 een pagina waar je het wifi-netwerk kiest. Een presentatie die al in de cache staat, blijft intussen spelen.
 
-Het serveradres staat in `/etc/signage/player.json` en kan worden overschreven met `server_url=...` in
-`signage.txt` op de bootpartitie (handig: SD-kaart in een laptop). Zet in het menu van de tv
+**Instelpagina.** Op poort 8080 heeft de speler een eigen instelpagina, beveiligd met het wachtwoord van
+de speler: via de hotspot op `http://10.41.0.1:8080`, of op het gewone netwerk op `http://<ip-van-de-pi>:8080`
+(het adres staat op de tv bij de koppelcode). Daar zie je de status, wijzig je het serveradres (de speler
+test eerst of de server bereikbaar is) en kun je de speler opnieuw laten koppelen.
+
+Het serveradres kan ook in `/etc/signage/player.json` of met `server_url=...` in `signage.txt` op de
+bootpartitie (handig: SD-kaart in een laptop). Het laatst gewijzigde adres uit de instelpagina of
+`signage.txt` geldt. Zet in het menu van de tv
 **HDMI-CEC** aan (Anynet+, Bravia Sync, SimpLink, ...) voor het aan/uit-schema.
 
 Tests: `cd player && python3 -m unittest discover -s tests -t .`
 
 ## Nog niet gebouwd
 
-- Serveradres invullen op de hotspot-pagina (nu via `signage.txt` of het installatiescript).
 - Een kant-en-klaar SD-kaart-image (pi-gen/sdm) in plaats van het installatiescript.
 - Wachtwoord vergeten per e-mail (nu: een beheerder maakt een nieuw account of tijdelijk wachtwoord aan).
 - Overgangen anders dan fade, schermafbeelding van de speler, geluid bij video's.
