@@ -55,18 +55,42 @@ uit staan tot de tekst is aangepast.
 Node.js 22 + TypeScript (Fastify), PostgreSQL, ffmpeg. Dia's worden opgemaakt met
 [satori](https://github.com/vercel/satori) en [resvg](https://github.com/yisibl/resvg-js), dus zonder headless browser.
 
+### De server-image (GitHub Container Registry)
+
+Bij elke push naar `main` bouwt GitHub Actions ([image.yml](.github/workflows/image.yml)) de server-image en
+zet hem in GitHub Container Registry als `ghcr.io/bonzo261/signage-server`. Je vindt hem in de repo onder
+**Packages**. Tags:
+
+- `latest`: de laatste versie van `main`
+- `sha-<commit>`: precies één commit, handig om terug te gaan
+- `1.2.0` en `1.2`: na het pushen van een git-tag `v1.2.0` (`git tag v1.2.0 && git push --tags`)
+
+Omdat de repo privé is, is de image dat ook. Log op de VPS eenmalig in met een token:
+
+1. GitHub → *Settings → Developer settings → Personal access tokens → Tokens (classic)* → nieuw token met
+   alleen het recht **read:packages**.
+2. Op de VPS: `echo <token> | docker login ghcr.io -u <github-gebruikersnaam> --password-stdin`
+
+Docker onthoudt dit. Wil je de image openbaar maken (dan is inloggen niet nodig), dan kan dat bij het
+package onder *Package settings → Change visibility*; de broncode van de server zit dan wel in de image.
+
 ### In de cloud draaien
 
 Op een VPS met Docker, en een domeinnaam die naar die VPS wijst:
 
 ```sh
-cp .env.example .env     # vul DOMAIN en POSTGRES_PASSWORD in
+cp .env.example .env     # vul DOMAIN, POSTGRES_PASSWORD en PLATFORM_ADMINS in
+docker compose pull      # haalt de server-image op uit ghcr.io
 docker compose up -d
 ```
 
 Caddy vraagt automatisch een HTTPS-certificaat aan. Ga naar `https://<domein>/signup` om de eerste
 organisatie aan te maken, met het e-mailadres uit `PLATFORM_ADMINS`. Bij **Platform** in de beheeromgeving
 zet je daarna zelf aanmelden dicht en maak je nieuwe organisaties (klanten) aan.
+
+Op de VPS heb je alleen `docker-compose.yml`, `Caddyfile` en `.env` nodig; de rest zit in de image.
+Bijwerken naar de nieuwste versie: `docker compose pull && docker compose up -d`. De database wordt bij het
+starten automatisch bijgewerkt. Een vaste versie kiezen kan met `SIGNAGE_VERSION=1.2.0` in `.env`.
 
 ### Lokaal ontwikkelen
 
