@@ -123,13 +123,18 @@ npm run typecheck
 
 Python 3 (alleen de standaardbibliotheek), mpv, `cec-ctl` en [Comitup](https://davesteele.github.io/comitup/) voor de wifi-hotspot.
 
-1. Zet **Raspberry Pi OS Lite** (64-bit of 32-bit) op een SD-kaart. Stel in Raspberry Pi Imager alvast
-   een gebruiker en, als je die weet, de wifi in.
-2. Kopieer de map `player` naar de Pi en voer uit:
+**Stap voor stap: zie [docs/pi-installatie.md](docs/pi-installatie.md).** In het kort:
+
+1. Zet **Raspberry Pi OS Lite (64-bit)** op een SD-kaart met Raspberry Pi Imager (hostnaam, gebruiker,
+   wifi en SSH alvast instellen).
+2. Log met SSH in op de Pi en haal de spelersoftware van je eigen server:
    ```sh
-   sudo ./install.sh https://signage.voorbeeld.nl
+   curl -fsSL https://signage.voorbeeld.nl/install | sudo bash
    sudo reboot
    ```
+   De server levert via `/install` een klein script en via `/install/player.tar.gz` de map `player`, dus
+   de Pi heeft geen toegang tot de repo nodig. Zonder server kan het ook: kopieer de map `player` naar de
+   Pi en voer `sudo ./install.sh https://signage.voorbeeld.nl` uit.
    Het script toont het wachtwoord van de speler en zet het ook in `/boot/firmware/speler-wachtwoord.txt`.
    Zet het op een sticker op de Pi: het is het wachtwoord van de hotspot én van de instelpagina.
 3. De tv toont een koppelcode. Ga in de beheeromgeving naar **Spelers → Speler koppelen**.
@@ -151,6 +156,6 @@ Tests: `cd player && python3 -m unittest discover -s tests -t .`
 
 ## Nog niet gebouwd
 
-- Een kant-en-klaar SD-kaart-image (pi-gen/sdm) in plaats van het installatiescript.
+- Een kant-en-klaar SD-kaart-image (pi-gen/sdm) in plaats van Pi OS Lite plus het installatiecommando.
 - Wachtwoord vergeten per e-mail (nu: een beheerder maakt een nieuw account of tijdelijk wachtwoord aan).
 - Overgangen anders dan fade, geluid bij video's.

@@ -1,0 +1,44 @@
+import { execFileSync } from "node:child_process";
+import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Db } from "../src/db.js";
+import { setupTestApp } from "./helpers.js";
+
+let db: Db;
+let app: FastifyInstance;
+
+beforeAll(async () => {
+  ({ db, app } = await setupTestApp());
+});
+afterAll(async () => {
+  await app.close();
+  await db.end();
+});
+
+describe("speler installeren vanaf de server", () => {
+  it("geeft een installatiescript met het adres van deze server, zonder in te loggen", async () => {
+    const res = await app.inject({ method: "GET", url: "/install", headers: { host: "signage.voorbeeld.nl", "x-forwarded-proto": "https" } });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain('SERVER="https://signage.voorbeeld.nl"');
+    expect(res.body).toContain('curl -fsSL "$SERVER/install/player.tar.gz"');
+    // Het script moet geldige bash zijn.
+    execFileSync("bash", ["-n"], { input: res.body });
+  });
+
+  it("weigert een vreemd host-adres (komt in een shellscript)", async () => {
+    const res = await app.inject({ method: "GET", url: "/install", headers: { host: "x.nl;rm -rf /" } });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("levert de spelersoftware als tar.gz, zonder tests", async () => {
+    const res = await app.inject({ method: "GET", url: "/install/player.tar.gz" });
+    expect(res.statusCode).toBe(200);
+    const list = execFileSync("tar", ["-tz"], { input: res.rawPayload }).toString().split("\n");
+    expect(list).toContain("install.sh");
+    expect(list).toContain("signage_player/agent.py");
+    expect(list).toContain("signage_player/setup_web.py");
+    expect(list).toContain("systemd/signage-player.service");
+    expect(list.some((f) => f.startsWith("tests"))).toBe(false);
+    expect(list.some((f) => f.includes("__pycache__"))).toBe(false);
+  });
+});

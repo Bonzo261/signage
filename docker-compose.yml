@@ -20,7 +20,9 @@ services:
 
   server:
     image: ghcr.io/${SIGNAGE_IMAGE_OWNER:-bonzo261}/signage-server:${SIGNAGE_VERSION:-latest}
-    build: ./server
+    build:
+      context: .
+      dockerfile: server/Dockerfile
     restart: unless-stopped
     depends_on:
       db:
@@ -37,7 +39,9 @@ services:
 
   worker:
     image: ghcr.io/${SIGNAGE_IMAGE_OWNER:-bonzo261}/signage-server:${SIGNAGE_VERSION:-latest}
-    build: ./server
+    build:
+      context: .
+      dockerfile: server/Dockerfile
     restart: unless-stopped
     command: ["node_modules/.bin/tsx", "src/worker.ts"]
     depends_on:
