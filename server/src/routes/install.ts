@@ -1,8 +1,5 @@
-import { spawn } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { paths } from "../config.js";
+import { playerPackage } from "../player-package.js";
 
 /**
  * Spelersoftware installeren vanaf deze server, zodat een Pi geen toegang tot de (privé) repo nodig heeft:
@@ -12,8 +9,6 @@ import { paths } from "../config.js";
  * /install geeft een klein script dat /install/player.tar.gz ophaalt, uitpakt en install.sh uitvoert
  * met het adres van deze server.
  */
-
-const PLAYER_FILES = ["install.sh", "mpv", "signage_player", "systemd"];
 
 /** Het adres waarop de Pi deze server bereikt, zoals de browser of curl het gebruikte. */
 function serverOrigin(req: FastifyRequest): string | null {
@@ -47,15 +42,13 @@ bash "$tmp/install.sh" "$SERVER" "$@"
   });
 
   app.get("/install/player.tar.gz", async (_req, reply) => {
-    const dir = paths.player();
-    if (!PLAYER_FILES.every((f) => fs.existsSync(path.join(dir, f)))) {
-      return reply.code(404).send("Spelersoftware niet gevonden op deze server");
-    }
-    const tar = spawn("tar", ["-cz", "--exclude=__pycache__", "-C", dir, ...PLAYER_FILES], { stdio: ["ignore", "pipe", "inherit"] });
+    const pkg = await playerPackage();
+    if (!pkg) return reply.code(404).send("Spelersoftware niet gevonden op deze server");
     return reply
       .type("application/gzip")
       .header("content-disposition", 'attachment; filename="signage-player.tar.gz"')
+      .header("x-player-version", pkg.version)
       .header("cache-control", "no-store")
-      .send(tar.stdout);
+      .send(pkg.data);
   });
 }

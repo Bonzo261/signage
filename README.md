@@ -41,6 +41,9 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   aanmelden open of dicht zetten.
 - **Status per speler.** Bij *Spelers* zie je welke dia nu op de tv staat (met voorbeeldplaatje), of de
   tv aan staat, het adres van de speler en meldingen zoals een mislukte download.
+- **Automatisch bijwerken.** De spelersoftware zit in de server-image. Elke speler vergelijkt zijn versie
+  met die van de server, werkt zichzelf bij (met controle van de checksum) en zet de vorige versie terug
+  als de nieuwe drie keer niet start.
 - **Offline.** De Pi bewaart de laatste afspeellijst en clips en speelt door zonder internet.
 - **Voorbeeld afspelen.** In de browser zie je een presentatie zoals hij op de tv draait, eventueel met klok.
 - **Gebruikers.** Een *beheerder* beheert alles; een *redacteur* past alleen dia's en media aan.

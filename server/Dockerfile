@@ -8,7 +8,7 @@ COPY server/tsconfig.json ./
 COPY server/migrations ./migrations
 COPY server/src ./src
 # Spelersoftware, aangeboden via /install zodat een Pi hem van de server kan halen.
-COPY player/install.sh /opt/signage-player/install.sh
+COPY player/install.sh player/rollback.sh /opt/signage-player/
 COPY player/mpv /opt/signage-player/mpv
 COPY player/signage_player /opt/signage-player/signage_player
 COPY player/systemd /opt/signage-player/systemd

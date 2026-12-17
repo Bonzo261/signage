@@ -31,9 +31,12 @@ from .cec import Cec
 from .mpv import Mpv
 from .schedule import tv_should_be_on
 from .setup_web import SetupServer, local_addresses
+from .update import Updater, code_version
 
 log = logging.getLogger("signage")
 
+# Versienummer plus hash van de code, zodat de server ziet welke code er echt draait.
+AGENT_VERSION = f"{__version__}+{code_version()}"
 POLL_SECONDS = 30
 TICK_SECONDS = 2
 HOTSPOT_IP = "10.41.0.1"
@@ -94,7 +97,7 @@ class Server:
     def _request(self, method: str, path: str, secret: str | None = None, body: dict | None = None, timeout: float = 15):
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base_url + path, data=data, method=method)
-        req.add_header("x-agent-version", __version__)
+        req.add_header("x-agent-version", AGENT_VERSION)
         if data is not None:
             req.add_header("content-type", "application/json")
         if secret:
@@ -105,7 +108,7 @@ class Server:
             raise ApiError(err.code, err.read().decode(errors="replace")[:200]) from err
 
     def register(self) -> dict:
-        with self._request("POST", "/api/player/register", body={"agentVersion": __version__}) as res:
+        with self._request("POST", "/api/player/register", body={"agentVersion": AGENT_VERSION}) as res:
             return json.load(res)
 
     def manifest(self, secret: str) -> dict:
@@ -166,6 +169,7 @@ class Player:
         self.last_ok: datetime | None = None
         self.last_error: str | None = None
         self.pairing_code: str | None = None
+        self.updater = Updater(config.data_dir)
 
     # ---------- Instelpagina ----------
 
@@ -186,7 +190,7 @@ class Player:
             "clips": len((m or {}).get("clips", [])),
             "last_ok": self.last_ok.strftime("%d-%m-%Y %H:%M:%S") if self.last_ok else None,
             "last_error": self.last_error,
-            "version": __version__,
+            "version": AGENT_VERSION,
         }
 
     def request_server_url(self, url: str) -> None:
@@ -261,6 +265,7 @@ class Player:
 
         self.last_ok = datetime.now()
         self.last_error = None
+        self.maybe_update(manifest.get("agent"))
 
         if manifest["state"] == "pending":
             self.manifest = None
@@ -311,6 +316,16 @@ class Player:
             self.server.report(self.state["secret"], status)
         except (OSError, ValueError, ApiError) as err:
             log.debug("Status melden mislukt: %s", err)
+
+    def maybe_update(self, agent: dict | None) -> None:
+        """Werkt de spelersoftware bij als de server een andere versie heeft; herstart daarna via systemd."""
+        self.updater.confirm_healthy()
+        if not self.updater.wanted(agent):
+            return
+        secret = self.state.get("secret")
+        if self.updater.apply(agent, lambda url, target, sha: self.server.download(url, secret, target, sha)):
+            self.mpv.stop()
+            raise SystemExit(0)  # systemd (Restart=always) start de nieuwe versie
 
     def offline_notice(self) -> None:
         if not self.manifest:

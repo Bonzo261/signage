@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../src/db.js";
+import path from "node:path";
+import { codeVersion } from "../src/player-package.js";
 import { setupTestApp } from "./helpers.js";
 
 let db: Db;
@@ -35,10 +37,23 @@ describe("speler installeren vanaf de server", () => {
     expect(res.statusCode).toBe(200);
     const list = execFileSync("tar", ["-tz"], { input: res.rawPayload }).toString().split("\n");
     expect(list).toContain("install.sh");
+    expect(list).toContain("rollback.sh");
     expect(list).toContain("signage_player/agent.py");
     expect(list).toContain("signage_player/setup_web.py");
     expect(list).toContain("systemd/signage-player.service");
     expect(list.some((f) => f.startsWith("tests"))).toBe(false);
     expect(list.some((f) => f.includes("__pycache__"))).toBe(false);
+  });
+
+  it("server en speler berekenen dezelfde versie van de spelersoftware", async () => {
+    const dir = path.resolve("..", "player");
+    const fromPython = execFileSync("python3", ["-c", "import sys; from signage_player.update import code_version; from pathlib import Path; print(code_version(Path(sys.argv[1])))", dir], {
+      cwd: dir,
+    })
+      .toString()
+      .trim();
+    expect(codeVersion(dir)).toBe(fromPython);
+    const res = await app.inject({ method: "GET", url: "/install/player.tar.gz" });
+    expect(res.headers["x-player-version"]).toBe(fromPython);
   });
 });

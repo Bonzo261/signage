@@ -40,7 +40,9 @@ describe("van aanmelden tot afspelen", () => {
 
     const player = await registerPlayer();
     let m = await manifest(player.secret);
-    expect(m.json()).toEqual({ state: "pending", pairingCode: player.pairingCode });
+    expect(m.json()).toMatchObject({ state: "pending", pairingCode: player.pairingCode });
+    expect(m.json().agent).toMatchObject({ url: "/install/player.tar.gz" });
+    expect(m.json().agent.version).toMatch(/^[0-9a-f]{16}$/);
 
     // Zonder koppeling geen clips.
     expect((await app.inject({ method: "GET", url: `/api/player/clips/${"a".repeat(64)}.mp4`, headers: { authorization: `Bearer ${player.secret}` } })).statusCode).toBe(401);

@@ -124,12 +124,17 @@ wachtwoord van de sticker:
 
 ## Software bijwerken
 
-Log in zoals in stap 3 en voer het installatiecommando uit stap 4 opnieuw uit. Instellingen, het
-wachtwoord en de koppeling blijven bewaard. Start daarna de speler opnieuw:
+Dat gaat **automatisch**. De spelersoftware zit in de server-image. Zodra je server een nieuwe versie
+draait, ziet elke speler dat binnen een halve minuut: hij haalt de nieuwe software van de server, controleert
+de checksum, zet hem op zijn plaats en start opnieuw. Je ziet dan heel kort een zwart scherm.
 
-```sh
-sudo systemctl restart signage-player
-```
+Start de nieuwe versie drie keer niet goed op, dan zet de speler zelf de vorige versie terug en slaat hij
+deze versie over tot de server een andere heeft.
+
+Automatisch bijgewerkt worden de speler zelf en de klok. Verandert er iets aan de installatie (nieuwe
+pakketten, de systemd-dienst of de hotspot), dan voer je het installatiecommando uit stap 4 opnieuw uit.
+Instellingen, het wachtwoord en de koppeling blijven daarbij bewaard. Start daarna opnieuw op met
+`sudo reboot`.
 
 ## Problemen oplossen
 
