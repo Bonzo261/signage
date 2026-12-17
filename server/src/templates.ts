@@ -7,7 +7,7 @@
 export const WIDTH = 1920;
 export const HEIGHT = 1080;
 
-export type FieldKind = "text" | "textarea" | "lines" | "image";
+export type FieldKind = "text" | "textarea" | "lines" | "image" | "video";
 
 export type FieldDef = {
   name: string;
@@ -37,6 +37,8 @@ export type TemplateDef = {
   fields: FieldDef[];
   /** Langzame zoom over de afbeelding (Ken Burns) in de clip. */
   kenBurns?: boolean;
+  /** De clip komt uit een geüploade video in plaats van uit een opgemaakte afbeelding. */
+  video?: boolean;
   build: (fields: SlideFields, images: ResolvedImages, brand: Brand) => El;
 };
 
@@ -259,7 +261,23 @@ const mededeling: TemplateDef = {
   },
 };
 
-export const templates: Record<string, TemplateDef> = { info, lijst, foto, mededeling };
+const video: TemplateDef = {
+  id: "video",
+  label: "Video",
+  description: "Een filmpje over het hele scherm, zonder geluid. De dia duurt zo lang als de video (maximaal 10 minuten).",
+  video: true,
+  fields: [{ name: "video", label: "Video", kind: "video", required: true, help: "MP4, MOV of WebM. Liggend (16:9) werkt het best." }],
+  // Voorbeeldafbeelding als er (nog) geen video is gekozen; anders gebruikt de worker een beeld uit de video.
+  build(_f, _images, brand) {
+    return h(
+      "div",
+      { display: "flex", alignItems: "center", justifyContent: "center", width: WIDTH, height: HEIGHT, backgroundColor: brand.primary, color: "#ffffff", fontFamily: "Inter", fontSize: 72, fontWeight: 700 },
+      "Kies een video",
+    );
+  },
+};
+
+export const templates: Record<string, TemplateDef> = { info, lijst, foto, mededeling, video };
 
 export function getTemplate(id: string): TemplateDef {
   const t = templates[id];

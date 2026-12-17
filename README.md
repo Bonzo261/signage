@@ -14,12 +14,20 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
 
 ## Hoe het werkt
 
-- **Dia's uit sjablonen.** De beheerder kiest een sjabloon (Informatie, Lijst of data, Foto, Mededeling)
+- **Dia's uit sjablonen.** De beheerder kiest een sjabloon (Informatie, Lijst of data, Foto, Mededeling, Video)
   en vult alleen tekst, datums en foto's in. Kleuren en logo komen uit de huisstijl.
 - **Vooraf gerenderd.** De server maakt van elke dia een korte H.264-clip (1080p, 30 fps, met fade).
   De Pi Zero 2 W speelt die vloeiend af met hardware-decodering; er draait geen browser op de Pi.
 - **Aan/uit en datums.** Elke dia heeft een schakelaar en een optionele begin- en einddatum. Aan- of
   uitzetten verandert alleen de afspeellijst; er hoeft niets opnieuw gerenderd te worden.
+- **Planning per dia.** Een dia kan ook alleen op bepaalde weekdagen en/of tussen bepaalde tijden
+  draaien (ook over middernacht, bijvoorbeeld 22:00-06:00). De server rekent in de tijdzone uit
+  `TZ_DISPLAY` (standaard Europe/Amsterdam); de speler haalt elke 30 seconden de afspeellijst op. Zonder internet speelt de speler de
+  laatst opgehaalde lijst door, dus dan wisselt een dia met een tijdvak niet vanzelf.
+- **Video als dia.** Upload een MP4, MOV of WebM (maximaal 200 MB). De server zet hem om naar een
+  1080p-clip zonder geluid, met zwarte randen als de verhouding geen 16:9 is. De dia duurt zo lang als
+  de video (maximaal 10 minuten); stel je een langere duur in, dan wordt de video herhaald. Video's
+  gaan niet mee in een export; na importeren staat zo'n dia uit tot je opnieuw een video kiest.
 - **Koppelen met een code.** Een nieuwe Pi toont een koppelcode op de tv. De beheerder voert die in bij
   *Spelers*, geeft de speler een naam en kiest een presentatie.
 - **Klok en tv aan/uit.** Per speler een optionele klok (getekend door mpv over de video) en een schema
@@ -73,7 +81,7 @@ npm run typecheck
 | `DATA_DIR` | `./data` | Uploads, previews en clips |
 | `ALLOW_SIGNUP` | `true` | Mogen nieuwe organisaties zich aanmelden via `/signup` |
 | `SECURE_COOKIES` | `false` | `true` achter HTTPS |
-| `TZ_DISPLAY` | `Europe/Amsterdam` | Tijdzone voor begin- en einddatums |
+| `TZ_DISPLAY` | `Europe/Amsterdam` | Tijdzone voor datums, weekdagen en tijden van dia's |
 | `PAIRING_CODE_TTL_MINUTES` | `15` | Geldigheid van een koppelcode |
 
 ## Speler (Raspberry Pi)
@@ -105,4 +113,4 @@ Tests: `cd player && python3 -m unittest discover -s tests -t .`
 - Serveradres invullen op de hotspot-pagina (nu via `signage.txt` of het installatiescript).
 - Een kant-en-klaar SD-kaart-image (pi-gen/sdm) in plaats van het installatiescript.
 - Wachtwoord vergeten per e-mail (nu: een beheerder maakt een nieuw account of tijdelijk wachtwoord aan).
-- Video als dia, overgangen anders dan fade, planning per dag en uur, schermafbeelding van de speler.
+- Overgangen anders dan fade, schermafbeelding van de speler, geluid bij video's.

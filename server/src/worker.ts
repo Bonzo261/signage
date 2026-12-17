@@ -3,15 +3,21 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { sha256 } from "./auth.js";
 import { createPool, type Db } from "./db.js";
-import { pngToClip, renderHash, renderSlidePng } from "./render.js";
+import { pngToClip, probeVideo, renderHash, renderSlidePng, videoFrame, videoToClip } from "./render.js";
 import { clipPath, ensureDirs, mediaPath, previewPath, writeAtomic } from "./storage.js";
 import { getTemplate, type ResolvedImages } from "./templates.js";
 
-type MediaRow = { id: string; stored_name: string; mime: string; sha256: string };
+type MediaRow = { id: string; stored_name: string; mime: string; sha256: string; duration_ms: number | null };
 
-async function loadMedia(db: Db, orgId: string, id: string | null | undefined): Promise<MediaRow | null> {
+/** Langste video-dia in seconden. */
+export const MAX_VIDEO_S = 600;
+
+async function loadMedia(db: Db, orgId: string, id: string | null | undefined, kind = "image"): Promise<MediaRow | null> {
   if (!id) return null;
-  const { rows } = await db.query("SELECT id, stored_name, mime, sha256 FROM media WHERE id = $1 AND org_id = $2", [id, orgId]);
+  const { rows } = await db.query(
+    "SELECT id, stored_name, mime, sha256, duration_ms FROM media WHERE id = $1 AND org_id = $2 AND mime LIKE $3",
+    [id, orgId, `${kind}/%`],
+  );
   return rows[0] ?? null;
 }
 
@@ -20,16 +26,21 @@ async function dataUri(m: MediaRow): Promise<string> {
   return `data:${m.mime};base64,${buf.toString("base64")}`;
 }
 
-/** Pakt één dia die gerenderd moet worden. Geeft false als er niets te doen is. */
-export async function renderNext(db: Db): Promise<boolean> {
+/**
+ * Pakt één dia die gerenderd moet worden. Geeft false als er niets te doen is.
+ * Met `orgId` alleen dia's van die organisatie (gebruikt door de tests).
+ */
+export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
   // Dia's die langer dan 10 minuten op 'rendering' staan (bijv. na een crash) opnieuw oppakken.
   const claim = await db.query(
     `UPDATE slides SET render_status = 'rendering', updated_at = now()
       WHERE id = (
         SELECT id FROM slides
-         WHERE render_status = 'pending' OR (render_status = 'rendering' AND updated_at < now() - interval '10 minutes')
+         WHERE (render_status = 'pending' OR (render_status = 'rendering' AND updated_at < now() - interval '10 minutes'))
+           AND ($1::uuid IS NULL OR org_id = $1)
          ORDER BY updated_at LIMIT 1 FOR UPDATE SKIP LOCKED)
       RETURNING *`,
+    [orgId ?? null],
   );
   const slide = claim.rows[0];
   if (!slide) return false;
@@ -41,7 +52,18 @@ export async function renderNext(db: Db): Promise<boolean> {
     ]);
     const org = orgRes.rows[0];
     const def = getTemplate(slide.template);
-    const durationS: number = slide.duration_s ?? org.default_duration_s;
+    let durationS: number = slide.duration_s ?? org.default_duration_s;
+
+    // Video-dia: de clip komt uit de geüploade video, standaard zo lang als die video.
+    const videoField = def.video ? def.fields.find((f) => f.kind === "video") : undefined;
+    const video = videoField ? await loadMedia(db, slide.org_id, slide.fields[videoField.name], "video") : null;
+    let videoMs = 0;
+    if (video) {
+      videoMs = video.duration_ms ?? (await probeVideo(mediaPath(video.stored_name)))?.durationMs ?? 0;
+      if (!videoMs) throw new Error("De video kan niet worden gelezen.");
+      const wanted = slide.duration_s ?? videoMs / 1000;
+      durationS = Math.min(Math.max(1, Math.round(wanted * 10) / 10), MAX_VIDEO_S);
+    }
 
     const logo = await loadMedia(db, slide.org_id, org.logo_media_id);
     const images: ResolvedImages = {};
@@ -57,7 +79,7 @@ export async function renderNext(db: Db): Promise<boolean> {
       fields: slide.fields,
       durationS,
       brand: { orgName: brand.orgName, primary: brand.primary, accent: brand.accent, logoSha: logo?.sha256 ?? null },
-      imageShas,
+      imageShas: video ? { ...imageShas, [videoField!.name]: video.sha256 } : imageShas,
     });
 
     const clipExists = slide.clip_sha && (await fs.stat(clipPath(slide.clip_sha)).catch(() => null));
@@ -66,9 +88,16 @@ export async function renderNext(db: Db): Promise<boolean> {
       return true;
     }
 
-    const png = await renderSlidePng(slide.template, slide.fields, images, brand);
-    await writeAtomic(previewPath(slide.id), png);
-    const clip = await pngToClip(png, durationS, { kenBurns: def.kenBurns });
+    let clip: Buffer;
+    if (video) {
+      const input = mediaPath(video.stored_name);
+      await writeAtomic(previewPath(slide.id), await videoFrame(input, videoMs));
+      clip = await videoToClip(input, durationS);
+    } else {
+      const png = await renderSlidePng(slide.template, slide.fields, images, brand);
+      await writeAtomic(previewPath(slide.id), png);
+      clip = await pngToClip(png, durationS, { kenBurns: def.kenBurns });
+    }
     const clipSha = sha256(clip);
     await writeAtomic(clipPath(clipSha), clip);
 
@@ -76,7 +105,7 @@ export async function renderNext(db: Db): Promise<boolean> {
     await db.query(
       `UPDATE slides SET render_status = 'done', render_error = NULL, render_hash = $2, clip_sha = $3, clip_duration_ms = $4
         WHERE id = $1 AND render_status = 'rendering'`,
-      [slide.id, hash, clipSha, durationS * 1000],
+      [slide.id, hash, clipSha, Math.round(durationS * 1000)],
     );
   } catch (err) {
     console.error(`Renderen van dia ${slide.id} mislukt:`, err);

@@ -66,7 +66,8 @@ describe("voorbeeld afspelen", () => {
     const presId = await firstPresentation("Voorbeeld");
     const { rows } = await db.query("SELECT id FROM slides WHERE presentation_id = $1 ORDER BY position LIMIT 1", [presId]);
     await post(app, cookie, `/slides/${rows[0].id}`, { label: "Betalen", f_title: "Betalen", enabled: "1", duration_s: "3", show_from: "", show_until: "" });
-    while (await renderNext(db));
+    const orgId = (await db.query("SELECT org_id FROM presentations WHERE id = $1", [presId])).rows[0].org_id;
+    while (await renderNext(db, orgId));
 
     const list = await app.inject({ method: "GET", url: `/presentations/${presId}/playlist.json`, headers: { cookie } });
     const clips = list.json().clips;

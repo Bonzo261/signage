@@ -8,7 +8,8 @@ import type { Db } from "../db.js";
 import { createOrganization } from "../orgs.js";
 import { normalizePairingCode } from "../pairing.js";
 import { todayIn } from "../playlist.js";
-import { detectImageType, mediaPath, previewPath, writeAtomic } from "../storage.js";
+import { MAX_VIDEO_BYTES, storeUpload } from "../media.js";
+import { mediaPath, previewPath } from "../storage.js";
 import { getTemplate, templates } from "../templates.js";
 import { html, raw } from "../views.js";
 import { ADMIN_ONLY_PREFIXES, go, send, uuid } from "./common.js";
@@ -25,7 +26,7 @@ declare module "fastify" {
 const DAY_NAMES = ["ma", "di", "wo", "do", "vr", "za", "zo"];
 
 
-const optDate = z.preprocess((v) => (v === "" ? null : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable());
+const optDate = z.preprocess((v) => (v === "" || v === undefined ? null : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable());
 const optInt = (min: number, max: number) => z.preprocess((v) => (v === "" || v === undefined ? null : Number(v)), z.number().int().min(min).max(max).nullable());
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
@@ -186,8 +187,10 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         (s, i) => html`<div class="card row slide ${s.enabled ? "" : "off"}">
           <a href="/slides/${s.id}"><img class="thumb" src="/slides/${s.id}/preview.png?v=${s.render_hash ?? "none"}" alt=""></a>
           <div class="grow"><a href="/slides/${s.id}"><strong>${s.label}</strong></a> ${slideState(s, today)}
-            <div class="muted">${getTemplate(s.template).label} · ${s.duration_s ?? pres.default_duration_s} s
-            ${s.show_from || s.show_until ? html` · tonen ${s.show_from ? html`vanaf ${s.show_from} ` : ""}${s.show_until ? html`t/m ${s.show_until}` : ""}` : ""}</div>
+            <div class="muted">${getTemplate(s.template).label} · ${s.duration_s ?? (getTemplate(s.template).video ? (s.clip_duration_ms ? Math.round(s.clip_duration_ms / 1000) : "?") : pres.default_duration_s)} s
+            ${s.show_from || s.show_until ? html` · tonen ${s.show_from ? html`vanaf ${s.show_from} ` : ""}${s.show_until ? html`t/m ${s.show_until}` : ""}` : ""}
+            ${s.show_days?.length ? html` · alleen ${s.show_days.map((d: number) => DAY_NAMES[d - 1]).join(", ")}` : ""}
+            ${s.show_time_from || s.show_time_until ? html` · ${s.show_time_from ?? "00:00"}-${s.show_time_until ?? "24:00"}` : ""}</div>
             ${s.render_status === "error" ? html`<div class="help">${s.render_error}</div>` : ""}</div>
           <form class="inline" method="post" action="/slides/${s.id}/toggle"><button class="secondary" type="submit">${s.enabled ? "Uitzetten" : "Aanzetten"}</button></form>
           <form class="inline" method="post" action="/slides/${s.id}/move"><input type="hidden" name="dir" value="up"><button class="secondary" type="submit" ${i === 0 ? raw("disabled") : ""} aria-label="Omhoog">↑</button></form>
@@ -256,16 +259,18 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const s = await loadSlide(req, req.params.id);
     if (!s) return reply.code(404).send("Niet gevonden");
     const def = getTemplate(s.template);
-    const { rows: media } = await db.query("SELECT id, filename FROM media WHERE org_id = $1 ORDER BY created_at DESC", [req.user!.orgId]);
+    const { rows: media } = await db.query("SELECT id, filename, mime FROM media WHERE org_id = $1 ORDER BY created_at DESC", [req.user!.orgId]);
     const field = (f: (typeof def.fields)[number]) => {
       const value = s.fields[f.name] ?? "";
       const id = `f_${f.name}`;
       const input =
         f.kind === "text"
           ? html`<input id="${id}" type="text" name="${id}" value="${value}" ${f.required ? raw("required") : ""}>`
-          : f.kind === "image"
-            ? html`<select id="${id}" name="${id}"><option value="">Geen</option>${media.map((m) => html`<option value="${m.id}" ${m.id === value ? raw("selected") : ""}>${m.filename}</option>`)}</select>
-                <div class="help">Nieuwe foto's upload je bij <a href="/media">Media</a>.</div>`
+          : f.kind === "image" || f.kind === "video"
+            ? html`<select id="${id}" name="${id}"><option value="">Geen</option>${media
+                .filter((m) => m.mime.startsWith(`${f.kind}/`))
+                .map((m) => html`<option value="${m.id}" ${m.id === value ? raw("selected") : ""}>${m.filename}</option>`)}</select>
+                <div class="help">Nieuwe ${f.kind === "video" ? "video's" : "foto's"} upload je bij <a href="/media">Media</a>.</div>`
             : html`<textarea id="${id}" name="${id}">${value}</textarea>`;
       return html`<label for="${id}">${f.label}</label>${input}${f.help ? html`<div class="help">${f.help}</div>` : ""}`;
     };
@@ -282,7 +287,13 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <div class="row"><div class="grow"><label for="from">Tonen vanaf</label><input id="from" type="date" name="show_from" value="${s.show_from ?? ""}"></div>
             <div class="grow"><label for="until">Tonen tot en met</label><input id="until" type="date" name="show_until" value="${s.show_until ?? ""}"></div></div>
           <div class="help">Leeg laten = altijd tonen. Na de einddatum verdwijnt de dia vanzelf van het scherm.</div>
-          <label for="dur">Duur in seconden</label><input id="dur" type="number" name="duration_s" min="3" max="600" value="${s.duration_s ?? ""}" placeholder="${s.default_duration_s} (standaard)">
+          <label>Alleen op deze dagen</label><div>${DAY_NAMES.map(
+            (d, i) => html`<label style="display:inline;font-weight:400;margin-right:10px"><input type="checkbox" name="show_days" value="${i + 1}" ${s.show_days?.includes(i + 1) ? raw("checked") : ""}> ${d}</label>`,
+          )}</div>
+          <div class="row"><div><label for="tf">Tonen vanaf (tijd)</label><input id="tf" type="time" name="show_time_from" value="${s.show_time_from ?? ""}"></div>
+            <div><label for="tu">Tonen tot (tijd)</label><input id="tu" type="time" name="show_time_until" value="${s.show_time_until ?? ""}"></div></div>
+          <div class="help">Geen dagen aangevinkt = elke dag. Tijden leeg = de hele dag. Bijvoorbeeld: Aquavitaal alleen op ma en vr van 08:00 tot 11:00.</div>
+          <label for="dur">Duur in seconden</label><input id="dur" type="number" name="duration_s" min="3" max="600" value="${s.duration_s ?? ""}" placeholder="${def.video ? "lengte van de video" : `${s.default_duration_s} (standaard)`}">
           <p><button type="submit">Opslaan</button></p>
         </form>
         <div class="card" style="width:420px"><strong>Voorbeeld</strong><img src="/slides/${s.id}/preview.png?v=${s.render_hash ?? "none"}" alt="" style="width:100%;margin-top:8px;border-radius:6px;background:#dde3ea">
@@ -298,25 +309,48 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     if (!s) return reply.code(404).send("Niet gevonden");
     const def = getTemplate(s.template);
     const form = req.body as Record<string, string>;
+    const optTime = z.preprocess((v) => (v === "" || v === undefined ? null : v), time.nullable());
     const parsed = z
-      .object({ label: z.string().trim().min(1).max(100), show_from: optDate, show_until: optDate, duration_s: optInt(3, 600) })
+      .object({
+        label: z.string().trim().min(1).max(100),
+        show_from: optDate,
+        show_until: optDate,
+        show_time_from: optTime,
+        show_time_until: optTime,
+        duration_s: optInt(3, 600),
+      })
       .safeParse(form);
-    if (!parsed.success) return go(reply, `/slides/${s.id}`, "Controleer de datums en de duur (3 tot 600 seconden).");
+    if (!parsed.success) return go(reply, `/slides/${s.id}`, "Controleer de datums, tijden en de duur (3 tot 600 seconden).");
+    const days = [...new Set(([] as unknown[]).concat((req.body as Record<string, unknown>).show_days ?? []).map(Number))]
+      .filter((d) => d >= 1 && d <= 7)
+      .sort();
     if (parsed.data.show_from && parsed.data.show_until && parsed.data.show_from > parsed.data.show_until)
       return go(reply, `/slides/${s.id}`, "De einddatum ligt vóór de begindatum.");
     const fields: Record<string, string> = {};
     for (const f of def.fields) {
       const value = String(form[`f_${f.name}`] ?? "").slice(0, 4000);
-      if (f.kind === "image" && value) {
-        const own = await db.query("SELECT 1 FROM media WHERE id = $1 AND org_id = $2", [value, req.user!.orgId]);
-        if (!uuid.safeParse(value).success || !own.rowCount) continue;
+      if ((f.kind === "image" || f.kind === "video") && value) {
+        if (!uuid.safeParse(value).success) continue;
+        const own = await db.query("SELECT 1 FROM media WHERE id = $1 AND org_id = $2 AND mime LIKE $3", [value, req.user!.orgId, `${f.kind}/%`]);
+        if (!own.rowCount) continue;
       }
       if (value) fields[f.name] = f.kind === "text" ? value.trim() : value.replace(/\r\n/g, "\n");
     }
     await db.query(
       `UPDATE slides SET label = $2, fields = $3, enabled = $4, show_from = $5, show_until = $6, duration_s = $7,
-              render_status = 'pending', updated_at = now() WHERE id = $1`,
-      [s.id, parsed.data.label, fields, form.enabled === "1", parsed.data.show_from, parsed.data.show_until, parsed.data.duration_s],
+              show_days = $8, show_time_from = $9, show_time_until = $10, render_status = 'pending', updated_at = now() WHERE id = $1`,
+      [
+        s.id,
+        parsed.data.label,
+        fields,
+        form.enabled === "1",
+        parsed.data.show_from,
+        parsed.data.show_until,
+        parsed.data.duration_s,
+        days.length && days.length < 7 ? days : null,
+        parsed.data.show_time_from,
+        parsed.data.show_time_until,
+      ],
     );
     return go(reply, `/slides/${s.id}`, "Opgeslagen. Het voorbeeld wordt bijgewerkt.");
   });
@@ -365,37 +399,41 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   // ---------- Media ----------
 
   app.get("/media", async (req, reply) => {
-    const { rows } = await db.query("SELECT id, filename FROM media WHERE org_id = $1 ORDER BY created_at DESC", [req.user!.orgId]);
+    const { rows } = await db.query("SELECT id, filename, mime, duration_ms FROM media WHERE org_id = $1 ORDER BY created_at DESC", [req.user!.orgId]);
     return send(
       reply,
       req,
       "Media",
       html`<h1>Media</h1>
       <form class="card" method="post" action="/media" enctype="multipart/form-data">
-        <label for="file">Foto of logo uploaden (PNG of JPEG, maximaal 20 MB)</label><input id="file" type="file" name="file" accept="image/png,image/jpeg" required>
+        <label for="file">Foto, logo of video uploaden</label><input id="file" type="file" name="file" accept="image/png,image/jpeg,video/*" required>
+        <div class="help">Foto's: PNG of JPEG, maximaal 20 MB. Video's: MP4, MOV of WebM, maximaal 200 MB en 10 minuten; geluid wordt niet afgespeeld.</div>
         <p><button type="submit">Uploaden</button></p></form>
       <div class="grid">${rows.map(
-        (m) => html`<div class="card"><img src="/media/${m.id}" alt=""><div class="muted" style="word-break:break-all">${m.filename}</div>
+        (m) => html`<div class="card">${m.mime.startsWith("video/")
+            ? html`<video src="/media/${m.id}#t=1" preload="metadata" muted controls></video>`
+            : html`<img src="/media/${m.id}" alt="">`}<div class="muted" style="word-break:break-all">${m.filename}${m.duration_ms ? ` · ${Math.round(m.duration_ms / 1000)} s` : ""}</div>
           <form method="post" action="/media/${m.id}/delete"><button class="danger" type="submit">Verwijderen</button></form></div>`,
       )}</div>`,
     );
   });
 
   app.post("/media", async (req, reply) => {
-    const file = await req.file();
+    const file = await req.file({ limits: { fileSize: MAX_VIDEO_BYTES } });
     if (!file) return go(reply, "/media", "Kies een bestand.");
-    const data = await file.toBuffer().catch(() => null);
-    if (!data || file.file.truncated) return go(reply, "/media", "Het bestand is te groot (maximaal 20 MB).");
-    const type = detectImageType(data);
-    if (!type) return go(reply, "/media", "Alleen PNG- en JPEG-bestanden worden ondersteund.");
-    const storedName = `${crypto.randomUUID()}.${type.ext}`;
-    await writeAtomic(mediaPath(storedName), data);
-    await db.query("INSERT INTO media (org_id, filename, stored_name, mime, sha256) VALUES ($1, $2, $3, $4, $5)", [
+    let stored;
+    try {
+      stored = await storeUpload(file.file, file.filename, () => file.file.truncated);
+    } catch (err) {
+      return go(reply, "/media", (err as Error).message);
+    }
+    await db.query("INSERT INTO media (org_id, filename, stored_name, mime, sha256, duration_ms) VALUES ($1, $2, $3, $4, $5, $6)", [
       req.user!.orgId,
       file.filename.slice(0, 200),
-      storedName,
-      type.mime,
-      sha256(data),
+      stored.storedName,
+      stored.mime,
+      stored.sha256,
+      stored.durationMs,
     ]);
     return go(reply, "/media", "Geüpload.");
   });
@@ -426,7 +464,9 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   app.get("/settings", async (req, reply) => {
     const { rows } = await db.query("SELECT * FROM organizations WHERE id = $1", [req.user!.orgId]);
     const org = rows[0];
-    const { rows: media } = await db.query("SELECT id, filename FROM media WHERE org_id = $1 ORDER BY created_at DESC", [req.user!.orgId]);
+    const { rows: media } = await db.query("SELECT id, filename FROM media WHERE org_id = $1 AND mime LIKE 'image/%' ORDER BY created_at DESC", [
+      req.user!.orgId,
+    ]);
     return send(
       reply,
       req,
@@ -449,7 +489,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     if (!body.success) return go(reply, "/settings", "Controleer de velden.");
     const orgId = req.user!.orgId;
     if (body.data.logo_media_id) {
-      const own = await db.query("SELECT 1 FROM media WHERE id = $1 AND org_id = $2", [body.data.logo_media_id, orgId]);
+      const own = await db.query("SELECT 1 FROM media WHERE id = $1 AND org_id = $2 AND mime LIKE 'image/%'", [body.data.logo_media_id, orgId]);
       if (!own.rowCount) return go(reply, "/settings", "Onbekend logo.");
     }
     await db.query("UPDATE organizations SET name = $2, brand_primary = $3, brand_accent = $4, logo_media_id = $5 WHERE id = $1", [

@@ -5,7 +5,7 @@ import { randomToken, sha256 } from "../auth.js";
 import { config } from "../config.js";
 import type { Db } from "../db.js";
 import { generatePairingCode } from "../pairing.js";
-import { activeSlides, manifestVersion, todayIn } from "../playlist.js";
+import { activeSlides, localNow, manifestVersion } from "../playlist.js";
 import { clipPath } from "../storage.js";
 
 /**
@@ -91,10 +91,10 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
     let clips: Array<{ id: string; sha256: string; durationMs: number; url: string }> = [];
     if (player.presentation_id) {
       const { rows } = await db.query(
-        "SELECT id, position, enabled, show_from, show_until, clip_sha, clip_duration_ms FROM slides WHERE presentation_id = $1 AND org_id = $2",
+        "SELECT id, position, enabled, show_from, show_until, show_days, show_time_from, show_time_until, clip_sha, clip_duration_ms FROM slides WHERE presentation_id = $1 AND org_id = $2",
         [player.presentation_id, player.org_id],
       );
-      clips = activeSlides(rows, todayIn(config.timezone)).map((s) => ({
+      clips = activeSlides(rows, localNow(config.timezone)).map((s) => ({
         id: s.id,
         sha256: s.clip_sha!,
         durationMs: s.clip_duration_ms!,

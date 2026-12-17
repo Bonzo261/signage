@@ -17,6 +17,7 @@ export const EXPORT_FORMAT = "signage-presentation";
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable();
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().default(null);
 
 export const exportSchema = z.object({
   format: z.literal(EXPORT_FORMAT),
@@ -33,6 +34,10 @@ export const exportSchema = z.object({
         show_from: date,
         show_until: date,
         duration_s: z.number().int().min(3).max(600).nullable(),
+        // Sinds fase 3; ontbreekt in oudere bestanden.
+        show_days: z.array(z.number().int().min(1).max(7)).max(7).nullable().default(null),
+        show_time_from: time,
+        show_time_until: time,
       }),
     )
     .max(200),
@@ -46,11 +51,12 @@ export async function exportPresentation(db: Db, orgId: string, presentationId: 
   if (!pres) return null;
   const org = (await db.query("SELECT brand_primary, brand_accent, logo_media_id FROM organizations WHERE id = $1", [orgId])).rows[0];
   const { rows: slides } = await db.query(
-    "SELECT label, template, fields, enabled, show_from, show_until, duration_s FROM slides WHERE presentation_id = $1 ORDER BY position",
+    "SELECT label, template, fields, enabled, show_from, show_until, duration_s, show_days, show_time_from, show_time_until FROM slides WHERE presentation_id = $1 ORDER BY position",
     [presentationId],
   );
 
-  // Alleen de afbeeldingen die in deze presentatie of als logo gebruikt worden.
+  // Alleen de afbeeldingen die in deze presentatie of als logo gebruikt worden. Video's gaan
+  // niet mee (te groot voor een JSON-bestand); die kies je na het importeren opnieuw.
   const mediaIds = new Set<string>(org.logo_media_id ? [org.logo_media_id] : []);
   for (const s of slides)
     for (const f of getTemplate(s.template).fields) if (f.kind === "image" && s.fields[f.name]) mediaIds.add(s.fields[f.name]);
@@ -111,15 +117,20 @@ export async function importPresentation(db: Db, orgId: string, data: Presentati
       for (const f of def.fields) {
         const value = s.fields[f.name];
         if (!value) continue;
-        if (f.kind === "image") {
+        if (f.kind === "image" || f.kind === "video") {
           const id = newIds.get(value);
           if (id) fields[f.name] = id; // verwijzing naar een afbeelding die niet in het bestand zit: weglaten
         } else fields[f.name] = value;
       }
+      // Een dia zonder verplichte video (video's gaan niet mee in de export) eerst uit laten.
+      const missing = def.fields.some((f) => f.kind === "video" && f.required && !fields[f.name]);
+      const days = s.show_days?.length ? [...new Set(s.show_days)].sort() : null;
       await client.query(
-        `INSERT INTO slides (org_id, presentation_id, position, label, template, fields, enabled, show_from, show_until, duration_s)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-        [orgId, presentationId, i, s.label, s.template, fields, s.enabled, s.show_from, s.show_until, s.duration_s],
+        `INSERT INTO slides (org_id, presentation_id, position, label, template, fields, enabled, show_from, show_until, duration_s,
+                             show_days, show_time_from, show_time_until)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+        [orgId, presentationId, i, s.label, s.template, fields, s.enabled && !missing, s.show_from, s.show_until, s.duration_s,
+         days && days.length < 7 ? days : null, s.show_time_from, s.show_time_until],
       );
     }
 
