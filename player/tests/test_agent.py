@@ -145,6 +145,27 @@ class AgentTest(unittest.TestCase):
         restarted.apply()
         self.assertIn(("loadfile", str(clip_file), "replace"), restarted.mpv.calls)
 
+    def test_spoedmelding_schakelt_meteen_om(self):
+        player = Player(self.config, self.mpv, self.cec)
+        base = {"state": "active", "clock": {"enabled": False, "position": "top-right"}, "schedule": None}
+        (Path(self.tmp.name) / "clips" / f"{CLIP_SHA}.mp4").write_bytes(CLIP)
+        clip = {"id": "s1", "sha256": CLIP_SHA, "durationMs": 3000, "url": "x"}
+        player.manifest = {**base, "version": "v1", "clips": [clip]}
+        player.apply()
+        self.mpv.props["idle-active"] = False
+        # Gewone wijziging: huidige clip mag uitspelen.
+        player.manifest = {**base, "version": "v2", "clips": [clip, clip]}
+        player.apply()
+        self.assertEqual(self.mpv.calls[-3][0], "playlist-clear")
+        # Spoedmelding: meteen vervangen.
+        player.manifest = {**base, "version": "v3", "urgent": True, "clips": [clip]}
+        player.apply()
+        self.assertEqual(self.mpv.calls[-1][2], "replace")
+        # Einde spoedmelding: ook meteen terug.
+        player.manifest = {**base, "version": "v4", "clips": [clip, clip]}
+        player.apply()
+        self.assertEqual(self.mpv.calls[-2][2], "replace")
+
     def test_schema_zet_tv_uit_en_pauzeert(self):
         FakeServer.paired = True
         player = Player(self.config, self.mpv, self.cec)

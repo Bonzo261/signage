@@ -15,6 +15,7 @@ import { html, raw } from "../views.js";
 import { ADMIN_ONLY_PREFIXES, go, send, uuid } from "./common.js";
 import { previewRoutes } from "./preview.js";
 import { transferRoutes } from "./transfer.js";
+import { platformRoutes, signupOpen } from "./platform.js";
 import { userRoutes } from "./users.js";
 
 declare module "fastify" {
@@ -56,6 +57,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   await previewRoutes(app, { db });
   await userRoutes(app, { db });
   await transferRoutes(app, { db });
+  await platformRoutes(app, { db });
 
   const setSessionCookie = (reply: FastifyReply, token: string) =>
     reply.setCookie(SESSION_COOKIE, token, { path: "/", httpOnly: true, sameSite: "lax", secure: config.secureCookies, maxAge: 30 * 86400 });
@@ -72,7 +74,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       <form method="post" action="/login"><label for="email">E-mailadres</label><input id="email" type="email" name="email" required autofocus>
       <label for="password">Wachtwoord</label><input id="password" type="password" name="password" required>
       <p><button type="submit">Inloggen</button></p></form>
-      ${config.allowSignup ? html`<p class="muted">Nog geen account? <a href="/signup">Maak een organisatie aan</a>.</p>` : ""}</div>`,
+      ${(await signupOpen(db)) ? html`<p class="muted">Nog geen account? <a href="/signup">Maak een organisatie aan</a>.</p>` : ""}</div>`,
     );
   });
 
@@ -94,7 +96,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   });
 
   app.get("/signup", async (req, reply) => {
-    if (!config.allowSignup) return reply.code(404).send("Aanmelden staat uit");
+    if (!(await signupOpen(db))) return reply.code(404).send("Aanmelden staat uit");
     return send(
       reply,
       req,
@@ -111,7 +113,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   });
 
   app.post("/signup", async (req, reply) => {
-    if (!config.allowSignup) return reply.code(404).send("Aanmelden staat uit");
+    if (!(await signupOpen(db))) return reply.code(404).send("Aanmelden staat uit");
     const body = z
       .object({ orgName: z.string().trim().min(2).max(100), userName: z.string().trim().min(1).max(100), email: z.string().trim().email(), password: z.string().min(10).max(200) })
       .safeParse(req.body);
@@ -174,6 +176,8 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const { rows: slides } = await db.query("SELECT * FROM slides WHERE presentation_id = $1 ORDER BY position", [pres.id]);
     const today = todayIn(config.timezone);
     const busy = slides.some((s) => s.render_status === "pending" || s.render_status === "rendering");
+    const urgentActive = pres.urgent_slide_id && (!pres.urgent_until || new Date(pres.urgent_until) > new Date());
+    const urgent = urgentActive ? slides.find((s) => s.id === pres.urgent_slide_id) : null;
     return send(
       reply,
       req,
@@ -183,6 +187,12 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         <a class="btn secondary" href="/presentations/${pres.id}/play?klok=top-right" target="_blank">Voorbeeld met klok</a>
         <a class="btn secondary" href="/presentations/${pres.id}/export.json">Exporteren</a></p>
       ${busy ? html`<p class="muted">Dia's worden gemaakt; deze pagina ververst vanzelf.</p>` : ""}
+      ${urgent
+        ? html`<form class="card row" method="post" action="/presentations/${pres.id}/urgent/stop" style="border:2px solid #d93025">
+            <div class="grow"><strong>Spoedmelding actief:</strong> alle schermen tonen alleen "${urgent.label}"
+              <div class="muted">${pres.urgent_until ? html`tot ${new Date(pres.urgent_until).toLocaleString("nl-NL", { timeZone: config.timezone, weekday: "short", hour: "2-digit", minute: "2-digit" })}` : "tot je hem stopt"}${urgent.clip_sha ? "" : " · de dia wordt nog gemaakt; tot dan draaien de gewone dia's"}</div></div>
+            <button class="danger" type="submit">Spoedmelding stoppen</button></form>`
+        : ""}
       ${slides.map(
         (s, i) => html`<div class="card row slide ${s.enabled ? "" : "off"}">
           <a href="/slides/${s.id}"><img class="thumb" src="/slides/${s.id}/preview.png?v=${s.render_hash ?? "none"}" alt=""></a>
@@ -197,6 +207,13 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <form class="inline" method="post" action="/slides/${s.id}/move"><input type="hidden" name="dir" value="down"><button class="secondary" type="submit" ${i === slides.length - 1 ? raw("disabled") : ""} aria-label="Omlaag">↓</button></form>
         </div>`,
       )}
+      <h2>Spoedmelding</h2>
+      <form class="card" method="post" action="/presentations/${pres.id}/urgent">
+        <p class="muted">Toon met één klik één dia op alle schermen met deze presentatie, bijvoorbeeld "Bad vandaag gesloten".
+          De schermen schakelen binnen een halve minuut om. Maak zo'n dia gewoon aan en laat hem uit staan; hij hoeft niet aan te staan.</p>
+        <div class="row"><div class="grow"><label for="us">Dia</label><select id="us" name="slide_id">${slides.map((s) => html`<option value="${s.id}" ${s.id === pres.urgent_slide_id ? raw("selected") : ""}>${s.label}</option>`)}</select></div>
+          <div><label for="uf">Hoe lang</label><select id="uf" name="for"><option value="1h">1 uur</option><option value="3h">3 uur</option><option value="today" selected>Rest van vandaag</option><option value="manual">Tot ik hem stop</option></select></div></div>
+        <p><button type="submit" ${slides.length ? "" : raw("disabled")}>Spoedmelding tonen</button></p></form>
       <h2>Dia toevoegen</h2>
       <form class="card" method="post" action="/presentations/${pres.id}/slides">
         <label for="template">Soort dia</label><select id="template" name="template">${Object.values(templates).map((t) => html`<option value="${t.id}">${t.label}: ${t.description}</option>`)}</select>
@@ -299,7 +316,8 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         <div class="card" style="width:420px"><strong>Voorbeeld</strong><img src="/slides/${s.id}/preview.png?v=${s.render_hash ?? "none"}" alt="" style="width:100%;margin-top:8px;border-radius:6px;background:#dde3ea">
           <div class="muted">${s.render_status === "done" ? "Actueel" : s.render_status === "error" ? html`Fout: ${s.render_error}` : "Wordt bijgewerkt na opslaan…"}</div></div>
       </div>
-      <form method="post" action="/slides/${s.id}/delete" onsubmit="return confirm('Dia verwijderen?')"><button class="danger" type="submit">Dia verwijderen</button></form>`,
+      <p class="row"><form class="inline" method="post" action="/slides/${s.id}/duplicate"><button class="secondary" type="submit">Dupliceren</button></form>
+        <form class="inline" method="post" action="/slides/${s.id}/delete" onsubmit="return confirm('Dia verwijderen?')"><button class="danger" type="submit">Dia verwijderen</button></form></p>`,
       s.render_status === "pending" || s.render_status === "rendering" ? 5 : undefined,
     );
   });
@@ -374,6 +392,50 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       await db.query("UPDATE slides SET position = CASE WHEN id = $1 THEN $4::int ELSE $3::int END WHERE id IN ($1, $2)", [s.id, rows[0].id, s.position, rows[0].position]);
     }
     return go(reply, `/presentations/${s.presentation_id}`);
+  });
+
+  app.post<{ Params: { id: string } }>("/slides/:id/duplicate", async (req, reply) => {
+    const s = await loadSlide(req, req.params.id);
+    if (!s) return reply.code(404).send("Niet gevonden");
+    // Kopie direct na het origineel, uitgezet, zodat je hem eerst kunt aanpassen.
+    await db.query("UPDATE slides SET position = position + 1 WHERE presentation_id = $1 AND position > $2", [s.presentation_id, s.position]);
+    const { rows } = await db.query(
+      `INSERT INTO slides (org_id, presentation_id, position, label, template, fields, enabled, show_from, show_until, duration_s,
+                           show_days, show_time_from, show_time_until)
+       SELECT org_id, presentation_id, position + 1, left(label || ' (kopie)', 100), template, fields, false, show_from, show_until, duration_s,
+              show_days, show_time_from, show_time_until
+         FROM slides WHERE id = $1 RETURNING id`,
+      [s.id],
+    );
+    return go(reply, `/slides/${rows[0].id}`, "Kopie gemaakt. Pas hem aan en zet hem aan.");
+  });
+
+  // ---------- Spoedmelding ----------
+
+  app.post<{ Params: { id: string } }>("/presentations/:id/urgent", async (req, reply) => {
+    const pres = await loadPresentation(req, req.params.id);
+    if (!pres) return reply.code(404).send("Niet gevonden");
+    const body = z.object({ slide_id: uuid, for: z.enum(["1h", "3h", "today", "manual"]) }).safeParse(req.body);
+    if (!body.success) return go(reply, `/presentations/${pres.id}`, "Kies een dia en hoe lang.");
+    const own = await db.query("SELECT label FROM slides WHERE id = $1 AND presentation_id = $2", [body.data.slide_id, pres.id]);
+    if (!own.rowCount) return go(reply, `/presentations/${pres.id}`, "Kies een dia uit deze presentatie.");
+    const until = {
+      "1h": "now() + interval '1 hour'",
+      "3h": "now() + interval '3 hours'",
+      today: "(date_trunc('day', now() AT TIME ZONE $3) + interval '1 day') AT TIME ZONE $3",
+      manual: "NULL",
+    }[body.data.for];
+    const params: unknown[] = [pres.id, body.data.slide_id];
+    if (body.data.for === "today") params.push(config.timezone);
+    await db.query(`UPDATE presentations SET urgent_slide_id = $2, urgent_until = ${until} WHERE id = $1`, params);
+    return go(reply, `/presentations/${pres.id}`, `Spoedmelding staat aan: alle schermen met deze presentatie tonen nu alleen "${own.rows[0].label}".`);
+  });
+
+  app.post<{ Params: { id: string } }>("/presentations/:id/urgent/stop", async (req, reply) => {
+    const pres = await loadPresentation(req, req.params.id);
+    if (!pres) return reply.code(404).send("Niet gevonden");
+    await db.query("UPDATE presentations SET urgent_slide_id = NULL, urgent_until = NULL WHERE id = $1", [pres.id]);
+    return go(reply, `/presentations/${pres.id}`, "Spoedmelding gestopt. De gewone dia's draaien weer.");
   });
 
   app.post<{ Params: { id: string } }>("/slides/:id/delete", async (req, reply) => {

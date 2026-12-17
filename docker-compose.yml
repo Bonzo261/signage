@@ -26,6 +26,7 @@ services:
       DATA_DIR: /data
       SECURE_COOKIES: "true"
       ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
+      PLATFORM_ADMINS: ${PLATFORM_ADMINS:-}
       TZ_DISPLAY: Europe/Amsterdam
     volumes:
       - data:/data

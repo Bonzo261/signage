@@ -13,8 +13,13 @@ export const config = {
   dataDir: path.resolve(env("DATA_DIR", "./data")),
   /** Tijdzone waarin "vandaag" wordt bepaald voor begin- en einddatums van dia's. */
   timezone: env("TZ_DISPLAY", "Europe/Amsterdam"),
-  /** Mogen nieuwe organisaties zichzelf aanmelden via /signup? */
+  /** Mogen nieuwe organisaties zichzelf aanmelden via /signup? Standaardwaarde; platformbeheer kan het wijzigen. */
   allowSignup: env("ALLOW_SIGNUP", "true") === "true",
+  /** E-mailadressen (komma-gescheiden) die het platform beheren: alle organisaties zien en aanmaken. */
+  platformAdmins: env("PLATFORM_ADMINS", "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean),
   /** Zet op true achter HTTPS, zodat de sessiecookie alleen via HTTPS gaat. */
   secureCookies: env("SECURE_COOKIES", "false") === "true",
   /** Hoe lang een koppelcode op de tv geldig is. */
