@@ -26,16 +26,21 @@ async function dataUri(m: MediaRow): Promise<string> {
   return `data:${m.mime};base64,${buf.toString("base64")}`;
 }
 
-/** Pakt één dia die gerenderd moet worden. Geeft false als er niets te doen is. */
-export async function renderNext(db: Db): Promise<boolean> {
+/**
+ * Pakt één dia die gerenderd moet worden. Geeft false als er niets te doen is.
+ * Met `orgId` alleen dia's van die organisatie (gebruikt door de tests).
+ */
+export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
   // Dia's die langer dan 10 minuten op 'rendering' staan (bijv. na een crash) opnieuw oppakken.
   const claim = await db.query(
     `UPDATE slides SET render_status = 'rendering', updated_at = now()
       WHERE id = (
         SELECT id FROM slides
-         WHERE render_status = 'pending' OR (render_status = 'rendering' AND updated_at < now() - interval '10 minutes')
+         WHERE (render_status = 'pending' OR (render_status = 'rendering' AND updated_at < now() - interval '10 minutes'))
+           AND ($1::uuid IS NULL OR org_id = $1)
          ORDER BY updated_at LIMIT 1 FOR UPDATE SKIP LOCKED)
       RETURNING *`,
+    [orgId ?? null],
   );
   const slide = claim.rows[0];
   if (!slide) return false;

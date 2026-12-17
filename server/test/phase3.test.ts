@@ -49,8 +49,8 @@ async function addSlide(cookie: string, presentationId: string, template: string
   return /\/slides\/([0-9a-f-]+)/.exec(String(res.headers.location))![1];
 }
 
-async function drain() {
-  while (await renderNext(db)) {
+async function drain(orgId: string) {
+  while (await renderNext(db, orgId)) {
     /* alles renderen */
   }
 }
@@ -80,7 +80,7 @@ describe("video als dia", () => {
     expect(form.body).toContain(mediaId);
 
     await post(app, cookie, `/slides/${slideId}`, { label: "Filmpje", f_video: mediaId, enabled: "1", duration_s: "" });
-    await drain();
+    await drain(orgId);
     let slide = (await db.query("SELECT * FROM slides WHERE id = $1", [slideId])).rows[0];
     expect(slide.render_status).toBe("done");
     expect(slide.clip_duration_ms).toBe(2000);
@@ -91,7 +91,7 @@ describe("video als dia", () => {
 
     // Langere duur ingesteld: de video wordt herhaald.
     await post(app, cookie, `/slides/${slideId}`, { label: "Filmpje", f_video: mediaId, enabled: "1", duration_s: "5" });
-    await drain();
+    await drain(orgId);
     slide = (await db.query("SELECT * FROM slides WHERE id = $1", [slideId])).rows[0];
     expect(slide.clip_duration_ms).toBe(5000);
     expect(Math.abs((await probeVideo(clipPath(slide.clip_sha)))!.durationMs - 5000)).toBeLessThan(150);
