@@ -1,0 +1,74 @@
+# Speler-API
+
+Elke speler (de Pi-software, en later bijvoorbeeld een Android-app) praat met de server via deze API. Alle
+antwoorden zijn JSON. Na het aanmelden stuurt de speler zijn geheim mee als `Authorization: Bearer <geheim>`.
+
+## 1. Aanmelden
+
+```
+POST /api/player/register
+{"agentVersion": "android-1.0"}
+→ {"playerId": "...", "secret": "...", "pairingCode": "ABC234"}
+```
+
+Bewaar `secret` op het apparaat. Dit kan maximaal 10 keer per minuut per IP-adres.
+
+## 2. Manifest ophalen (elke 30 seconden)
+
+```
+GET /api/player/manifest
+```
+
+Nog niet gekoppeld:
+
+```json
+{"state": "pending", "pairingCode": "ABC234", "agent": {...}}
+```
+
+Toon de koppelcode groot op het scherm. De beheerder voert hem in bij **Spelers**.
+
+Gekoppeld:
+
+```json
+{
+  "state": "active",
+  "name": "Tv ingang",
+  "timezone": "Europe/Amsterdam",
+  "version": "3f2a…",
+  "urgent": false,
+  "clips": [{"id": "…", "sha256": "…", "durationMs": 10000, "url": "/api/player/clips/<sha256>.mp4"}],
+  "clock": {"enabled": true, "position": "top-right"},
+  "schedule": {"on": "07:00", "off": "21:30", "days": [1, 2, 3, 4, 5, 6, 7]},
+  "agent": {"version": "…", "sha256": "…", "url": "/install/player.tar.gz"}
+}
+```
+
+- `version` verandert zodra de afspeellijst, klok of het schema verandert. Is hij gelijk, dan hoef je niets te doen.
+- Speel `clips` in deze volgorde in een lus. Een nieuwe lijst gaat in na de huidige clip, behalve als
+  `urgent` true is (spoedmelding) of net false werd: schakel dan meteen om.
+- `schedule`: tussen `on` en `off` op de genoemde dagen (1 = maandag) hoort de tv aan te staan; daarbuiten
+  in standby. `null` = altijd aan. Tijden in `timezone`.
+- `clock`: toon een klok in die hoek als `enabled`.
+- `agent` is de spelersoftware voor Linux. Andere spelers negeren dit veld.
+- `401`: de server kent het geheim niet meer (bijvoorbeeld ontkoppeld). Meld opnieuw aan.
+
+## 3. Clips downloaden
+
+```
+GET /api/player/clips/<sha256>.mp4
+```
+
+Gewone MP4: H.264 (High, level 4.1), 1920x1080, 30 fps, zonder geluid. Controleer na het downloaden de
+SHA-256 en bewaar clips lokaal, zodat de speler zonder internet doorspeelt met de laatste afspeellijst.
+Verwijder clips die niet meer in het manifest staan.
+
+## 4. Status melden (na elk manifest)
+
+```
+POST /api/player/status
+{"clipSha": "<sha256 van wat nu speelt>", "tvOn": true, "cached": 4, "total": 4,
+ "addresses": ["192.168.1.40"], "setupPort": 8080, "uptimeS": 3600, "diskFreeMb": 9000, "error": null}
+→ 204
+```
+
+Alle velden zijn optioneel. De beheeromgeving toont dit bij **Spelers**.
