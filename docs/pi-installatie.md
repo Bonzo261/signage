@@ -6,6 +6,9 @@ heeft geen toegang tot GitHub nodig.
 
 Reken op ongeveer 30 minuten per speler, waarvan het meeste wachten is.
 
+Dit beschrijft een Raspberry Pi Zero 2 W. Een Pi 3, 4 of 5 gaat precies hetzelfde (kies in stap 1 dat
+model). Voor andere computers: zie [hardware.md](hardware.md).
+
 ## Wat heb je nodig
 
 - Raspberry Pi Zero 2 W

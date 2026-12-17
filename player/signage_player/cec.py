@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import subprocess
 
@@ -12,7 +13,10 @@ log = logging.getLogger(__name__)
 class Cec:
     def __init__(self, device: str = "/dev/cec0"):
         self.device = device
-        self.available = shutil.which("cec-ctl") is not None
+        # Zonder cec-ctl of CEC-apparaat (bijv. op een mini-pc) doet de speler niets met de tv.
+        self.available = shutil.which("cec-ctl") is not None and os.path.exists(device)
+        if not self.available:
+            log.info("Geen HDMI-CEC (%s); tv aan/uit volgens schema werkt niet", device)
         self._configured = False
 
     def _run(self, *args: str) -> bool:
