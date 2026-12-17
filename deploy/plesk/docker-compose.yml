@@ -1,0 +1,55 @@
+# Signage-server in Plesk (Docker-extensie → Stacks → Add Stack).
+# HTTPS en het domein regelt Plesk zelf; daarom zit hier geen Caddy in.
+# Vul de vier waarden met VERVANG in en zie docs/plesk.md voor de stappen.
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: signage
+      POSTGRES_PASSWORD: VERVANG-door-een-lang-willekeurig-wachtwoord
+      POSTGRES_DB: signage
+    volumes:
+      - signage-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U signage"]
+      interval: 5s
+      retries: 10
+
+  server:
+    image: ghcr.io/bonzo261/signage-server:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    # Alleen bereikbaar op de server zelf; Plesk (nginx) stuurt het domein hierheen.
+    ports:
+      - "127.0.0.1:3080:3000"
+    environment: &env
+      # Zelfde wachtwoord als hierboven bij POSTGRES_PASSWORD.
+      DATABASE_URL: postgres://signage:VERVANG-door-een-lang-willekeurig-wachtwoord@db:5432/signage
+      DATA_DIR: /data
+      PUBLIC_URL: https://VERVANG.signage-domein.nl
+      SECURE_COOKIES: "true"
+      # Zet na het aanmaken van je eigen organisatie op "false" (of sluit aanmelden bij Platform).
+      ALLOW_SIGNUP: "true"
+      PLATFORM_ADMINS: VERVANG@jouw-e-mailadres.nl
+      TZ_DISPLAY: Europe/Amsterdam
+    volumes:
+      - signage-data:/data
+
+  worker:
+    image: ghcr.io/bonzo261/signage-server:latest
+    restart: unless-stopped
+    command: ["node_modules/.bin/tsx", "src/worker.ts"]
+    depends_on:
+      server:
+        condition: service_started
+    environment: *env
+    volumes:
+      - signage-data:/data
+
+volumes:
+  signage-db:
+  signage-data:

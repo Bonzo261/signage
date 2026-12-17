@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import { config } from "../config.js";
 import { playerPackage } from "../player-package.js";
 
 /**
@@ -12,6 +13,7 @@ import { playerPackage } from "../player-package.js";
 
 /** Het adres waarop de Pi deze server bereikt, zoals de browser of curl het gebruikte. */
 function serverOrigin(req: FastifyRequest): string | null {
+  if (config.publicUrl) return /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(config.publicUrl) ? config.publicUrl : null;
   const host = req.headers.host ?? "";
   // Alleen gewone hostnamen en poorten: dit komt in een shellscript terecht.
   if (!/^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(host)) return null;

@@ -68,14 +68,14 @@ zet hem in GitHub Container Registry als `ghcr.io/bonzo261/signage-server`. Je v
 - `sha-<commit>`: precies één commit, handig om terug te gaan
 - `1.2.0` en `1.2`: na het pushen van een git-tag `v1.2.0` (`git tag v1.2.0 && git push --tags`)
 
-Omdat de repo privé is, is de image dat ook. Log op de VPS eenmalig in met een token:
+De image is openbaar (net als de repo), dus `docker compose pull` werkt zonder in te loggen. Maak je de
+repo of het package ooit privé, log dan op de server in met een token met **read:packages**:
+`echo <token> | docker login ghcr.io -u <github-gebruikersnaam> --password-stdin`.
 
-1. GitHub → *Settings → Developer settings → Personal access tokens → Tokens (classic)* → nieuw token met
-   alleen het recht **read:packages**.
-2. Op de VPS: `echo <token> | docker login ghcr.io -u <github-gebruikersnaam> --password-stdin`
+### In Plesk draaien
 
-Docker onthoudt dit. Wil je de image openbaar maken (dan is inloggen niet nodig), dan kan dat bij het
-package onder *Package settings → Change visibility*; de broncode van de server zit dan wel in de image.
+Gebruik je Plesk met de Docker-extensie: zie [docs/plesk.md](docs/plesk.md) en
+[deploy/plesk/docker-compose.yml](deploy/plesk/docker-compose.yml).
 
 ### In de cloud draaien
 
@@ -117,6 +117,7 @@ npm run typecheck
 | `DATABASE_URL` | `postgres://signage:signage@localhost:5432/signage` | PostgreSQL-verbinding |
 | `DATA_DIR` | `./data` | Uploads, previews en clips |
 | `ALLOW_SIGNUP` | `true` | Mogen nieuwe organisaties zich aanmelden via `/signup` (beginwaarde; daarna in te stellen bij Platform) |
+| `PUBLIC_URL` | leeg | Openbaar adres (`https://...`) voor het installatiecommando van spelers; nodig achter een proxy die geen `X-Forwarded-Proto` meestuurt |
 | `PLATFORM_ADMINS` | leeg | E-mailadressen die het platform beheren: alle organisaties zien, aanmaken, aanmelden open/dicht |
 | `SECURE_COOKIES` | `false` | `true` achter HTTPS |
 | `TZ_DISPLAY` | `Europe/Amsterdam` | Tijdzone voor datums, weekdagen en tijden van dia's |
