@@ -17,12 +17,21 @@ services:
       interval: 5s
       retries: 10
 
+  # Zet de eigenaar van de datamap goed (ook voor een volume dat eerder als root is aangemaakt).
+  data-rechten:
+    image: busybox:1.37
+    command: ["chown", "-R", "1000:1000", "/data"]
+    volumes:
+      - signage-data:/data
+
   server:
     image: ghcr.io/bonzo261/signage-server:latest
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
+      data-rechten:
+        condition: service_completed_successfully
     # Alleen bereikbaar op de server zelf; Plesk (nginx) stuurt het domein hierheen.
     ports:
       - "127.0.0.1:3080:3000"
@@ -46,6 +55,8 @@ services:
     depends_on:
       server:
         condition: service_started
+      data-rechten:
+        condition: service_completed_successfully
     environment: *env
     volumes:
       - signage-data:/data

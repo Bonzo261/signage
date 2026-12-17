@@ -13,6 +13,8 @@ COPY player/mpv /opt/signage-player/mpv
 COPY player/signage_player /opt/signage-player/signage_player
 COPY player/systemd /opt/signage-player/systemd
 ENV NODE_ENV=production DATA_DIR=/data PLAYER_DIR=/opt/signage-player
+# /data moet van de gebruiker node zijn; een nieuw Docker-volume neemt deze eigenaar over.
+RUN mkdir -p /data && chown node:node /data
 VOLUME /data
 EXPOSE 3000
 USER node
