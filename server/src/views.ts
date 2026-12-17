@@ -53,7 +53,7 @@ form.inline{display:inline}.thumb{width:192px;height:108px;object-fit:cover;bord
 
 export function layout(opts: { title: string; user?: SessionUser | null; body: Raw; flash?: string | null; refresh?: number }): string {
   const nav = opts.user
-    ? html`<header><span class="org">${opts.user.orgName}</span><a href="/presentations">Presentaties</a><a href="/media">Media</a>${opts.user.role === "admin" ? html`<a href="/players">Spelers</a><a href="/settings">Huisstijl</a><a href="/users">Gebruikers</a>` : ""}<a href="/account">Account</a>
+    ? html`<header><span class="org">${opts.user.orgName}</span><a href="/presentations">Presentaties</a><a href="/media">Media</a>${opts.user.role === "admin" ? html`<a href="/players">Spelers</a><a href="/settings">Huisstijl</a><a href="/users">Gebruikers</a>` : ""}${opts.user.platformAdmin ? html`<a href="/platform">Platform</a>` : ""}<a href="/account">Account</a>
         <form class="inline" method="post" action="/logout"><button class="secondary" type="submit">Uitloggen</button></form></header>`
     : html`<header><span class="org">Signage</span></header>`;
   return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

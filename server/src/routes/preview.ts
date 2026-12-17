@@ -2,7 +2,7 @@ import fs from "node:fs";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { config } from "../config.js";
 import type { Db } from "../db.js";
-import { activeSlides, localNow } from "../playlist.js";
+import { currentPlaylist } from "../presentation-playlist.js";
 import { clipPath } from "../storage.js";
 import { escapeHtml } from "../views.js";
 import { uuid } from "./common.js";
@@ -16,11 +16,8 @@ export async function previewRoutes(app: FastifyInstance, { db }: { db: Db }) {
     if (!uuid.safeParse(presentationId).success) return null;
     const pres = await db.query("SELECT id, name FROM presentations WHERE id = $1 AND org_id = $2", [presentationId, req.user!.orgId]);
     if (!pres.rows[0]) return null;
-    const { rows } = await db.query(
-      "SELECT id, label, position, enabled, show_from, show_until, show_days, show_time_from, show_time_until, clip_sha, clip_duration_ms FROM slides WHERE presentation_id = $1",
-      [presentationId],
-    );
-    const clips = activeSlides(rows, localNow(config.timezone)).map((s) => ({ label: s.label as string, url: `/clips/${s.clip_sha}.mp4` }));
+    const list = await currentPlaylist(db, presentationId, req.user!.orgId, config.timezone);
+    const clips = list.slides.map((s) => ({ label: s.label, url: `/clips/${s.clip_sha}.mp4` }));
     return { name: pres.rows[0].name as string, clips };
   }
 

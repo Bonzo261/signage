@@ -5,7 +5,8 @@ import { randomToken, sha256 } from "../auth.js";
 import { config } from "../config.js";
 import type { Db } from "../db.js";
 import { generatePairingCode } from "../pairing.js";
-import { activeSlides, localNow, manifestVersion } from "../playlist.js";
+import { manifestVersion } from "../playlist.js";
+import { currentPlaylist } from "../presentation-playlist.js";
 import { clipPath } from "../storage.js";
 
 /**
@@ -89,12 +90,11 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
     }
 
     let clips: Array<{ id: string; sha256: string; durationMs: number; url: string }> = [];
+    let urgent = false;
     if (player.presentation_id) {
-      const { rows } = await db.query(
-        "SELECT id, position, enabled, show_from, show_until, show_days, show_time_from, show_time_until, clip_sha, clip_duration_ms FROM slides WHERE presentation_id = $1 AND org_id = $2",
-        [player.presentation_id, player.org_id],
-      );
-      clips = activeSlides(rows, localNow(config.timezone)).map((s) => ({
+      const list = await currentPlaylist(db, player.presentation_id, player.org_id, config.timezone);
+      urgent = list.urgent !== null;
+      clips = list.slides.map((s) => ({
         id: s.id,
         sha256: s.clip_sha!,
         durationMs: s.clip_duration_ms!,
@@ -107,7 +107,9 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
       state: "active",
       name: player.name,
       timezone: config.timezone,
-      version: manifestVersion({ clips: clips.map((c) => c.sha256), clock, schedule }),
+      version: manifestVersion({ clips: clips.map((c) => c.sha256), clock, schedule, urgent }),
+      // Bij een spoedmelding schakelt de speler meteen om, zonder de huidige clip af te spelen.
+      urgent,
       clips,
       clock,
       schedule,

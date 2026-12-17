@@ -32,6 +32,13 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   *Spelers*, geeft de speler een naam en kiest een presentatie.
 - **Klok en tv aan/uit.** Per speler een optionele klok (getekend door mpv over de video) en een schema
   waarmee de Pi de tv via HDMI-CEC aan en in standby zet.
+- **Spoedmelding.** Met één klik toont elk scherm met die presentatie alleen één dia, bijvoorbeeld
+  "Bad vandaag gesloten", voor 1 uur, 3 uur, de rest van de dag of tot je hem stopt. De speler schakelt
+  meteen om en na afloop meteen terug.
+- **Dia dupliceren.** Maak een kopie (uitgezet) om een variant te maken.
+- **Platformbeheer.** Voor wie het systeem aan meerdere organisaties aanbiedt: overzicht van alle
+  organisaties (gebruikers, schermen online, laatst ingelogd), nieuwe organisaties aanmaken en zelf
+  aanmelden open of dicht zetten.
 - **Status per speler.** Bij *Spelers* zie je welke dia nu op de tv staat (met voorbeeldplaatje), of de
   tv aan staat, het adres van de speler en meldingen zoals een mislukte download.
 - **Offline.** De Pi bewaart de laatste afspeellijst en clips en speelt door zonder internet.
@@ -58,7 +65,8 @@ docker compose up -d
 ```
 
 Caddy vraagt automatisch een HTTPS-certificaat aan. Ga naar `https://<domein>/signup` om de eerste
-organisatie aan te maken en zet daarna `ALLOW_SIGNUP=false` in `.env` (en `docker compose up -d`).
+organisatie aan te maken, met het e-mailadres uit `PLATFORM_ADMINS`. Bij **Platform** in de beheeromgeving
+zet je daarna zelf aanmelden dicht en maak je nieuwe organisaties (klanten) aan.
 
 ### Lokaal ontwikkelen
 
@@ -81,7 +89,8 @@ npm run typecheck
 | --- | --- | --- |
 | `DATABASE_URL` | `postgres://signage:signage@localhost:5432/signage` | PostgreSQL-verbinding |
 | `DATA_DIR` | `./data` | Uploads, previews en clips |
-| `ALLOW_SIGNUP` | `true` | Mogen nieuwe organisaties zich aanmelden via `/signup` |
+| `ALLOW_SIGNUP` | `true` | Mogen nieuwe organisaties zich aanmelden via `/signup` (beginwaarde; daarna in te stellen bij Platform) |
+| `PLATFORM_ADMINS` | leeg | E-mailadressen die het platform beheren: alle organisaties zien, aanmaken, aanmelden open/dicht |
 | `SECURE_COOKIES` | `false` | `true` achter HTTPS |
 | `TZ_DISPLAY` | `Europe/Amsterdam` | Tijdzone voor datums, weekdagen en tijden van dia's |
 | `PAIRING_CODE_TTL_MINUTES` | `15` | Geldigheid van een koppelcode |

@@ -1,3 +1,4 @@
+import { config } from "./config.js";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import type { Db } from "./db.js";
@@ -6,6 +7,8 @@ export const SESSION_COOKIE = "signage_session";
 const SESSION_DAYS = 30;
 
 export type SessionUser = {
+  /** Mag het hele platform beheren (PLATFORM_ADMINS). */
+  platformAdmin?: boolean;
   id: string;
   orgId: string;
   email: string;
@@ -49,7 +52,15 @@ export async function getSessionUser(db: Db, token: string | undefined): Promise
   );
   const r = rows[0];
   if (!r) return null;
-  return { id: r.id, orgId: r.org_id, email: r.email, name: r.name, role: r.role, orgName: r.org_name };
+  return {
+    id: r.id,
+    orgId: r.org_id,
+    email: r.email,
+    name: r.name,
+    role: r.role,
+    orgName: r.org_name,
+    platformAdmin: config.platformAdmins.includes(r.email),
+  };
 }
 
 export async function deleteSession(db: Db, token: string | undefined): Promise<void> {

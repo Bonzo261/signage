@@ -155,6 +155,7 @@ class Player:
         self.state = read_json(self.state_file) or {}
         self.manifest: dict | None = read_json(self.manifest_file)
         self.playing_version: str | None = None
+        self.playing_urgent = False
         self.remove_first_when_advanced = False
         self.tv_on: bool | None = None
         self.message: str | None = None
@@ -355,7 +356,8 @@ class Player:
             else:
                 self.clear_message()
                 idle = self.mpv.get("idle-active", True)
-                if idle:
+                # Een spoedmelding (of het einde ervan) gaat meteen in, zonder de huidige clip af te spelen.
+                if idle or m.get("urgent") or self.playing_urgent:
                     self.mpv.command("loadfile", files[0], "replace")
                     for f in files[1:]:
                         self.mpv.command("loadfile", f, "append")
@@ -368,6 +370,7 @@ class Player:
                     self.remove_first_when_advanced = True
                 log.info("Nieuwe afspeellijst (%s): %d clips", m["version"], len(files))
             self.playing_version = m["version"]
+            self.playing_urgent = bool(m.get("urgent"))
 
         if self.remove_first_when_advanced and (self.mpv.get("playlist-pos", 0) or 0) > 0:
             self.mpv.command("playlist-remove", 0)
