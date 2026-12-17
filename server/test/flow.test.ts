@@ -69,6 +69,20 @@ describe("van aanmelden tot afspelen", () => {
     expect(clip.headers["content-type"]).toBe("video/mp4");
     expect(clip.rawPayload.subarray(4, 8).toString()).toBe("ftyp");
 
+    // De speler meldt wat er op de tv staat; dat is te zien bij Spelers.
+    const report = (data: unknown) =>
+      app.inject({ method: "POST", url: "/api/player/status", headers: { authorization: `Bearer ${player.secret}` }, payload: data as object });
+    expect((await report({ clipSha: body.clips[0].sha256, tvOn: true, cached: 1, total: 1, addresses: ["192.168.1.40"], setupPort: 8080, error: null })).statusCode).toBe(204);
+    expect((await report({ clipSha: "niet-geldig" })).statusCode).toBe(400);
+    let page = await app.inject({ method: "GET", url: "/players", headers: { cookie } });
+    expect(page.body).toContain("Nu op de tv: <strong>Betalen</strong>");
+    expect(page.body).toContain("192.168.1.40 (instelpagina op poort 8080)");
+    await report({ clipSha: null, tvOn: false, cached: 0, total: 2, error: "Downloaden mislukt: test" });
+    page = await app.inject({ method: "GET", url: "/players", headers: { cookie } });
+    expect(page.body).toContain("tv uit volgens schema");
+    expect(page.body).toContain("clips binnenhalen: 0 van 2");
+    expect(page.body).toContain("Melding van de speler: Downloaden mislukt: test");
+
     // Dia uitzetten: verdwijnt uit de afspeellijst zonder opnieuw te renderen.
     await post(app, cookie, `/slides/${slides[0].id}/toggle`, {});
     m = await manifest(player.secret);

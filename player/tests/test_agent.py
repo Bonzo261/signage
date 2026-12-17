@@ -18,6 +18,7 @@ class FakeServer(BaseHTTPRequestHandler):
 
     paired = False
     known_secret = "geheim"
+    statuses = []
 
     def log_message(self, *args):
         pass
@@ -30,6 +31,12 @@ class FakeServer(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
+        if self.path == "/api/player/status":
+            length = int(self.headers.get("content-length") or 0)
+            FakeServer.statuses.append(json.loads(self.rfile.read(length)))
+            self.send_response(204)
+            self.end_headers()
+            return
         self._json(200, {"playerId": "p1", "secret": self.known_secret, "pairingCode": "ABC234"})
 
     def do_GET(self):
@@ -97,6 +104,7 @@ class FakeCec:
 class AgentTest(unittest.TestCase):
     def setUp(self):
         FakeServer.paired = False
+        FakeServer.statuses = []
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), FakeServer)
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         self.tmp = tempfile.TemporaryDirectory()
@@ -121,6 +129,13 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(clip_file.read_bytes(), CLIP)
         self.assertIn(("loadfile", str(clip_file), "replace"), self.mpv.calls)
         self.assertIn(("clock", True, "top-left"), self.mpv.calls)
+
+        # Status naar de server: welke clip er speelt en hoeveel er binnen zijn.
+        self.mpv.props.update({"idle-active": False, "path": str(clip_file)})
+        player.poll()
+        self.assertEqual(FakeServer.statuses[-1]["clipSha"], CLIP_SHA)
+        self.assertEqual((FakeServer.statuses[-1]["cached"], FakeServer.statuses[-1]["total"]), (1, 1))
+        self.assertIsNone(FakeServer.statuses[-1]["error"])
 
         # Manifest blijft bewaard: na een herstart zonder server speelt hij gewoon door.
         self.httpd.shutdown()

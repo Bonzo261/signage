@@ -114,6 +114,32 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
     };
   });
 
+  // De speler meldt wat hij doet; de beheeromgeving toont dat bij Spelers.
+  const statusSchema = z.object({
+    clipSha: z.string().regex(/^[a-f0-9]{64}$/).nullable().optional(),
+    tvOn: z.boolean().nullable().optional(),
+    cached: z.number().int().min(0).max(10_000).optional(),
+    total: z.number().int().min(0).max(10_000).optional(),
+    addresses: z.array(z.string().max(45)).max(5).optional(),
+    setupPort: z.number().int().min(0).max(65535).optional(),
+    uptimeS: z.number().int().min(0).optional(),
+    diskFreeMb: z.number().int().min(0).optional(),
+    error: z.string().max(200).nullable().optional(),
+  });
+
+  app.post("/api/player/status", async (req, reply) => {
+    const player = await authPlayer(db, req);
+    if (!player) return reply.code(401).send({ error: "Onbekende speler; meld opnieuw aan" });
+    const body = statusSchema.safeParse(req.body ?? {});
+    if (!body.success) return reply.code(400).send({ error: "Ongeldige status" });
+    await db.query("UPDATE players SET status = $2, status_at = now(), last_seen_at = now(), last_ip = $3 WHERE id = $1", [
+      player.id,
+      body.data,
+      req.ip,
+    ]);
+    return reply.code(204).send();
+  });
+
   app.get<{ Params: { sha: string } }>("/api/player/clips/:sha.mp4", async (req, reply) => {
     const player = await authPlayer(db, req);
     if (!player?.org_id) return reply.code(401).send({ error: "Niet gekoppeld" });
