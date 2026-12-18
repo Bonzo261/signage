@@ -63,6 +63,9 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   gebruiker hoort bij één organisatie en ziet nooit de dia's, media of schermen van een andere.
 - **Exporteren en importeren.** Een presentatie gaat als één JSON-bestand (met afbeeldingen en huisstijl)
   naar een andere organisatie of server.
+- **Homepage en handleiding.** Op de hoofdpagina staat voor bezoekers een publieke homepage die Dialoop
+  uitlegt en verkoopt (uit te zetten met `HOMEPAGE=false`). De [handleiding](docs/handleiding/README.md) voor
+  gebruikers staat op `/handleiding`, met schermafbeeldingen, en is ook zonder inloggen te lezen.
 
 Nieuwe organisaties beginnen met vier basisdia's (Betalen, Diplomazwemmen, Huisregels, Vakanties) die
 uit staan tot de tekst is aangepast.
@@ -133,6 +136,8 @@ npm run typecheck
 | `ALLOW_SIGNUP` | `true` | Mogen nieuwe organisaties zich aanmelden via `/signup` (beginwaarde; daarna in te stellen bij Platform) |
 | `PUBLIC_URL` | leeg | Openbaar adres (`https://...`) voor het installatiecommando van spelers; nodig achter een proxy die geen `X-Forwarded-Proto` meestuurt |
 | `PLATFORM_ADMINS` | leeg | E-mailadressen die het platform beheren: alle organisaties zien, aanmaken, aanmelden open/dicht |
+| `HOMEPAGE` | `true` | Publieke homepage op `/` voor wie niet is ingelogd; `false` = meteen het inlogscherm |
+| `CONTACT_EMAIL` | leeg | E-mailadres voor "Vraag een demo aan" en "Contact" op de homepage; leeg = geen contactknop |
 | `SECURE_COOKIES` | `false` | `true` achter HTTPS |
 | `TZ_DISPLAY` | `Europe/Amsterdam` | Tijdzone voor datums, weekdagen en tijden van dia's |
 | `PAIRING_CODE_TTL_MINUTES` | `15` | Geldigheid van een koppelcode |

@@ -1,0 +1,330 @@
+# Handleiding Dialoop
+
+Met Dialoop zet je dia's op een tv-scherm, bijvoorbeeld in de hal van een zwemschool. Je maakt de dia's in
+je browser; een klein kastje achter de tv (de *speler*) speelt ze af. Wijzig je iets, dan staat het binnen
+een minuut op de tv. Een USB-stick is niet meer nodig.
+
+Deze handleiding is voor iedereen die dia's maakt of de schermen beheert. Je hebt geen technische kennis
+nodig, behalve bij het [installeren van een speler](#een-speler-aansluiten).
+
+## Inhoud
+
+1. [Inloggen](#inloggen)
+2. [Zo is het opgebouwd](#zo-is-het-opgebouwd)
+3. [De huisstijl instellen](#de-huisstijl-instellen)
+4. [Dia's maken](#dias-maken)
+5. [De opmaak van een dia](#de-opmaak-van-een-dia)
+6. [Wanneer een dia te zien is](#wanneer-een-dia-te-zien-is)
+7. [Foto's en video's](#fotos-en-videos)
+8. [Spoedmelding](#spoedmelding)
+9. [Een speler aansluiten](#een-speler-aansluiten)
+10. [Spelers beheren](#spelers-beheren)
+11. [Gebruikers en rollen](#gebruikers-en-rollen)
+12. [Meerdere organisaties](#meerdere-organisaties)
+13. [Exporteren en importeren](#exporteren-en-importeren)
+14. [Problemen oplossen](#problemen-oplossen)
+
+## Inloggen
+
+Ga in je browser naar het adres van Dialoop, bijvoorbeeld `https://dialoop.voorbeeld.nl`, en klik op
+**Inloggen**. Vul je e-mailadres en wachtwoord in.
+
+![Het inlogscherm](img/inloggen.png)
+
+- **Nog geen account?** Als aanmelden openstaat, zie je onder het inlogscherm *Maak een organisatie aan*.
+  Je vult de naam van je organisatie, je eigen naam, je e-mailadres en een wachtwoord in (minstens 10
+  tekens). Je bent dan meteen beheerder van die organisatie.
+- **Account gekregen van iemand anders?** Je krijgt een tijdelijk wachtwoord. Wijzig het na de eerste keer
+  inloggen bij **Account** (rechtsboven).
+- **Wachtwoord vergeten?** Vraag een beheerder van je organisatie om je opnieuw toe te voegen, of neem
+  contact op met de leverancier van Dialoop.
+
+Je blijft 30 dagen ingelogd op hetzelfde apparaat. Klik op **Uitloggen** op een computer die je deelt met anderen.
+
+## Zo is het opgebouwd
+
+Bovenin staat het menu. Welke onderdelen je ziet, hangt af van je [rol](#gebruikers-en-rollen).
+
+| Onderdeel | Waarvoor |
+|---|---|
+| **Presentaties** | Je dia's, in de volgorde waarin ze op de tv komen. |
+| **Media** | Foto's, logo's en video's die je in dia's gebruikt. |
+| **Spelers** | De tv's: koppelen, presentatie kiezen, klok en aan/uit-tijden. |
+| **Huisstijl** | Naam, kleuren, logo en de standaardopmaak van alle dia's. |
+| **Gebruikers** | Wie er mag inloggen, als beheerder of redacteur. |
+| **Account** | Je eigen wachtwoord wijzigen. |
+| **Handleiding** | Deze pagina. |
+
+Een **presentatie** is een reeks dia's die achter elkaar in een lus op de tv draait. Elke nieuwe
+organisatie krijgt de presentatie *Hoofdscherm* met vier basisdia's: Betalen, Diplomazwemmen, Huisregels
+en Vakanties. Die staan uit tot je de tekst hebt aangepast. Heb je meerdere tv's met verschillende
+inhoud, bijvoorbeeld bij de ingang en in de kantine, maak dan een tweede presentatie aan onder
+**Presentaties → Nieuwe presentatie**.
+
+![Het overzicht van een presentatie](img/presentatie.png)
+
+## De huisstijl instellen
+
+Doe dit als eerste, zodat al je dia's meteen goed ogen. Ga naar **Huisstijl** (alleen voor beheerders).
+
+1. **Naam van de organisatie**: komt in de balk onderin elke dia.
+2. **Hoofdkleur** en **accentkleur**: de hoofdkleur gebruik je voor titels en balken, de accentkleur
+   voor streepjes en details. Klik op het kleurvlak om een kleur te kiezen.
+3. **Logo**: upload het logo eerst bij **Media** en kies het hier. Een liggend logo met een transparante
+   achtergrond (PNG) werkt het best. Zonder logo toont Dialoop de naam.
+4. Klik op **Opslaan**. Alle dia's worden dan opnieuw gemaakt met de nieuwe huisstijl; dat duurt even.
+
+Daaronder, bij **Opmaak van dia's**, stel je in hoe alle dia's er standaard uitzien: de achtergrond, de
+tekstkleur, kaders, de gekleurde streep links en de balk met logo onderin. Rechts zie je meteen een
+voorbeeld. Klik op **Opmaak opslaan** als het naar wens is.
+
+![Huisstijl en de opmaak van dia's](img/huisstijl.png)
+
+## Dia's maken
+
+Open een presentatie bij **Presentaties** en scrol naar **Dia toevoegen**. Kies het soort dia, geef hem
+eventueel een naam (die zie alleen jij) en klik op **Toevoegen**.
+
+![Een dia toevoegen](img/dia-toevoegen.png)
+
+| Soort dia | Geschikt voor |
+|---|---|
+| **Informatie** | Een titel met tekst, eventueel met een foto ernaast. Bijvoorbeeld betalen of openingstijden. |
+| **Lijst of data** | Een titel met een lijst. Zet `\|` tussen twee delen voor twee kolommen, zoals `za 17 januari \| A-diploma`. Bijvoorbeeld diplomazwemmen, vakanties of huisregels. |
+| **Foto** | Een foto over het hele scherm met een bijschrift en een langzame zoom. |
+| **Mededeling** | Grote tekst op een gekleurde achtergrond, voor korte en belangrijke berichten. |
+| **Kader met foto of video** | Tekst met een kader waarin een foto staat of een video speelt. |
+| **Video** | Een filmpje over het hele scherm, zonder geluid. |
+
+Je komt dan in de editor. Vul de tekst in; rechts zie je meteen hoe de dia op de tv komt te staan, nog
+voordat je opslaat. Zet een vinkje bij **Deze dia staat aan** en klik op **Opslaan**. De server maakt er
+dan een filmpje van voor de tv; in de lijst staat zolang *Wordt gemaakt…* en daarna *Op het scherm*.
+
+![De dia-editor met het voorbeeld rechts](img/dia-editor.png)
+
+Handig om te weten:
+
+- **Volgorde**: met de pijltjes ↑ en ↓ in de lijst zet je een dia eerder of later.
+- **Aan of uit**: met **Aanzetten** of **Uitzetten** in de lijst haal je een dia van het scherm zonder hem
+  te verwijderen. Dat gaat direct; er hoeft niets opnieuw gemaakt te worden.
+- **Duur**: hoe lang een dia in beeld blijft, stel je per dia in bij **Duur in seconden**. Leeg laten
+  betekent de standaardduur van de presentatie (onderaan de presentatie, bij **Instellingen**).
+- **Dupliceren**: maakt een kopie die uit staat. Handig voor een variant, bijvoorbeeld een andere tekst
+  voor de zomer.
+- **Voorbeeld afspelen**: bovenaan een presentatie zie je in je browser alle dia's achter elkaar, zoals op
+  de tv. Met **Voorbeeld met klok** zie je ook de klok.
+
+## De opmaak van een dia
+
+Een dia volgt standaard de opmaak die bij [Huisstijl](#de-huisstijl-instellen) is ingesteld. Wil je één dia
+anders, open dan in de editor **Achtergrond** of **Kaders en opmaak** en kies daar iets anders dan
+*Zoals bij Huisstijl*. Alleen die dia wijkt dan af.
+
+![De keuzes onder Achtergrond](img/dia-achtergrond.png)
+
+- **Achtergrond**: licht, de hoofd- of accentkleur, een eigen kleur, een kleurverloop of een foto. Een foto
+  kun je donkerder of lichter maken, zodat de tekst leesbaar blijft.
+- **Tekstkleur**: automatisch past hij bij de achtergrond; je kunt ook kiezen voor donker of wit.
+- **Vlak achter de tekst**: een wit of donker, doorzichtig vlak. Handig op een foto of kleurverloop.
+- **Kaders**: de hoeken (recht, afgerond, sterk afgerond), een rand en een schaduw.
+- **Gekleurde streep links** en **balk onderin met logo**: kunnen per dia uit.
+
+Tip: houd de tekst kort. Op een tv-scherm lezen mensen in het voorbijgaan; drie tot vijf regels per dia
+werkt het best.
+
+## Wanneer een dia te zien is
+
+Onderaan de editor bepaal je wanneer een dia op het scherm komt. Laat je alles leeg, dan is de dia altijd
+te zien zolang hij aan staat.
+
+![Datums, dagen en tijden van een dia](img/dia-planning.png)
+
+- **Tonen vanaf** en **tonen tot en met**: een begin- en einddatum. Na de einddatum verdwijnt de dia
+  vanzelf. Handig voor een vakantie of een actie.
+- **Alleen op deze dagen**: vink de weekdagen aan waarop de dia mag komen. Niets aangevinkt is elke dag.
+- **Tonen vanaf (tijd)** en **tonen tot (tijd)**: alleen tussen deze tijden. Dat mag ook over middernacht
+  heen, bijvoorbeeld van 22:00 tot 06:00.
+
+Voorbeeld: een dia over *Aquavitaal* alleen op maandag en vrijdag van 08:00 tot 11:00.
+
+In de lijst zie je de stand van elke dia: *Op het scherm*, *Uit*, *Vanaf (datum)*, *Verlopen* of
+*Wordt gemaakt…*.
+
+## Foto's en video's
+
+Upload foto's en video's bij **Media** en kies ze daarna in een dia.
+
+![Media](img/media.png)
+
+- **Foto's**: PNG of JPEG, maximaal 20 MB. Een liggende foto van minstens 1920 × 1080 pixels ziet er op de
+  tv het scherpst uit.
+- **Video's**: MP4, MOV of WebM, maximaal 200 MB en 10 minuten. De tv speelt zonder geluid. Na het uploaden
+  zet de server de video om; dat kan een paar minuten duren.
+- Een **video-dia** duurt zo lang als de video. Stel je een langere duur in, dan begint de video opnieuw.
+- Is een video niet breedbeeld (16:9), dan vult hij standaard het hele scherm en vallen de randen weg. Je
+  kunt ook kiezen voor passend met een vage kopie erachter, met de hoofdkleur of met zwarte balken.
+- In het soort dia **Kader met foto of video** speelt de video in een kader naast of onder de tekst.
+- Een foto of video die nog ergens gebruikt wordt, in een dia of in de huisstijl, kun je niet verwijderen.
+  Dialoop zegt dan waar hij nog in staat.
+
+## Spoedmelding
+
+Moet er iets dringends op alle schermen, zoals *Het bad is vandaag gesloten*? Gebruik dan de spoedmelding.
+
+1. Maak een dia met de melding, bijvoorbeeld van het soort **Mededeling**. Hij hoeft niet aan te staan.
+2. Ga in de presentatie naar **Spoedmelding**, kies de dia en hoe lang: 1 uur, 3 uur, de rest van vandaag
+   of tot je hem stopt.
+3. Klik op **Spoedmelding tonen**.
+
+![De spoedmelding](img/spoedmelding.png)
+
+Alle tv's met deze presentatie tonen binnen een halve minuut alleen die dia. Bovenaan de presentatie staat
+dan *Spoedmelding actief*, met de knop **Spoedmelding stoppen**. Na afloop gaan de tv's vanzelf terug naar
+de gewone dia's.
+
+## Een speler aansluiten
+
+De speler is een klein computertje achter de tv, meestal een **Raspberry Pi Zero 2 W**. Een Raspberry Pi 3,
+4 of 5 of een mini-pc kan ook. Hij zit met HDMI aan de tv en met wifi aan internet. Heb je een speler van
+je leverancier gekregen, dan is de software al geïnstalleerd en kun je meteen naar
+[Koppelen](#koppelen).
+
+### Wat heb je nodig
+
+- Een Raspberry Pi Zero 2 W met voeding (5 V, 2,5 A) en een mini-HDMI-kabel
+- Een microSD-kaart van minstens 16 GB
+- Een laptop met kaartlezer en het gratis programma
+  [Raspberry Pi Imager](https://www.raspberrypi.com/software/)
+- De naam en het wachtwoord van de wifi bij de tv
+
+### De software installeren
+
+Reken op ongeveer een half uur, waarvan het meeste wachten is.
+
+1. Zet met Raspberry Pi Imager **Raspberry Pi OS Lite (64-bit)** op de SD-kaart. Kies bij
+   *Instellingen bewerken* een hostnaam (bijvoorbeeld `tv-ingang`), een gebruikersnaam met wachtwoord,
+   de wifi met **wifi-land NL**, en zet onder *Services* **SSH** aan.
+2. Stop de kaart in de Pi, sluit hem aan op de tv en zet de stroom erop. De eerste start duurt 2 tot 3
+   minuten.
+3. Log vanaf je laptop (op dezelfde wifi) in op de Pi met `ssh gebruikersnaam@tv-ingang.local`.
+4. Typ op de Pi:
+
+   ```sh
+   curl -fsSL https://dialoop.voorbeeld.nl/install | sudo bash
+   ```
+
+   Dit duurt op een Pi Zero 10 tot 20 minuten. Aan het eind staat het **wachtwoord van de speler**.
+   Schrijf het op een sticker en plak die op de Pi; je hebt het nodig voor de instelpagina en de hotspot.
+5. Start opnieuw op met `sudo reboot`.
+
+### Koppelen
+
+Na ongeveer een minuut staat op de tv een **koppelcode** van zes tekens.
+
+1. Ga in Dialoop naar **Spelers → Speler koppelen**.
+2. Typ de koppelcode over, geef de speler een naam (bijvoorbeeld *Tv bij de ingang*) en kies een
+   presentatie.
+3. Klik op **Koppelen**. Binnen een halve minuut begint de tv met afspelen.
+
+De code is 15 minuten geldig. Is hij verlopen, dan toont de tv vanzelf een nieuwe.
+
+### De tv instellen
+
+- Zet **HDMI-CEC** aan in het menu van de tv. Elk merk noemt het anders: *Anynet+* (Samsung),
+  *Bravia Sync* (Sony), *SimpLink* (LG), *EasyLink* (Philips). Dan kan de speler de tv aan- en uitzetten.
+- Zet automatisch uitschakelen of energiebesparing van de tv uit.
+- Vallen er randen van het beeld weg, kies dan bij de beeldverhouding *Volledig scherm*, *Just scan* of
+  *Pixel voor pixel*.
+
+### Wifi wijzigen
+
+Vindt de speler geen bekende wifi, dan start hij een eigen wifi-netwerk **Signage-Setup-…**. Maak met je
+telefoon verbinding (wachtwoord van de sticker) en kies het nieuwe wifi-netwerk. De presentatie die al op
+de speler staat, blijft intussen spelen.
+
+## Spelers beheren
+
+Bij **Spelers** zie je per tv of hij **online** is, welke dia er nu op staat (met een plaatje), of de tv aan
+staat en wanneer de speler het laatst contact had. Gaat er iets mis, bijvoorbeeld een download, dan staat
+de melding hier ook.
+
+![Spelers](img/spelers.png)
+
+Per speler kun je instellen:
+
+- **Naam** en **presentatie**: kies een andere presentatie en de tv schakelt binnen een halve minuut om.
+- **Klok tonen**: een klok in een hoek van het scherm.
+- **Tv automatisch aan en uit**: de tijden en dagen waarop de tv aan moet staan. Daarbuiten zet de
+  speler de tv in standby. Hiervoor moet HDMI-CEC aan staan in de tv.
+- **Ontkoppelen**: de speler toont dan weer een koppelcode, bijvoorbeeld als je hem aan een andere
+  organisatie geeft.
+
+De speler werkt zichzelf bij als er een nieuwe versie van Dialoop is, en start elke nacht om 04:00
+opnieuw op. Valt het internet weg, dan speelt hij de laatst opgehaalde dia's gewoon door.
+
+## Gebruikers en rollen
+
+Bij **Gebruikers** (alleen voor beheerders) voeg je collega's toe. Er zijn twee rollen:
+
+| Rol | Mag |
+|---|---|
+| **Redacteur** | Dia's en presentaties maken en aanpassen, media uploaden, spoedmelding tonen. |
+| **Beheerder** | Alles van de redacteur, plus spelers, huisstijl en gebruikers beheren. |
+
+![Gebruikers](img/gebruikers.png)
+
+1. Vul onder **Gebruiker toevoegen** de naam en het e-mailadres in en kies de rol.
+2. Klik op **Toevoegen**. Je ziet één keer een tijdelijk wachtwoord; geef dat persoonlijk door.
+3. De nieuwe gebruiker logt in en wijzigt het wachtwoord bij **Account**.
+
+Heeft iemand al een account bij een andere organisatie, vul dan hetzelfde e-mailadres in. Die persoon
+krijgt er dan jouw organisatie bij en logt in met het eigen wachtwoord.
+
+De rol wijzig je met de keuzelijst naast de naam. Iemand verwijderen kan ook; die persoon kan dan niet
+meer bij jouw organisatie.
+
+## Meerdere organisaties
+
+Een account kan bij meer dan één organisatie horen, bijvoorbeeld als je de schermen van twee zwemscholen
+bijhoudt. Bovenin, naast het logo, staat dan een keuzelijst met je organisaties. Kies de organisatie
+waarin je wilt werken. Je ziet altijd alleen de dia's, media en spelers van de gekozen organisatie.
+
+### Platformbeheer
+
+Bied je Dialoop aan meerdere organisaties aan, dan zie je als platformbeheerder het menu **Platform**. Daar
+staan alle organisaties met hun aantal gebruikers, schermen en dia's. Je kunt:
+
+- een **organisatie aanmaken**, met een beheerder die een tijdelijk wachtwoord krijgt;
+- bij een organisatie onder **Gebruikers** iemand toevoegen als redacteur of beheerder;
+- **zelf aanmelden** open- of dichtzetten. Staat het dicht, dan kan alleen jij nieuwe organisaties maken.
+
+Wie platformbeheerder is, stel je in op de server met `PLATFORM_ADMINS`.
+
+![Platformbeheer](img/platform.png)
+
+## Exporteren en importeren
+
+Je kunt een hele presentatie als één bestand opslaan en elders weer inlezen, bijvoorbeeld als voorbeeld
+voor een andere organisatie of als reservekopie.
+
+- **Exporteren**: open de presentatie en klik bovenaan op **Exporteren**. Je krijgt een `.json`-bestand met
+  de dia's, de gebruikte foto's en de huisstijl.
+- **Importeren**: ga naar **Presentaties → Presentatie importeren** en kies het bestand. Vink aan of je
+  ook de huisstijl uit het bestand wilt overnemen.
+
+Video's gaan niet mee in een export. Na het importeren staat een dia met video uit, tot je er opnieuw een
+video in kiest.
+
+## Problemen oplossen
+
+| Wat zie je | Wat kun je doen |
+|---|---|
+| Een dia blijft op *Wordt gemaakt…* staan | Wacht een minuut en ververs de pagina. Bij een video kan het een paar minuten duren. |
+| *Fout bij renderen* | Open de dia, controleer de foto of video en sla opnieuw op. Blijft het, neem dan contact op. |
+| Een dia komt niet op de tv | Staat hij aan? Valt vandaag binnen de datums, dagen en tijden? Hangt de speler aan deze presentatie? |
+| De tv toont een koppelcode | De speler is (nog) niet gekoppeld. Zie [Koppelen](#koppelen). |
+| *Geen verbinding met de server* op de tv | Controleer de wifi bij de tv. De speler speelt de laatste dia's door zolang hij kan. |
+| Geen beeld | Controleer de HDMI-kabel en de ingang van de tv. Zit de stroom op de speler? |
+| De tv gaat niet vanzelf aan of uit | Staat HDMI-CEC aan in de tv? Staat het schema aan bij **Spelers**? |
+| Speler staat op *Offline* | Haal de stroom er tien seconden af en sluit hem weer aan. Controleer daarna de wifi. |
+| Ik kan niet bij Spelers, Huisstijl of Gebruikers | Je bent redacteur. Vraag een beheerder om je rol te wijzigen. |
