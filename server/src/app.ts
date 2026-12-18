@@ -6,6 +6,7 @@ import qs from "node:querystring";
 import type { Db } from "./db.js";
 import { brandRoutes } from "./brand.js";
 import { adminRoutes } from "./routes/admin.js";
+import { apiRoutes } from "./routes/api.js";
 import { installRoutes } from "./routes/install.js";
 import { playerRoutes } from "./routes/player.js";
 import { siteRoutes } from "./routes/site.js";
@@ -37,6 +38,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}): Promise
   await app.register(brandRoutes);
   await app.register(installRoutes);
   await app.register(playerRoutes, { db });
+  await app.register(apiRoutes, { db });
   await app.register(siteRoutes, { db });
   await app.register(adminRoutes, { db });
   return app;

@@ -65,7 +65,12 @@ const guardedLookup: net.LookupFunction = (hostname, options, callback) => {
 export class FetchError extends Error {}
 
 /** Haalt een http(s)-adres op met tijdslimiet, maximale grootte en hoogstens 3 doorverwijzingen. */
-export async function safeGet(rawUrl: string, maxBytes: number, redirects = 3): Promise<{ body: Buffer; type: string; url: string }> {
+export async function safeGet(
+  rawUrl: string,
+  maxBytes: number,
+  redirects = 3,
+  headers: Record<string, string> = {},
+): Promise<{ body: Buffer; type: string; url: string }> {
   let url: URL;
   try {
     url = new URL(rawUrl);
@@ -81,13 +86,17 @@ export async function safeGet(rawUrl: string, maxBytes: number, redirects = 3): 
   return new Promise((resolve, reject) => {
     const req = lib.get(
       url,
-      { lookup: guardedLookup, timeout: TIMEOUT_MS, headers: { "user-agent": "Dialoop-signage/1.0 (RSS)", accept: "application/rss+xml, application/atom+xml, application/xml, text/xml, image/*, */*;q=0.5" } },
+      {
+        lookup: guardedLookup,
+        timeout: TIMEOUT_MS,
+        headers: { "user-agent": "Dialoop-signage/1.0 (RSS)", accept: "application/rss+xml, application/atom+xml, application/xml, text/xml, image/*, */*;q=0.5", ...headers },
+      },
       (res) => {
         const status = res.statusCode ?? 0;
         if (status >= 300 && status < 400 && res.headers.location) {
           res.resume();
           if (redirects <= 0) return reject(new FetchError("Te veel doorverwijzingen."));
-          return resolve(safeGet(new URL(res.headers.location, url).toString(), maxBytes, redirects - 1));
+          return resolve(safeGet(new URL(res.headers.location, url).toString(), maxBytes, redirects - 1, headers));
         }
         if (status !== 200) {
           res.resume();
@@ -229,9 +238,9 @@ function decodeXml(body: Buffer, contentType: string): string {
 
 const cache = new Map<string, { at: number; value: Promise<unknown> }>();
 
-function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+export function cached<T>(key: string, load: () => Promise<T>, maxAgeMs = CACHE_MS): Promise<T> {
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.value as Promise<T>;
+  if (hit && Date.now() - hit.at < maxAgeMs) return hit.value as Promise<T>;
   const value = load();
   cache.set(key, { at: Date.now(), value });
   // Mislukt ophalen niet onthouden, zodat de volgende poging het opnieuw probeert.

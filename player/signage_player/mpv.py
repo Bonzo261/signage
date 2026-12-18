@@ -53,6 +53,16 @@ class Mpv:
     def alive(self) -> bool:
         return self.proc is not None and self.proc.poll() is None
 
+    def kill(self) -> None:
+        """Stopt mpv hard, bijvoorbeeld als het niet meer reageert."""
+        if self.proc and self.proc.poll() is None:
+            self.proc.kill()
+            try:
+                self.proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+        self.proc = None
+
     def command(self, *args, timeout: float = 3.0):
         """Stuurt een commando en geeft het 'data'-veld van het antwoord terug."""
         self._request_id += 1
@@ -92,9 +102,10 @@ class Mpv:
     def set_pause(self, paused: bool) -> None:
         self.command("set_property", "pause", paused)
 
-    def configure_clock(self, enabled: bool, position: str, footer_clips: list[str] | None = None) -> None:
-        """Klok aan/uit; bij position "footer" komt hij in de balk van de clips in footer_clips (sha's)."""
-        self.command("script-message", "signage-clock", "on" if enabled else "off", position, ",".join(footer_clips or []))
+    def configure_clock(self, enabled: bool, position: str, footer_clips: list[str] | None = None, screen: str = "liggend") -> None:
+        """Klok aan/uit; bij position "footer" komt hij in de balk van de clips in footer_clips (sha's).
+        Bij een staand scherm (screen staand-rechtsom of staand-linksom) draait de klok mee met de dia."""
+        self.command("script-message", "signage-clock", "on" if enabled else "off", position, ",".join(footer_clips or []), screen)
 
     def stop(self) -> None:
         self.command("stop")

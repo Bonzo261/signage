@@ -61,8 +61,8 @@ fi
 
 echo "==> Pakketten installeren"
 apt-get update
-apt-get install -y --no-install-recommends mpv v4l-utils python3 curl fonts-inter ||
-  apt-get install -y --no-install-recommends mpv v4l-utils python3 curl
+apt-get install -y --no-install-recommends mpv v4l-utils python3 curl sudo fonts-inter ||
+  apt-get install -y --no-install-recommends mpv v4l-utils python3 curl sudo
 
 echo "==> Gebruiker en mappen"
 id signage >/dev/null 2>&1 || useradd --system --create-home --home-dir /var/lib/signage --shell /usr/sbin/nologin signage
@@ -144,6 +144,14 @@ fi
 echo "==> Dienst en nachtelijke herstart"
 install -m 644 "$SRC/systemd/signage-player.service" /etc/systemd/system/signage-player.service
 echo "0 4 * * * root /sbin/shutdown -r now" > /etc/cron.d/signage-reboot
+# De beheerder kan de speler op afstand opnieuw laten opstarten; alleen dit ene commando mag.
+echo "signage ALL=(root) NOPASSWD: /usr/bin/systemctl reboot" > /etc/sudoers.d/signage-reboot
+chmod 440 /etc/sudoers.d/signage-reboot
+# Hardware-watchdog: loopt het hele apparaat vast, dan start het vanzelf opnieuw op.
+if [[ -e /dev/watchdog ]]; then
+  mkdir -p /etc/systemd/system.conf.d
+  printf '[Manager]\nRuntimeWatchdogSec=15s\n' > /etc/systemd/system.conf.d/dialoop-watchdog.conf
+fi
 systemctl daemon-reload
 systemctl enable signage-player.service
 

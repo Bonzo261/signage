@@ -10,17 +10,20 @@ import { createOrganization } from "../orgs.js";
 import { normalizePairingCode } from "../pairing.js";
 import { todayIn } from "../playlist.js";
 import { MAX_VIDEO_BYTES, storeUpload } from "../media.js";
-import { mediaPath, previewPath } from "../storage.js";
-import { STYLE_FIELDS, getTemplate, isStyleField, pick, resolveFields, templates, type FieldDef, type FieldGroup, type NewsData } from "../templates.js";
-import { loadNews } from "../news.js";
+import { mediaPath, previewPath, screenshotPath } from "../storage.js";
+import { mailConfigured, parseEmails, sendMail } from "../mail.js";
+import { PLAYER_COMMANDS, type PlayerCommand } from "./player.js";
+import { STYLE_FIELDS, getTemplate, isStyleField, pick, resolveFields, templates, type FieldDef, type FieldGroup, type LiveData } from "../templates.js";
 import { html, raw } from "../views.js";
 import { renderSlidePng, videoFrame, type VideoFit } from "../render.js";
-import { dataUri, loadMedia } from "../worker.js";
+import { CUSTOM_FONT, FONT_CHOICES } from "../fonts.js";
+import { dataUri, loadBrand, loadLive, loadMedia } from "../worker.js";
 import { ADMIN_ONLY_PREFIXES, go, send, uuid } from "./common.js";
 import { previewRoutes } from "./preview.js";
 import { transferRoutes } from "./transfer.js";
 import { platformRoutes, signupOpen } from "./platform.js";
 import { userRoutes } from "./users.js";
+import { integrationRoutes } from "./integrations.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -29,6 +32,23 @@ declare module "fastify" {
 }
 
 const DAY_NAMES = ["ma", "di", "wo", "do", "vr", "za", "zo"];
+
+/** Knoppen voor opdrachten op afstand, met wat er gebeurt. */
+const COMMAND_LABELS: Record<PlayerCommand, { button: string; done: string; confirm?: string }> = {
+  screenshot: { button: "Schermafbeelding maken", done: "Schermafbeelding gemaakt" },
+  "tv-on": { button: "Tv nu aan", done: "Tv aangezet" },
+  "tv-off": { button: "Tv nu uit", done: "Tv uitgezet", confirm: "Tv uitzetten? Hij gaat weer aan bij het volgende aan-moment van het schema, of met Tv nu aan." },
+  "clear-cache": { button: "Clips opnieuw downloaden", done: "Clips gewist en opnieuw gedownload" },
+  restart: { button: "Speler herstarten", done: "Speler herstart" },
+  reboot: { button: "Apparaat opnieuw opstarten", done: "Apparaat opnieuw opgestart", confirm: "Het apparaat opnieuw opstarten? Het scherm is dan ongeveer een minuut zwart." },
+};
+
+/** Stand van het scherm bij een presentatie (zie migratie 009). */
+const ORIENTATIONS: Array<[string, string]> = [
+  ["liggend", "Liggend (gewoon)"],
+  ["staand-rechtsom", "Staand: tv een kwartslag rechtsom gedraaid"],
+  ["staand-linksom", "Staand: tv een kwartslag linksom gedraaid"],
+];
 
 /**
  * Werkt het voorbeeld bij terwijl je typt of iets kiest, zonder op te slaan: het formulier gaat
@@ -65,9 +85,12 @@ const SHOW_IF_SCRIPT = `(() => {
   const els = [...document.querySelectorAll("[data-show-field]")];
   const update = () => {
     for (const el of els) {
-      const src = document.getElementById(el.dataset.showField);
-      const visible = !!src && !src.closest(".field[hidden]") && el.dataset.showValues.split(",").includes(src.value);
-      el.hidden = !visible;
+      // Zichtbaar als een van de genoemde velden (komma-gescheiden) een van de waarden heeft.
+      const values = el.dataset.showValues.split(",");
+      el.hidden = !el.dataset.showField.split(",").some((id) => {
+        const src = document.getElementById(id);
+        return !!src && !src.closest(".field[hidden]") && values.includes(src.value);
+      });
     }
   };
   // Twee keer, voor opties die afhangen van een optie die zelf verborgen kan zijn.
@@ -135,6 +158,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   await userRoutes(app, { db });
   await transferRoutes(app, { db });
   await platformRoutes(app, { db });
+  await integrationRoutes(app, { db });
 
   const setSessionCookie = (reply: FastifyReply, token: string) =>
     reply.setCookie(SESSION_COOKIE, token, { path: "/", httpOnly: true, sameSite: "lax", secure: config.secureCookies, maxAge: 30 * 86400 });
@@ -217,7 +241,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
 
   app.get("/presentations", async (req, reply) => {
     const { rows } = await db.query(
-      `SELECT p.id, p.name, p.default_duration_s, count(s.id)::int AS slides, count(s.id) FILTER (WHERE s.enabled)::int AS enabled
+      `SELECT p.id, p.name, p.default_duration_s, p.orientation, count(s.id)::int AS slides, count(s.id) FILTER (WHERE s.enabled)::int AS enabled
          FROM presentations p LEFT JOIN slides s ON s.presentation_id = p.id
         WHERE p.org_id = $1 GROUP BY p.id ORDER BY p.created_at`,
       [req.user!.orgId],
@@ -229,7 +253,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       html`<h1>Presentaties</h1>
       ${rows.map(
         (p) => html`<div class="card row"><div class="grow"><a href="/presentations/${p.id}"><strong>${p.name}</strong></a>
-          <div class="muted">${p.enabled} van ${p.slides} dia's aan · ${p.default_duration_s} seconden per dia</div></div>
+          <div class="muted">${p.enabled} van ${p.slides} dia's aan · ${p.default_duration_s} seconden per dia${p.orientation !== "liggend" ? " · staand scherm" : ""}</div></div>
           <a class="btn secondary" href="/presentations/${p.id}">Openen</a></div>`,
       )}
       <h2>Nieuwe presentatie</h2>
@@ -309,6 +333,10 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       <form class="card" method="post" action="/presentations/${pres.id}">
         <label for="name">Naam</label><input id="name" type="text" name="name" value="${pres.name}" required>
         <label for="dur">Standaardduur per dia (seconden)</label><input id="dur" type="number" name="default_duration_s" min="3" max="600" value="${pres.default_duration_s}">
+        <label for="orient">Scherm</label><select id="orient" name="orientation">${ORIENTATIONS.map(
+          ([v, l]) => html`<option value="${v}" ${v === pres.orientation ? raw("selected") : ""}>${l}</option>`,
+        )}</select>
+        <div class="help">Hangt de tv staand (portrait)? Kies dan aan welke kant hij gedraaid is. De dia's worden dan staand opgemaakt en gedraaid naar de tv gestuurd; de speler hoeft niets in te stellen.</div>
         <p><button type="submit">Opslaan</button></p></form>
       <form method="post" action="/presentations/${pres.id}/delete" onsubmit="return confirm('Presentatie en alle dia\\'s verwijderen?')"><button class="danger" type="submit">Presentatie verwijderen</button></form>`,
       busy ? 5 : undefined,
@@ -318,9 +346,24 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   app.post<{ Params: { id: string } }>("/presentations/:id", async (req, reply) => {
     const pres = await loadPresentation(req, req.params.id);
     if (!pres) return reply.code(404).send("Niet gevonden");
-    const body = z.object({ name: z.string().trim().min(1).max(100), default_duration_s: z.coerce.number().int().min(3).max(600) }).safeParse(req.body);
+    const body = z
+      .object({
+        name: z.string().trim().min(1).max(100),
+        default_duration_s: z.coerce.number().int().min(3).max(600),
+        orientation: z.enum(ORIENTATIONS.map(([v]) => v) as [string, ...string[]]).default(pres.orientation),
+      })
+      .safeParse(req.body);
     if (!body.success) return go(reply, `/presentations/${pres.id}`, "Controleer de naam en de duur (3 tot 600 seconden).");
-    await db.query("UPDATE presentations SET name = $2, default_duration_s = $3 WHERE id = $1", [pres.id, body.data.name, body.data.default_duration_s]);
+    await db.query("UPDATE presentations SET name = $2, default_duration_s = $3, orientation = $4 WHERE id = $1", [
+      pres.id,
+      body.data.name,
+      body.data.default_duration_s,
+      body.data.orientation,
+    ]);
+    if (body.data.orientation !== pres.orientation) {
+      await db.query("UPDATE slides SET render_status = 'pending', updated_at = now() WHERE presentation_id = $1", [pres.id]);
+      return go(reply, `/presentations/${pres.id}`, "Opgeslagen. Alle dia's worden opnieuw gemaakt voor het andere scherm.");
+    }
     if (body.data.default_duration_s !== pres.default_duration_s) {
       await db.query("UPDATE slides SET render_status = 'pending', updated_at = now() WHERE presentation_id = $1 AND duration_s IS NULL", [pres.id]);
     }
@@ -375,12 +418,16 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
    * `style` de standaardopmaak (standaard die van de organisatie). Bij een video een beeld uit
    * die video, zoals de worker dat ook doet.
    */
-  async function previewPng(orgId: string, template: string, own: Record<string, string>, style?: Record<string, string>): Promise<Buffer> {
-    const org = (await db.query("SELECT * FROM organizations WHERE id = $1", [orgId])).rows[0];
+  async function previewPng(
+    orgId: string,
+    template: string,
+    own: Record<string, string>,
+    opts: { style?: Record<string, string>; orientation?: string; org?: Record<string, unknown> } = {},
+  ): Promise<Buffer> {
+    const org = { ...(await db.query("SELECT * FROM organizations WHERE id = $1", [orgId])).rows[0], ...opts.org };
     const def = getTemplate(template);
-    const fields = resolveFields(def, style ?? org.slide_style, own);
-    const logo = await loadMedia(db, orgId, org.logo_media_id);
-    const brand = { orgName: org.name, primary: org.brand_primary, accent: org.brand_accent, logo: logo ? await dataUri(logo) : null };
+    const fields = resolveFields(def, opts.style ?? org.slide_style, own);
+    const { brand, fonts } = await loadBrand(db, org, opts.orientation);
     const images: Record<string, string | null> = {};
     for (const f of def.fields.filter((f) => f.kind === "image")) {
       const m = await loadMedia(db, orgId, fields[f.name]);
@@ -393,28 +440,46 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       const ms = video.duration_ms ?? 0;
       if (def.video) {
         const fitField = def.fields.find((f) => f.name === "fit");
-        return videoFrame(input, ms, { fit: (fitField ? pick(fields, fitField) : "vullen") as VideoFit, color: brand.primary });
+        return videoFrame(input, ms, { fit: (fitField ? pick(fields, fitField) : "vullen") as VideoFit, color: brand.primary, portrait: brand.portrait });
       }
       images[videoField!.name] = `data:image/png;base64,${(await videoFrame(input, ms)).toString("base64")}`;
     }
-    // Nieuwsdia: het echte nieuws tonen, of op de dia waarom het ophalen niet lukt.
-    let news: NewsData | undefined;
-    if (def.feed) news = await loadNews(fields).catch((err) => ({ source: "", items: [], image: null, imageSha: null, error: String((err as Error).message ?? err) }));
-    return renderSlidePng(template, fields, images, brand, news);
+    // Nieuws- of weerdia: de echte gegevens tonen, of op de dia waarom het ophalen niet lukt.
+    let live: LiveData | undefined;
+    if (def.feed) {
+      live = await loadLive(def, fields).catch((err) => {
+        const error = String((err as Error).message ?? err);
+        return def.feed === "weather"
+          ? { weather: { place: "", now: { temp: 0, kind: "", night: false, label: "", wind: 0, rain: 0 }, hours: [], days: [], error } }
+          : { news: { source: "", items: [], image: null, imageSha: null, error } };
+      });
+    }
+    return renderSlidePng(template, fields, images, brand, live, fonts.files);
   }
 
   const STYLE_SAMPLE = { title: "Voorbeeld", body: "Zo zien je dia's eruit met deze opmaak.\nPer dia kun je nog afwijken." };
+
+  /** Lettertypekeuzes uit het formulier bij Huisstijl; ongeldige waarden worden overgeslagen. */
+  function fontChoice(form: Record<string, string>): Record<string, string | null> {
+    const out: Record<string, string | null> = {};
+    for (const k of ["font_heading", "font_body"]) if (FONT_CHOICES.some(([v]) => v === form[k])) out[k] = form[k]!;
+    for (const k of ["font_regular_media_id", "font_bold_media_id"]) {
+      if (form[k] === "") out[k] = null;
+      else if (uuid.safeParse(form[k]).success) out[k] = form[k]!;
+    }
+    return out;
+  }
 
   app.post<{ Params: { id: string } }>("/slides/:id/live-preview.png", async (req, reply) => {
     const s = await loadSlide(req, req.params.id);
     if (!s) return reply.code(404).send("Niet gevonden");
     const own = await parseFields(getTemplate(s.template).fields, req.body as Record<string, string>, req.user!.orgId, true);
-    return reply.type("image/png").header("cache-control", "no-store").send(await previewPng(req.user!.orgId, s.template, own));
+    return reply.type("image/png").header("cache-control", "no-store").send(await previewPng(req.user!.orgId, s.template, own, { orientation: s.orientation }));
   });
 
   app.post("/settings/live-preview.png", async (req, reply) => {
     const style = await parseFields(STYLE_FIELDS, req.body as Record<string, string>, req.user!.orgId, false);
-    return reply.type("image/png").header("cache-control", "no-store").send(await previewPng(req.user!.orgId, "info", STYLE_SAMPLE, style));
+    return reply.type("image/png").header("cache-control", "no-store").send(await previewPng(req.user!.orgId, "info", STYLE_SAMPLE, { style, org: fontChoice(req.body as Record<string, string>) }));
   });
 
   // ---------- Dia's ----------
@@ -422,7 +487,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   async function loadSlide(req: FastifyRequest, id: string) {
     if (!uuid.safeParse(id).success) return null;
     const { rows } = await db.query(
-      "SELECT s.*, p.default_duration_s, p.name AS presentation_name FROM slides s JOIN presentations p ON p.id = s.presentation_id WHERE s.id = $1 AND s.org_id = $2",
+      "SELECT s.*, p.default_duration_s, p.name AS presentation_name, p.orientation FROM slides s JOIN presentations p ON p.id = s.presentation_id WHERE s.id = $1 AND s.org_id = $2",
       [id, req.user!.orgId],
     );
     return rows[0] ?? null;
@@ -614,13 +679,16 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       "Media",
       html`<h1>Media</h1>
       <form class="card" method="post" action="/media" enctype="multipart/form-data">
-        <label for="file">Foto, logo of video uploaden</label><input id="file" type="file" name="file" accept="image/png,image/jpeg,video/*" required>
-        <div class="help">Foto's: PNG of JPEG, maximaal 20 MB. Video's: MP4, MOV of WebM, maximaal 200 MB en 10 minuten; geluid wordt niet afgespeeld.</div>
+        <label for="file">Foto, logo, video of lettertype uploaden</label><input id="file" type="file" name="file" accept="image/png,image/jpeg,video/*,.ttf,.otf,.woff" required>
+        <div class="help">Foto's: PNG of JPEG, maximaal 20 MB. Video's: MP4, MOV of WebM, maximaal 200 MB en 10 minuten; geluid wordt niet afgespeeld.
+          Lettertypen: TTF, OTF of WOFF; kies ze daarna bij Huisstijl.</div>
         <p><button type="submit">Uploaden</button></p></form>
       <div class="grid">${rows.map(
         (m) => html`<div class="card">${m.mime.startsWith("video/")
             ? html`<video src="/media/${m.id}#t=1" preload="metadata" muted controls></video>`
-            : html`<img src="/media/${m.id}" alt="">`}<div class="muted" style="word-break:break-all">${m.filename}${m.duration_ms ? ` · ${Math.round(m.duration_ms / 1000)} s` : ""}</div>
+            : m.mime.startsWith("font/")
+              ? html`<div class="font-tile">Aa<span>Lettertype</span></div>`
+              : html`<img src="/media/${m.id}" alt="">`}<div class="muted" style="word-break:break-all">${m.filename}${m.duration_ms ? ` · ${Math.round(m.duration_ms / 1000)} s` : ""}</div>
           <form method="post" action="/media/${m.id}/delete"><button class="danger" type="submit">Verwijderen</button></form></div>`,
       )}</div>`,
     );
@@ -659,7 +727,8 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const used = await db.query(
       `SELECT label FROM slides WHERE org_id = $1 AND EXISTS (SELECT 1 FROM jsonb_each_text(fields) WHERE value = $2)
        UNION ALL SELECT 'logo in de huisstijl' FROM organizations WHERE id = $1 AND logo_media_id = $2::uuid
-       UNION ALL SELECT 'achtergrond in de huisstijl' FROM organizations WHERE id = $1 AND slide_style->>'bg_image' = $2`,
+       UNION ALL SELECT 'achtergrond in de huisstijl' FROM organizations WHERE id = $1 AND slide_style->>'bg_image' = $2
+       UNION ALL SELECT 'lettertype in de huisstijl' FROM organizations WHERE id = $1 AND $2::uuid IN (font_regular_media_id, font_bold_media_id)`,
       [orgId, req.params.id],
     );
     if (used.rowCount) return go(reply, "/media", `Wordt nog gebruikt in: ${used.rows.map((r) => r.label).join(", ")}.`);
@@ -673,9 +742,19 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   app.get("/settings", async (req, reply) => {
     const { rows } = await db.query("SELECT * FROM organizations WHERE id = $1", [req.user!.orgId]);
     const org = rows[0];
-    const { rows: media } = await db.query("SELECT id, filename, mime FROM media WHERE org_id = $1 AND mime LIKE 'image/%' ORDER BY created_at DESC", [
+    const { rows: allMedia } = await db.query("SELECT id, filename, mime FROM media WHERE org_id = $1 AND (mime LIKE 'image/%' OR mime LIKE 'font/%') ORDER BY created_at DESC", [
       req.user!.orgId,
     ]);
+    const media = allMedia.filter((m) => m.mime.startsWith("image/"));
+    const fontFiles = allMedia.filter((m) => m.mime.startsWith("font/"));
+    const fontSelect = (name: string, label: string, value: string) =>
+      html`<div class="field"><label for="${name}">${label}</label><select id="${name}" name="${name}">${FONT_CHOICES.map(
+        ([v, l]) => html`<option value="${v}" ${v === value ? raw("selected") : ""}>${l}</option>`,
+      )}</select></div>`;
+    const fontFileSelect = (name: string, label: string, value: string | null) =>
+      html`<div class="field"><label for="${name}">${label}</label><select id="${name}" name="${name}"><option value="">Geen</option>${fontFiles.map(
+        (m) => html`<option value="${m.id}" ${m.id === value ? raw("selected") : ""}>${m.filename}</option>`,
+      )}</select></div>`;
     return send(
       reply,
       req,
@@ -694,11 +773,21 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <div class="help">Dit is de standaard voor alle dia's. Per dia kun je in de editor nog afwijken; staat een dia op "Zoals bij Huisstijl", dan volgt hij wat je hier kiest.</div>
           <details class="opts" open><summary>Achtergrond</summary>${STYLE_FIELDS.filter((f) => f.group === "achtergrond").map((f) => fieldInput(f, org.slide_style[f.name] ?? "", media))}</details>
           <details class="opts" open><summary>Kaders en opmaak</summary>${STYLE_FIELDS.filter((f) => f.group === "opmaak").map((f) => fieldInput(f, org.slide_style[f.name] ?? "", media))}</details>
+          <details class="opts" open><summary>Lettertypen</summary>
+            <div class="help">Geldt voor alle dia's; redacteuren kunnen per dia geen ander lettertype kiezen.</div>
+            ${fontSelect("font_heading", "Lettertype voor koppen", org.font_heading)}
+            ${fontSelect("font_body", "Lettertype voor tekst", org.font_body)}
+            <div data-show-field="font_heading,font_body" data-show-values="${CUSTOM_FONT}">
+              ${fontFileSelect("font_regular_media_id", "Eigen lettertype: normaal", org.font_regular_media_id)}
+              ${fontFileSelect("font_bold_media_id", "Eigen lettertype: vet (optioneel)", org.font_bold_media_id)}
+              <div class="help">Upload een TTF-, OTF- of WOFF-bestand bij <a href="/media">Media</a> (geen WOFF2). Zonder vet bestand wordt het normale ook voor vette tekst gebruikt. Controleer of je licentie gebruik op schermen toestaat.</div>
+            </div>
+          </details>
           <p><button type="submit">Opmaak opslaan</button></p>
           <script>${raw(SHOW_IF_SCRIPT)}${raw(LIVE_SCRIPT)}</script>
         </form>
         <div class="card live-preview"><strong>Voorbeeld</strong>
-          <img id="live-img" src="/settings/style-preview.png?v=${sha256(JSON.stringify([org.slide_style, org.brand_primary, org.brand_accent, org.logo_media_id, org.name]))}" alt="" style="width:100%;margin-top:8px;border-radius:6px;background:#dde3ea">
+          <img id="live-img" src="/settings/style-preview.png?v=${sha256(JSON.stringify([org.slide_style, org.brand_primary, org.brand_accent, org.logo_media_id, org.name, org.font_heading, org.font_body, org.font_regular_media_id, org.font_bold_media_id]))}" alt="" style="width:100%;margin-top:8px;border-radius:6px;background:#dde3ea">
           <div class="muted" id="live-note">Een informatiedia met deze opmaak. Wijzigingen zie je hier direct.</div></div>
       </div>`,
     );
@@ -727,8 +816,20 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
 
   app.post("/settings/style", async (req, reply) => {
     const orgId = req.user!.orgId;
-    const style = await parseFields(STYLE_FIELDS, req.body as Record<string, string>, orgId, false);
+    const form = req.body as Record<string, string>;
+    const style = await parseFields(STYLE_FIELDS, form, orgId, false);
     await db.query("UPDATE organizations SET slide_style = $2 WHERE id = $1", [orgId, style]);
+    const fonts = fontChoice(form);
+    for (const k of ["font_regular_media_id", "font_bold_media_id"] as const) {
+      if (!fonts[k]) continue;
+      const own = await db.query("SELECT 1 FROM media WHERE id = $1 AND org_id = $2 AND mime LIKE 'font/%'", [fonts[k], orgId]);
+      if (!own.rowCount) delete fonts[k];
+    }
+    // Alleen kolommen met een vaste naam (zie fontChoice), dus veilig in de SQL.
+    const cols = Object.keys(fonts);
+    if (cols.length) {
+      await db.query(`UPDATE organizations SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(", ")} WHERE id = $1`, [orgId, ...cols.map((c) => fonts[c])]);
+    }
     await db.query("UPDATE slides SET render_status = 'pending', updated_at = now() WHERE org_id = $1", [orgId]);
     return go(reply, "/settings", "Opmaak opgeslagen. De dia's worden opnieuw gemaakt.");
   });
@@ -764,8 +865,9 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const orgId = req.user!.orgId;
     const { rows: players } = await db.query(
       `SELECT pl.*, (pl.last_seen_at > now() - interval '2 minutes') AS online,
-              cur.id AS current_slide_id, cur.label AS current_label, cur.render_hash AS current_hash
+              cur.id AS current_slide_id, cur.label AS current_label, cur.render_hash AS current_hash, pr.orientation
          FROM players pl
+         LEFT JOIN presentations pr ON pr.id = pl.presentation_id
          LEFT JOIN LATERAL (
            SELECT s.id, s.label, s.render_hash FROM slides s
             WHERE s.org_id = pl.org_id AND s.clip_sha = pl.status->>'clipSha'
@@ -777,6 +879,26 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const presOptions = (selected: string | null) =>
       html`<option value="">Geen</option>${presentations.map((p) => html`<option value="${p.id}" ${p.id === selected ? raw("selected") : ""}>${p.name}</option>`)}`;
     const positions = { footer: "In de balk onderin", "top-left": "Linksboven", "top-right": "Rechtsboven", "bottom-left": "Linksonder", "bottom-right": "Rechtsonder" };
+    const org = (await db.query("SELECT alert_emails, alert_after_min FROM organizations WHERE id = $1", [orgId])).rows[0];
+    const pending = players.some((pl) => pl.command);
+    const when = (d: string | Date) => new Date(d).toLocaleString("nl-NL", { timeZone: config.timezone, weekday: "short", hour: "2-digit", minute: "2-digit" });
+    // Opdrachten op afstand en de laatste schermafbeelding van een speler.
+    const remote = (pl: Record<string, any>) => {
+      const res = pl.command_result as { type: PlayerCommand; ok: boolean; message: string | null; at: string } | null;
+      // Een staand scherm geeft een gedraaide schermafbeelding; hier draaien we hem terug.
+      const turn = pl.orientation === "staand-rechtsom" ? 90 : pl.orientation === "staand-linksom" ? -90 : 0;
+      return html`<details class="opts"><summary>Op afstand${pl.command ? html` <span class="badge warn">${COMMAND_LABELS[pl.command.type as PlayerCommand]?.button ?? pl.command.type}: wacht op de speler…</span>` : ""}</summary>
+        <div class="row" style="flex-wrap:wrap">${PLAYER_COMMANDS.map(
+          (c) => html`<button class="secondary" type="submit" formaction="/players/${pl.id}/command" name="type" value="${c}" ${COMMAND_LABELS[c].confirm ? raw(`onclick="return confirm('${COMMAND_LABELS[c].confirm!.replace(/'/g, "\\'")}')"`) : ""}>${COMMAND_LABELS[c].button}</button>`,
+        )}</div>
+        <div class="help">De speler voert de opdracht binnen een halve minuut uit. Tv aan of uit geldt tot het volgende moment in het schema.</div>
+        ${res ? html`<p class="muted">Laatste opdracht: ${COMMAND_LABELS[res.type]?.done ?? res.type} ${res.ok ? "✓" : html`<strong>mislukt</strong>${res.message ? html`: ${res.message}` : ""}`} (${when(res.at)})</p>` : ""}
+        ${pl.screenshot_at
+          ? html`<p><strong>Schermafbeelding</strong> <span class="muted">${when(pl.screenshot_at)}</span></p>
+              <div class="shot${turn ? " turned" : ""}"><img src="/players/${pl.id}/screenshot.jpg?v=${new Date(pl.screenshot_at).getTime()}" alt="Schermafbeelding van ${pl.name}" style="${turn ? `transform:rotate(${turn}deg)` : ""}"></div>`
+          : ""}
+      </details>`;
+    };
     return send(
       reply,
       req,
@@ -790,6 +912,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
             ${pl.online ? html`<span class="badge ok">Online</span>` : html`<span class="badge err">Offline</span>`}
             <span class="muted">${pl.last_seen_at ? html`laatst gezien ${new Date(pl.last_seen_at).toLocaleString("nl-NL", { timeZone: config.timezone })}` : ""}</span></div>
           ${playerStatus(pl)}
+          ${remote(pl)}
           <div class="row"><div class="grow"><label>Naam</label><input type="text" name="name" value="${pl.name}" required></div>
             <div class="grow"><label>Presentatie</label><select name="presentation_id">${presOptions(pl.presentation_id)}</select></div></div>
           <div class="row"><label><input type="checkbox" name="clock_enabled" value="1" ${pl.clock_enabled ? raw("checked") : ""}> Klok tonen</label>
@@ -806,8 +929,60 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         <div class="row"><div><label for="code">Koppelcode</label><input id="code" class="code" type="text" name="code" required maxlength="8" autocomplete="off" style="width:200px"></div>
           <div class="grow"><label for="pname">Naam</label><input id="pname" type="text" name="name" required placeholder="Bijvoorbeeld Tv bij de ingang"></div>
           <div class="grow"><label for="ppres">Presentatie</label><select id="ppres" name="presentation_id">${presOptions(presentations[0]?.id ?? null)}</select></div></div>
-        <p><button type="submit">Koppelen</button></p></form>`,
+        <p><button type="submit">Koppelen</button></p></form>
+      <h2>Melding bij storing</h2>
+      <form class="card" method="post" action="/players/alerts">
+        <p class="muted">Krijg een mail als een scherm offline gaat (stroom of wifi weg, speler hangt), en nog een als het weer online is.
+          Buiten het tv-schema van een speler komt er geen melding.</p>
+        ${mailConfigured() ? "" : html`<div class="flash">Op deze server is nog geen mailserver ingesteld (SMTP_URL). Tot dan worden er geen mails verstuurd.</div>`}
+        <div class="row"><div class="grow"><label for="ae">E-mailadressen</label><input id="ae" type="text" name="alert_emails" value="${org.alert_emails}" placeholder="beheer@voorbeeld.nl, it@voorbeeld.nl">
+          <div class="help">Leeg = geen meldingen. Meerdere adressen scheiden met een komma.</div></div>
+          <div><label for="aa">Melden na</label><select id="aa" name="alert_after_min">${[5, 15, 30, 60, 120].map(
+            (m) => html`<option value="${m}" ${m === org.alert_after_min ? raw("selected") : ""}>${m < 60 ? `${m} minuten` : `${m / 60} uur`} offline</option>`,
+          )}</select></div></div>
+        <p class="row"><button type="submit">Opslaan</button>${mailConfigured() && org.alert_emails ? html`<button class="secondary" type="submit" formaction="/players/alerts/test">Testmail sturen</button>` : ""}</p></form>`,
+      pending ? 5 : undefined,
     );
+  });
+
+  app.post("/players/alerts", async (req, reply) => {
+    const b = req.body as Record<string, string>;
+    const emails = parseEmails(String(b.alert_emails ?? ""));
+    const after = Number(b.alert_after_min);
+    if (!Number.isInteger(after) || after < 5 || after > 1440) return go(reply, "/players", "Kies na hoeveel minuten je een melding wilt.");
+    if (String(b.alert_emails ?? "").trim() && !emails.length) return go(reply, "/players", "Vul geldige e-mailadressen in.");
+    await db.query("UPDATE organizations SET alert_emails = $2, alert_after_min = $3 WHERE id = $1", [req.user!.orgId, emails.join(", "), after]);
+    return go(reply, "/players", emails.length ? "Opgeslagen. Je krijgt een mail als een scherm offline gaat." : "Opgeslagen. Er worden geen meldingen gestuurd.");
+  });
+
+  app.post("/players/alerts/test", async (req, reply) => {
+    const org = (await db.query("SELECT name, alert_emails FROM organizations WHERE id = $1", [req.user!.orgId])).rows[0];
+    const to = parseEmails(org.alert_emails);
+    if (!to.length) return go(reply, "/players", "Vul eerst een e-mailadres in en sla op.");
+    try {
+      await sendMail(to, `Testmail van ${BRAND.name}`, `Deze mail laat zien dat meldingen over de schermen van ${org.name} aankomen.`);
+    } catch (err) {
+      return go(reply, "/players", `Versturen mislukt: ${(err as Error).message}`);
+    }
+    return go(reply, "/players", `Testmail verstuurd naar ${to.join(", ")}.`);
+  });
+
+  app.post<{ Params: { id: string } }>("/players/:id/command", async (req, reply) => {
+    if (!uuid.safeParse(req.params.id).success) return reply.code(404).send("Niet gevonden");
+    const type = (req.body as Record<string, string>)?.type as PlayerCommand;
+    if (!PLAYER_COMMANDS.includes(type)) return go(reply, "/players", "Onbekende opdracht.");
+    const command = { id: crypto.randomUUID(), type, at: new Date().toISOString() };
+    const { rows } = await db.query("UPDATE players SET command = $3 WHERE id = $1 AND org_id = $2 RETURNING name", [req.params.id, req.user!.orgId, command]);
+    if (!rows[0]) return reply.code(404).send("Niet gevonden");
+    return go(reply, "/players", `${COMMAND_LABELS[type].button}: ${rows[0].name} doet dit binnen een halve minuut.`);
+  });
+
+  app.get<{ Params: { id: string } }>("/players/:id/screenshot.jpg", async (req, reply) => {
+    if (!uuid.safeParse(req.params.id).success) return reply.code(404).send("Niet gevonden");
+    const own = await db.query("SELECT 1 FROM players WHERE id = $1 AND org_id = $2", [req.params.id, req.user!.orgId]);
+    const file = screenshotPath(req.params.id);
+    if (!own.rowCount || !fs.existsSync(file)) return reply.code(404).send("Niet gevonden");
+    return reply.type("image/jpeg").header("cache-control", "private, max-age=60").send(fs.createReadStream(file));
   });
 
   app.post("/players/claim", async (req, reply) => {

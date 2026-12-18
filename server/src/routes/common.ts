@@ -15,4 +15,4 @@ export function send(reply: FastifyReply, req: FastifyRequest, title: string, bo
 export const go = (reply: FastifyReply, url: string, msg?: string) => reply.redirect(msg ? `${url}?msg=${encodeURIComponent(msg)}` : url, 303);
 
 /** Onderdelen die alleen een beheerder mag gebruiken; een redacteur werkt alleen aan dia's en media. */
-export const ADMIN_ONLY_PREFIXES = ["/players", "/settings", "/users"];
+export const ADMIN_ONLY_PREFIXES = ["/players", "/settings", "/users", "/integrations"];

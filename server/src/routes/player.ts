@@ -8,7 +8,11 @@ import { generatePairingCode } from "../pairing.js";
 import { playerPackage } from "../player-package.js";
 import { manifestVersion } from "../playlist.js";
 import { currentPlaylist } from "../presentation-playlist.js";
-import { clipPath } from "../storage.js";
+import { clipPath, screenshotPath, writeAtomic } from "../storage.js";
+
+/** Opdrachten die de beheerder op afstand aan een speler kan geven. */
+export const PLAYER_COMMANDS = ["restart", "reboot", "clear-cache", "tv-on", "tv-off", "screenshot"] as const;
+export type PlayerCommand = (typeof PLAYER_COMMANDS)[number];
 
 /**
  * API voor de spelers (Raspberry Pi's). Een speler meldt zich aan en krijgt een geheim
@@ -26,6 +30,7 @@ type PlayerRow = {
   clock_enabled: boolean;
   clock_position: string;
   schedule: unknown;
+  command: { id: string; type: PlayerCommand } | null;
 };
 
 async function authPlayer(db: Db, req: FastifyRequest): Promise<PlayerRow | null> {
@@ -97,9 +102,11 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
 
     let clips: Array<{ id: string; sha256: string; durationMs: number; url: string; footer: boolean }> = [];
     let urgent = false;
+    let screen = "liggend";
     if (player.presentation_id) {
       const list = await currentPlaylist(db, player.presentation_id, player.org_id, config.timezone);
       urgent = list.urgent !== null;
+      screen = list.orientation;
       clips = list.slides.map((s) => ({
         id: s.id,
         sha256: s.clip_sha!,
@@ -114,7 +121,7 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
       state: "active",
       name: player.name,
       timezone: config.timezone,
-      version: manifestVersion({ clips: clips.map((c) => [c.sha256, c.footer]), clock, schedule, urgent }),
+      version: manifestVersion({ clips: clips.map((c) => [c.sha256, c.footer]), clock, schedule, urgent, screen }),
       // Bij een spoedmelding schakelt de speler meteen om, zonder de huidige clip af te spelen.
       urgent,
       // Spelersoftware op deze server; wijkt de versie af, dan werkt de speler zichzelf bij.
@@ -122,6 +129,10 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
       clips,
       clock,
       schedule,
+      // Staand scherm: de clips zijn al gedraaid; de speler draait alleen de klok mee.
+      screen,
+      // Opdracht van de beheerder (herstarten, schermafbeelding, enz.); niet in `version`.
+      command: player.command ? { id: player.command.id, type: player.command.type } : null,
     };
   });
 
@@ -136,6 +147,8 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
     uptimeS: z.number().int().min(0).optional(),
     diskFreeMb: z.number().int().min(0).optional(),
     error: z.string().max(200).nullable().optional(),
+    // Afgehandelde opdracht uit het manifest.
+    commandDone: z.object({ id: z.string().max(64), ok: z.boolean(), message: z.string().max(200).nullable().optional() }).nullable().optional(),
   });
 
   app.post("/api/player/status", async (req, reply) => {
@@ -143,11 +156,29 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
     if (!player) return reply.code(401).send({ error: "Onbekende speler; meld opnieuw aan" });
     const body = statusSchema.safeParse(req.body ?? {});
     if (!body.success) return reply.code(400).send({ error: "Ongeldige status" });
-    await db.query("UPDATE players SET status = $2, status_at = now(), last_seen_at = now(), last_ip = $3 WHERE id = $1", [
-      player.id,
-      body.data,
-      req.ip,
-    ]);
+    const { commandDone, ...status } = body.data;
+    await db.query("UPDATE players SET status = $2, status_at = now(), last_seen_at = now(), last_ip = $3 WHERE id = $1", [player.id, status, req.ip]);
+    if (commandDone) {
+      // Alleen de openstaande opdracht afsluiten; een nieuwere opdracht blijft staan.
+      await db.query(
+        `UPDATE players SET command = NULL,
+                command_result = jsonb_build_object('id', command->>'id', 'type', command->>'type', 'ok', $3::boolean, 'message', $4::text, 'at', now())
+          WHERE id = $1 AND command->>'id' = $2`,
+        [player.id, commandDone.id, commandDone.ok, commandDone.message ?? null],
+      );
+    }
+    return reply.code(204).send();
+  });
+
+  // Schermafbeelding van wat er nu op de tv staat (opdracht "screenshot"): een JPEG van hoogstens 3 MB.
+  app.addContentTypeParser("image/jpeg", { parseAs: "buffer", bodyLimit: 3 * 1024 * 1024 }, (_req, body, done) => done(null, body));
+  app.post("/api/player/screenshot", async (req, reply) => {
+    const player = await authPlayer(db, req);
+    if (!player?.org_id) return reply.code(401).send({ error: "Niet gekoppeld" });
+    const body = req.body as Buffer;
+    if (!Buffer.isBuffer(body) || body.length < 100 || body[0] !== 0xff || body[1] !== 0xd8) return reply.code(400).send({ error: "Geen JPEG" });
+    await writeAtomic(screenshotPath(player.id), body);
+    await db.query("UPDATE players SET screenshot_at = now() WHERE id = $1", [player.id]);
     return reply.code(204).send();
   });
 

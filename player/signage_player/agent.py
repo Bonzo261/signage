@@ -6,6 +6,10 @@ Hoofdlus van de speler.
 - Speelt de clips in een lus af met mpv; een nieuwe afspeellijst gaat in na de huidige clip.
 - Speelt bij een storing door met de laatste afspeellijst uit de cache.
 - Zet de tv aan en uit volgens het schema (HDMI-CEC) en toont optioneel een klok.
+- Voert opdrachten van de beheerder uit: herstarten, opnieuw opstarten, clips opnieuw downloaden,
+  tv nu aan of uit, schermafbeelding.
+- Bewaakt mpv: hangt het of loopt het beeld niet meer, dan start de speler het opnieuw. Met
+  WatchdogSec in de systemd-dienst herstart systemd de hele speler als de hoofdlus vastloopt.
 - Biedt een instelpagina (poort 8080) om het serveradres te wijzigen of opnieuw te koppelen.
 """
 
@@ -17,6 +21,8 @@ import json
 import logging
 import os
 import shutil
+import socket
+import subprocess
 import threading
 import time
 import urllib.error
@@ -40,6 +46,26 @@ AGENT_VERSION = f"{__version__}+{code_version()}"
 POLL_SECONDS = 30
 TICK_SECONDS = 2
 HOTSPOT_IP = "10.41.0.1"
+# mpv opnieuw starten na zoveel mislukte opdrachten op rij (2 s per keer) ...
+MPV_MAX_FAILURES = 5
+# ... of als het beeld zo lang stilstaat terwijl er wel iets hoort te spelen.
+MPV_STALL_SECONDS = 90
+REBOOT_COMMAND = ["sudo", "-n", "/usr/bin/systemctl", "reboot"]
+
+
+def sd_notify(message: str) -> None:
+    """Meldt iets aan systemd (bijv. WATCHDOG=1). Doet niets buiten systemd."""
+    addr = os.environ.get("NOTIFY_SOCKET")
+    if not addr:
+        return
+    if addr.startswith("@"):
+        addr = "\0" + addr[1:]
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+            s.connect(addr)
+            s.sendall(message.encode())
+    except OSError:
+        pass
 
 
 @dataclass
@@ -119,6 +145,17 @@ class Server:
         with self._request("POST", "/api/player/status", secret, body=status, timeout=10):
             pass
 
+    def upload_screenshot(self, secret: str, jpeg: bytes) -> None:
+        req = urllib.request.Request(self.base_url + "/api/player/screenshot", data=jpeg, method="POST")
+        req.add_header("x-agent-version", AGENT_VERSION)
+        req.add_header("content-type", "image/jpeg")
+        req.add_header("authorization", f"Bearer {secret}")
+        try:
+            with urllib.request.urlopen(req, timeout=30):
+                pass
+        except urllib.error.HTTPError as err:
+            raise ApiError(err.code, err.read().decode(errors="replace")[:200]) from err
+
     def download(self, url: str, secret: str, target: Path, expected_sha: str) -> None:
         tmp = target.with_suffix(".part")
         digest = hashlib.sha256()
@@ -126,6 +163,8 @@ class Server:
             while chunk := res.read(1 << 16):
                 digest.update(chunk)
                 out.write(chunk)
+                # Een lange download is geen vastgelopen speler.
+                sd_notify("WATCHDOG=1")
         if digest.hexdigest() != expected_sha:
             tmp.unlink(missing_ok=True)
             raise ValueError(f"checksum klopt niet voor {url}")
@@ -170,6 +209,13 @@ class Player:
         self.last_error: str | None = None
         self.pairing_code: str | None = None
         self.updater = Updater(config.data_dir)
+        # Opdracht van de beheerder die is uitgevoerd maar nog niet aan de server gemeld.
+        self.command_done: dict | None = None
+        # Tv met de hand aan of uit gezet: (aan?, wat het schema toen zei). Geldt tot het schema omslaat.
+        self.tv_override: tuple[bool, bool] | None = None
+        self.mpv_failures = 0
+        self.last_time_pos: float | None = None
+        self.stalled_since: float | None = None
 
     # ---------- Instelpagina ----------
 
@@ -288,6 +334,7 @@ class Player:
         self.manifest = manifest
         write_json(self.manifest_file, manifest)
         self.cleanup(manifest)
+        self.handle_command(manifest.get("command"))
         self.send_status(manifest)
 
     def current_clip(self) -> str | None:
@@ -312,10 +359,85 @@ class Player:
                 "uptimeS": int(time.monotonic()),
                 "diskFreeMb": disk.free // (1024 * 1024),
                 "error": self.last_error,
+                "commandDone": self.command_done,
             }
             self.server.report(self.state["secret"], status)
+            self.command_done = None
         except (OSError, ValueError, ApiError) as err:
             log.debug("Status melden mislukt: %s", err)
+
+    # ---------- Opdrachten op afstand ----------
+
+    def handle_command(self, command: dict | None) -> None:
+        """Voert een opdracht uit het manifest één keer uit en onthoudt het resultaat voor de status."""
+        if not command or not command.get("id") or command["id"] == self.state.get("last_command"):
+            return
+        # Eerst onthouden, zodat een opdracht die de speler herstart niet steeds opnieuw gebeurt.
+        self.state["last_command"] = command["id"]
+        write_json(self.state_file, self.state)
+        kind = command.get("type")
+        log.info("Opdracht van de beheerder: %s", kind)
+        ok, message = True, None
+        try:
+            if kind == "screenshot":
+                ok, message = self.take_screenshot()
+            elif kind == "clear-cache":
+                self.mpv.stop()
+                for f in self.clips_dir.iterdir():
+                    f.unlink(missing_ok=True)
+                self.playing_version = None
+                self.download_missing(self.manifest)
+            elif kind in ("tv-on", "tv-off"):
+                self.set_tv_override(kind == "tv-on")
+            elif kind == "reboot" and not self.may_reboot():
+                ok, message = False, "Opnieuw opstarten mag niet; installeer de speler opnieuw met install.sh."
+            elif kind in ("restart", "reboot"):
+                # Eerst melden dat het gelukt is; daarna is de speler even weg.
+                self.command_done = {"id": command["id"], "ok": True, "message": None}
+                if self.manifest:
+                    self.send_status(self.manifest)
+                if kind == "reboot":
+                    subprocess.run(REBOOT_COMMAND, capture_output=True, timeout=30, check=True)
+                    return
+                self.mpv.stop()
+                raise SystemExit(0)  # systemd (Restart=always) start de speler opnieuw
+            else:
+                ok, message = False, f"Onbekende opdracht: {kind}"
+        except SystemExit:
+            raise
+        except Exception as err:  # noqa: BLE001 - een mislukte opdracht mag de speler niet stoppen
+            log.warning("Opdracht %s mislukt: %s", kind, err)
+            ok, message = False, str(err)[:200]
+        self.command_done = {"id": command["id"], "ok": ok, "message": message}
+
+    @staticmethod
+    def may_reboot() -> bool:
+        """Mag de speler het apparaat herstarten? install.sh zet daarvoor een regel in /etc/sudoers.d."""
+        try:
+            return subprocess.run(["sudo", "-n", "-l", *REBOOT_COMMAND[2:]], capture_output=True, timeout=10).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    def take_screenshot(self) -> tuple[bool, str | None]:
+        """Schermafbeelding van wat mpv toont (met klok en meldingen) als JPEG naar de server."""
+        target = self.config.data_dir / "screenshot.jpg"
+        target.unlink(missing_ok=True)
+        try:
+            self.mpv.command("screenshot-to-file", str(target), "window", timeout=15)
+        except (RuntimeError, OSError):
+            # Niet elke uitvoer kan het hele venster vastleggen; dan alleen de video.
+            self.mpv.command("screenshot-to-file", str(target), "video", timeout=15)
+        if not target.exists():
+            return False, "mpv maakte geen schermafbeelding"
+        self.server.upload_screenshot(self.state["secret"], target.read_bytes())
+        target.unlink(missing_ok=True)
+        return True, None
+
+    def set_tv_override(self, on: bool) -> None:
+        m = self.manifest or {}
+        tz = ZoneInfo(m.get("timezone") or "Europe/Amsterdam")
+        self.tv_override = (on, tv_should_be_on(m.get("schedule"), datetime.now(tz)))
+        self.apply_schedule()
 
     def maybe_update(self, agent: dict | None) -> None:
         """Werkt de spelersoftware bij als de server een andere versie heeft; herstart daarna via systemd."""
@@ -361,7 +483,9 @@ class Player:
         m = self.manifest
         if not m:
             return
-        self.mpv.configure_clock(m["clock"]["enabled"], m["clock"]["position"], [c["sha256"] for c in m["clips"] if c.get("footer")])
+        self.mpv.configure_clock(
+            m["clock"]["enabled"], m["clock"]["position"], [c["sha256"] for c in m["clips"] if c.get("footer")], m.get("screen") or "liggend"
+        )
         if m["version"] != self.playing_version:
             files = [str(self.clips_dir / f"{c['sha256']}.mp4") for c in m["clips"]]
             files = [f for f in files if Path(f).exists()]
@@ -396,22 +520,56 @@ class Player:
         if not m:
             return
         tz = ZoneInfo(m.get("timezone") or "Europe/Amsterdam")
-        should = tv_should_be_on(m.get("schedule"), now or datetime.now(tz))
+        scheduled = tv_should_be_on(m.get("schedule"), now or datetime.now(tz))
+        should = scheduled
+        if self.tv_override is not None:
+            # Met de hand aan of uit gezet: dat geldt tot het schema zelf omslaat.
+            if self.tv_override[1] == scheduled:
+                should = self.tv_override[0]
+            else:
+                self.tv_override = None
         if should != self.tv_on:
-            log.info("Tv %s volgens schema", "aan" if should else "uit")
+            log.info("Tv %s %s", "aan" if should else "uit", "volgens schema" if should == scheduled else "op verzoek van de beheerder")
             if should:
                 self.cec.tv_on()
-            elif m.get("schedule"):
+            elif m.get("schedule") or self.tv_override is not None:
                 self.cec.tv_standby()
             self.mpv.set_pause(not should)
             self.tv_on = should
+
+    # ---------- Bewaking ----------
+
+    def restart_mpv(self, reason: str) -> None:
+        log.warning("mpv opnieuw starten: %s", reason)
+        self.mpv.kill()
+        self.mpv.start()
+        self.playing_version = None
+        self.message = None
+        self.mpv_failures = 0
+        self.stalled_since = None
+        self.last_time_pos = None
+
+    def check_playback(self) -> None:
+        """Start mpv opnieuw als het beeld stilstaat terwijl er iets hoort te spelen."""
+        playing = self.manifest and self.tv_on is not False and not self.mpv.get("idle-active", True) and not self.mpv.get("pause", False)
+        pos = self.mpv.get("time-pos", None) if playing else None
+        if not playing or pos is None or pos != self.last_time_pos:
+            self.last_time_pos = pos
+            self.stalled_since = None
+            return
+        self.stalled_since = self.stalled_since or time.monotonic()
+        if time.monotonic() - self.stalled_since > MPV_STALL_SECONDS:
+            self.restart_mpv(f"beeld staat al {MPV_STALL_SECONDS} seconden stil")
 
     # ---------- Lus ----------
 
     def run(self) -> None:
         self.mpv.start()
+        sd_notify("READY=1")
         last_poll = 0.0
         while True:
+            # Teken van leven voor systemd (WatchdogSec): zonder dit herstart systemd de speler.
+            sd_notify("WATCHDOG=1")
             try:
                 if not self.mpv.alive():
                     log.warning("mpv is gestopt; opnieuw starten")
@@ -425,6 +583,14 @@ class Player:
                     self.poll()
                 self.apply()
                 self.apply_schedule()
+                self.check_playback()
+                self.mpv_failures = 0
+            except (OSError, RuntimeError, TimeoutError, ConnectionError, ValueError) as err:
+                # Meestal reageert mpv niet. Een paar keer is niet erg; blijft het zo, dan opnieuw starten.
+                self.mpv_failures += 1
+                log.warning("Fout in de hoofdlus (%d keer op rij): %s", self.mpv_failures, err)
+                if self.mpv_failures >= MPV_MAX_FAILURES:
+                    self.restart_mpv("reageert niet meer")
             except Exception:  # noqa: BLE001 - de speler mag nooit stoppen
                 log.exception("Onverwachte fout in de hoofdlus")
             time.sleep(TICK_SECONDS)

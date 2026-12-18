@@ -1,48 +1,55 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { Resvg } from "@resvg/resvg-js";
 import satori from "satori";
 import { sha256 } from "./auth.js";
-import { HEIGHT, WIDTH, getTemplate, h, type Brand, type El, type FrameBox, type NewsData, type ResolvedImages, type SlideFields } from "./templates.js";
+import { builtinFont, type SatoriFont } from "./fonts.js";
+import { HEIGHT, WIDTH, canvas, getTemplate, h, type Brand, type El, type FrameBox, type LiveData, type ResolvedImages, type SlideFields } from "./templates.js";
 
 const run = promisify(execFile);
-const require = createRequire(import.meta.url);
 
 /** Verhoog dit als de opmaak of de clip-instellingen veranderen, zodat alle dia's opnieuw renderen. */
-export const RENDER_VERSION = 2;
+export const RENDER_VERSION = 3;
 export const FPS = 30;
 const FADE_S = 0.5;
 
-let fontsPromise: Promise<{ name: string; data: Buffer; weight: 400 | 700; style: "normal" }[]> | null = null;
-
-function loadFonts() {
-  fontsPromise ??= (async () => {
-    const dir = path.join(path.dirname(require.resolve("@fontsource/inter/package.json")), "files");
-    const [regular, bold] = await Promise.all([
-      fs.readFile(path.join(dir, "inter-latin-400-normal.woff")),
-      fs.readFile(path.join(dir, "inter-latin-700-normal.woff")),
-    ]);
-    return [
-      { name: "Inter", data: regular, weight: 400 as const, style: "normal" as const },
-      { name: "Inter", data: bold, weight: 700 as const, style: "normal" as const },
-    ];
-  })();
-  return fontsPromise;
-}
-
-async function elToPng(el: El, width: number, height: number): Promise<Buffer> {
+async function elToPng(el: El, width: number, height: number, fonts?: SatoriFont[]): Promise<Buffer> {
   // satori verwacht React-elementen; ons eigen El-formaat heeft dezelfde vorm.
-  const svg = await satori(el as unknown as Parameters<typeof satori>[0], { width, height, fonts: await loadFonts() });
+  const svg = await satori(el as unknown as Parameters<typeof satori>[0], { width, height, fonts: fonts ?? (await builtinFont("inter")) });
   return Buffer.from(new Resvg(svg, { fitTo: { mode: "width", value: width } }).render().asPng());
 }
 
-export async function renderSlidePng(template: string, fields: SlideFields, images: ResolvedImages, brand: Brand, news?: NewsData): Promise<Buffer> {
-  return elToPng(getTemplate(template).build(fields, images, brand, news), WIDTH, HEIGHT);
+/**
+ * Maakt de dia als PNG: 1920x1080, of 1080x1920 bij een staand scherm. `fontFiles` zijn de
+ * lettertypen uit de huisstijl (zie fonts.ts); zonder alleen Inter.
+ */
+export async function renderSlidePng(
+  template: string,
+  fields: SlideFields,
+  images: ResolvedImages,
+  brand: Brand,
+  data?: LiveData,
+  fontFiles?: SatoriFont[],
+): Promise<Buffer> {
+  const { w, h: hgt } = canvas(brand);
+  return elToPng(getTemplate(template).build(fields, images, brand, data), w, hgt, fontFiles);
 }
+
+/**
+ * Hoe een clip gedraaid wordt voor een staand scherm. De speler krijgt altijd een liggende
+ * 1920x1080-clip (dat kan elke hardwaredecoder aan); bij een staande tv staat het beeld er
+ * gedraaid in. "rechtsom": de tv hangt een kwartslag rechtsom gedraaid, dus het beeld draait
+ * linksom (transpose=cclock). "linksom" andersom.
+ */
+export type Rotation = "rechtsom" | "linksom" | null;
+
+const transpose = (rotation: Rotation) => (rotation === "rechtsom" ? ",transpose=cclock" : rotation === "linksom" ? ",transpose=clock" : "");
+
+export type ClipShape = { w: number; h: number; rotation: Rotation };
+const LANDSCAPE: ClipShape = { w: WIDTH, h: HEIGHT, rotation: null };
 
 /** Zwart vlak met een wit (afgerond) vlak erin: bepaalt welk deel van de video zichtbaar is. */
 function maskPng(box: FrameBox): Promise<Buffer> {
@@ -57,7 +64,8 @@ function maskPng(box: FrameBox): Promise<Buffer> {
  * Maakt van een dia-afbeelding een H.264-clip van `durationS` seconden, met een fade
  * vanuit en naar zwart. Met kenBurns zoomt het beeld langzaam in.
  */
-export async function pngToClip(png: Buffer, durationS: number, opts: { kenBurns?: boolean } = {}): Promise<Buffer> {
+export async function pngToClip(png: Buffer, durationS: number, opts: { kenBurns?: boolean; shape?: ClipShape } = {}): Promise<Buffer> {
+  const { w, h: hgt, rotation } = opts.shape ?? LANDSCAPE;
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "signage-render-"));
   try {
     const input = path.join(dir, "slide.png");
@@ -66,13 +74,13 @@ export async function pngToClip(png: Buffer, durationS: number, opts: { kenBurns
     const frames = Math.round(durationS * FPS);
     const fade = `fade=t=in:st=0:d=${FADE_S},fade=t=out:st=${(durationS - FADE_S).toFixed(2)}:d=${FADE_S}`;
     const zoom = opts.kenBurns
-      ? `scale=${WIDTH * 2}:${HEIGHT * 2},zoompan=z='min(1+0.08*on/${frames},1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=${WIDTH}x${HEIGHT}:fps=${FPS},`
+      ? `scale=${w * 2}:${hgt * 2},zoompan=z='min(1+0.08*on/${frames},1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=${w}x${hgt}:fps=${FPS},`
       : "";
     await run("ffmpeg", [
       "-y", "-loglevel", "error",
       "-loop", "1", "-framerate", String(FPS), "-i", input,
       "-t", String(durationS),
-      "-vf", `${zoom}${fade},format=yuv420p`,
+      "-vf", `${zoom}${fade}${transpose(rotation)},format=yuv420p`,
       "-c:v", "libx264", "-preset", "veryfast", "-tune", opts.kenBurns ? "film" : "stillimage",
       "-profile:v", "high", "-level", "4.1", "-r", String(FPS),
       "-movflags", "+faststart", "-an",
@@ -93,6 +101,12 @@ export function renderHash(input: {
   imageShas: Record<string, string | null>;
   /** Bij een nieuwsdia: wat er uit de feed op de dia komt. */
   news?: { source: string; items: unknown[]; imageSha: string | null };
+  /** Bij een weerdia: wat er van de verwachting op de dia komt. */
+  weather?: unknown;
+  /** Lettertypen uit de huisstijl (BrandFonts.key). */
+  fonts?: string;
+  /** Liggend of staand, en hoe gedraaid. */
+  orientation?: string;
 }): string {
   return sha256(JSON.stringify({ v: RENDER_VERSION, ...input }));
 }
@@ -153,11 +167,12 @@ const fadeFilter = (durationS: number) =>
  * Zet een geüploade video om naar een clip voor de speler: 1920x1080 volgens `fit`, 30 fps,
  * H.264 zonder geluid, met fade, `durationS` seconden lang (een kortere video wordt herhaald).
  */
-export async function videoToClip(input: string, durationS: number, opts: { fit?: VideoFit; color?: string } = {}): Promise<Buffer> {
+export async function videoToClip(input: string, durationS: number, opts: { fit?: VideoFit; color?: string; shape?: ClipShape } = {}): Promise<Buffer> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "signage-video-"));
   try {
     const output = path.join(dir, "clip.mp4");
-    const graph = `${fitFilter(opts.fit ?? "vullen", WIDTH, HEIGHT, opts.color ?? "#000000")};[fit]fps=${FPS},${fadeFilter(durationS)},format=yuv420p[out]`;
+    const { w, h: hgt, rotation } = opts.shape ?? LANDSCAPE;
+    const graph = `${fitFilter(opts.fit ?? "vullen", w, hgt, opts.color ?? "#000000")};[fit]fps=${FPS},${fadeFilter(durationS)}${transpose(rotation)},format=yuv420p[out]`;
     await run(
       "ffmpeg",
       // Herhalen als de dia langer moet duren dan de video zelf.
@@ -180,7 +195,7 @@ export async function videoInFrameClip(
   input: string,
   box: FrameBox,
   durationS: number,
-  opts: { fit: "vullen" | "kleur"; color: string },
+  opts: { fit: "vullen" | "kleur"; color: string; shape?: ClipShape },
 ): Promise<Buffer> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "signage-frame-"));
   try {
@@ -194,7 +209,7 @@ export async function videoInFrameClip(
       `[2:v]format=gray[mask]`,
       `[vid]fps=${FPS},format=yuv420p[vidf]`,
       `[vidf][mask]alphamerge[clip]`,
-      `[0:v][clip]overlay=${box.x}:${box.y}:format=auto,${fadeFilter(durationS)},format=yuv420p[out]`,
+      `[0:v][clip]overlay=${box.x}:${box.y}:format=auto,${fadeFilter(durationS)}${transpose(opts.shape?.rotation ?? null)},format=yuv420p[out]`,
     ].join(";");
     await run(
       "ffmpeg",
@@ -216,11 +231,11 @@ export async function videoInFrameClip(
 
 /**
  * Eén beeld uit de video (na 1 seconde, of het eerste beeld bij kortere video's) als PNG.
- * Zonder `fit` op het eigen formaat (om in een kader te zetten), anders op 1920x1080.
+ * Zonder `fit` op het eigen formaat (om in een kader te zetten), anders op 1920x1080 (staand 1080x1920).
  */
-export async function videoFrame(input: string, durationMs: number, fit?: { fit: VideoFit; color: string }): Promise<Buffer> {
+export async function videoFrame(input: string, durationMs: number, fit?: { fit: VideoFit; color: string; portrait?: boolean }): Promise<Buffer> {
   const at = durationMs > 2000 ? "1" : "0";
-  const graph = fit ? fitFilter(fit.fit, WIDTH, HEIGHT, fit.color) : "[0:v]null[fit]";
+  const graph = fit ? fitFilter(fit.fit, fit.portrait ? HEIGHT : WIDTH, fit.portrait ? WIDTH : HEIGHT, fit.color) : "[0:v]null[fit]";
   const { stdout } = await run(
     "ffmpeg",
     ["-loglevel", "error", "-ss", at, "-i", input, "-frames:v", "1", "-filter_complex", graph, "-map", "[fit]", "-f", "image2pipe", "-c:v", "png", "-"],

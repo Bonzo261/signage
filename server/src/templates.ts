@@ -35,7 +35,16 @@ export type Brand = {
   accent: string;
   /** Logo als data-URI, of null. */
   logo: string | null;
+  /** Lettertype (familienaam) voor koppen en voor gewone tekst; standaard Inter. */
+  fonts?: { heading: string; body: string };
+  /** Staand scherm: de dia is 1080x1920 in plaats van 1920x1080. */
+  portrait?: boolean;
 };
+
+/** Afmetingen van een dia: liggend 1920x1080, staand 1080x1920. */
+export function canvas(brand: Pick<Brand, "portrait">): { w: number; h: number } {
+  return brand.portrait ? { w: HEIGHT, h: WIDTH } : { w: WIDTH, h: HEIGHT };
+}
 
 export type SlideFields = Record<string, string>;
 
@@ -53,6 +62,19 @@ export type NewsData = {
   error?: string;
 };
 
+/** Opgehaald weer voor de weerdia (zie weather.ts). `kind` is een van de soorten in WEATHER_ICONS. */
+export type WeatherData = {
+  place: string;
+  now: { temp: number; kind: string; night: boolean; label: string; wind: number; rain: number };
+  hours: Array<{ label: string; temp: number; kind: string; night: boolean; rain: number }>;
+  days: Array<{ label: string; max: number; min: number; kind: string; night: boolean; rain: number }>;
+  /** Alleen in het voorbeeld in de editor: waarom het ophalen mislukte. */
+  error?: string;
+};
+
+/** Gegevens van buiten die een dia toont: nieuws of weer. */
+export type LiveData = { news?: NewsData; weather?: WeatherData };
+
 export type TemplateDef = {
   id: string;
   label: string;
@@ -63,12 +85,12 @@ export type TemplateDef = {
   /** De clip komt uit een geüploade video in plaats van uit een opgemaakte afbeelding. */
   video?: boolean;
   /** Plek van het kader waarin een video speelt (alleen sjablonen met een optioneel videoveld). */
-  videoFrame?: (fields: SlideFields) => FrameBox;
-  /** De dia toont een RSS-feed: de server haalt die op en maakt de dia regelmatig opnieuw. */
-  feed?: boolean;
+  videoFrame?: (fields: SlideFields, portrait?: boolean) => FrameBox;
+  /** De dia toont gegevens van buiten (een RSS-feed of het weer): de server haalt die op en maakt de dia regelmatig opnieuw. */
+  feed?: "news" | "weather";
   /** Velden waarmee een nieuwe dia van dit sjabloon begint. */
   initial?: SlideFields;
-  build: (fields: SlideFields, images: ResolvedImages, brand: Brand, news?: NewsData) => El;
+  build: (fields: SlideFields, images: ResolvedImages, brand: Brand, data?: LiveData) => El;
 };
 
 // Minimale JSX-vervanger voor satori.
@@ -294,13 +316,23 @@ type Theme = {
   sideBar: boolean;
   footer: boolean;
   frame: { radius: number; border: number; borderColor: string; shadow: boolean };
+  /** Breedte en hoogte van de dia, en of hij staand is. */
+  w: number;
+  h: number;
+  portrait: boolean;
+  /** Marge links en rechts van de inhoud. */
+  padX: number;
+  /** Lettertypen voor tekst en koppen. */
+  font: string;
+  headFont: string;
 };
 
 function theme(f: SlideFields, images: ResolvedImages, brand: Brand, defaultBg: string): Theme {
   const mode = pick(f, bgMode);
   const c1 = colorOf(f, bgColor);
   const c2 = colorOf(f, bgColor2);
-  const full: Style = { position: "absolute", top: 0, left: 0, width: WIDTH, height: HEIGHT };
+  const { w, h: hgt } = canvas(brand);
+  const full: Style = { position: "absolute", top: 0, left: 0, width: w, height: hgt };
   const background: El[] = [];
   // Ongeveer de kleur die achter de tekst ligt, om automatisch licht of donker te kiezen.
   let base = defaultBg;
@@ -343,6 +375,12 @@ function theme(f: SlideFields, images: ResolvedImages, brand: Brand, defaultBg: 
     sideBar: pick(f, sideBar) === "ja",
     footer: pick(f, footerBar) === "ja",
     frame: { radius, border, borderColor, shadow: pick(f, frameShadow) === "ja" },
+    w,
+    h: hgt,
+    portrait: !!brand.portrait,
+    padX: brand.portrait ? 64 : 100,
+    font: brand.fonts?.body ?? "Inter",
+    headFont: brand.fonts?.heading ?? brand.fonts?.body ?? "Inter",
   };
 }
 
@@ -375,7 +413,7 @@ function logoBadge(src: string, height: number): El {
   );
 }
 
-function footer(brand: Brand): El {
+function footer(brand: Brand, t: Theme): El {
   return h(
     "div",
     {
@@ -383,20 +421,21 @@ function footer(brand: Brand): El {
       alignItems: "center",
       justifyContent: "space-between",
       height: FOOTER_H,
-      padding: "0 100px 0 128px",
+      padding: `0 ${t.padX}px 0 ${t.padX + 28}px`,
       backgroundColor: brand.primary,
       color: "#ffffff",
       fontSize: 40,
       fontWeight: 700,
     },
     brand.logo ? logoBadge(brand.logo, 76) : h("div", { display: "flex" }, brand.orgName),
-    brand.logo ? h("div", { display: "flex" }, brand.orgName) : null,
+    // Staand: rechts in de balk is plek voor de klok van de speler, dus geen naam naast het logo.
+    brand.logo && !t.portrait ? h("div", { display: "flex" }, brand.orgName) : null,
   );
 }
 
 /** Scherm met achtergrondlagen; de inhoud komt er bovenop. */
 function screen(t: Theme, ...content: Array<El | null>): El {
-  return h("div", { display: "flex", position: "relative", width: WIDTH, height: HEIGHT, fontFamily: "Inter", color: t.ink }, ...t.background, ...content);
+  return h("div", { display: "flex", position: "relative", width: t.w, height: t.h, fontFamily: t.font, color: t.ink }, ...t.background, ...content);
 }
 
 function page(t: Theme, brand: Brand, ...content: Array<El | null>): El {
@@ -404,13 +443,20 @@ function page(t: Theme, brand: Brand, ...content: Array<El | null>): El {
     t,
     h(
       "div",
-      { display: "flex", flexDirection: "column", position: "absolute", top: 0, left: 0, width: WIDTH, height: HEIGHT },
+      { display: "flex", flexDirection: "column", position: "absolute", top: 0, left: 0, width: t.w, height: t.h },
       h(
         "div",
-        { display: "flex", flexGrow: 1, padding: "90px 100px 60px 100px", ...(t.sideBar ? { borderLeft: `28px solid ${brand.accent}` } : {}) },
+        {
+          display: "flex",
+          flexGrow: 1,
+          // Staand: de inhoud onder elkaar in plaats van naast elkaar.
+          flexDirection: t.portrait ? "column" : "row",
+          padding: `${t.portrait ? 110 : 90}px ${t.padX}px 60px ${t.padX}px`,
+          ...(t.sideBar ? { borderLeft: `28px solid ${brand.accent}` } : {}),
+        },
         ...content,
       ),
-      t.footer ? footer(brand) : null,
+      t.footer ? footer(brand, t) : null,
     ),
   );
 }
@@ -421,7 +467,7 @@ function textBlock(t: Theme, style: Style, ...children: Array<El | null>): El {
 }
 
 function title(text: string, t: Theme, size = 96): El {
-  return h("div", { display: "flex", fontSize: size, fontWeight: 700, color: t.heading, lineHeight: 1.1, marginBottom: 48 }, text);
+  return h("div", { display: "flex", fontFamily: t.headFont, fontSize: size, fontWeight: 700, color: t.heading, lineHeight: 1.1, marginBottom: 48 }, text);
 }
 
 function paragraphs(text: string, size: number, t: Theme): El {
@@ -455,6 +501,11 @@ const info: TemplateDef = {
     const body = f.body ?? "";
     const image = images.image;
     const size = fitFontSize(body.length, image ? 50 : 58, 32);
+    if (t.portrait) {
+      // Staand: foto boven, tekst eronder.
+      const text = textBlock(t, { alignSelf: "stretch" }, title(f.title ?? "", t), paragraphs(body, fitFontSize(body.length, 54, 32), t));
+      return page(t, brand, image ? framed(t, image, { width: "100%", height: 620, flexShrink: 0, marginBottom: 64 }) : null, text);
+    }
     const text = textBlock(t, { flexBasis: image ? "55%" : "100%", marginRight: image ? 60 : 0, alignSelf: "flex-start" }, title(f.title ?? "", t), paragraphs(body, size, t));
     return page(t, brand, text, image ? framed(t, image, { flexBasis: "45%" }) : null);
   },
@@ -491,7 +542,15 @@ const lijst: TemplateDef = {
       "div",
       { display: "flex", flexDirection: "column" },
       ...rows.map((r) =>
-        h(
+        t.portrait && twoCols
+          ? // Staand is er geen ruimte voor twee kolommen: links vet, rechts eronder.
+            h(
+              "div",
+              { display: "flex", flexDirection: "column", fontSize: size, padding: `${Math.round(size * 0.32)}px 0`, borderBottom: `2px solid ${t.line}` },
+              h("div", { display: "flex", fontWeight: 700, color: t.heading }, r.left),
+              r.right ? h("div", { display: "flex" }, r.right) : null,
+            )
+          : h(
           "div",
           { display: "flex", alignItems: "center", fontSize: size, padding: `${Math.round(size * 0.32)}px 0`, borderBottom: `2px solid ${t.line}` },
           twoCols
@@ -539,10 +598,12 @@ const foto: TemplateDef = {
     const image = images.image;
     const pos = pick(f, foto.fields[2]!);
     const shade = pos === "boven" ? "to top" : pos === "onder" ? "to bottom" : null;
+    const { w, h: hgt } = canvas(brand);
+    const pad = brand.portrait ? 64 : 100;
     return h(
       "div",
-      { display: "flex", position: "relative", width: WIDTH, height: HEIGHT, backgroundColor: brand.primary, fontFamily: "Inter" },
-      image ? img(image, { position: "absolute", top: 0, left: 0, width: WIDTH, height: HEIGHT, objectFit: "cover" }) : null,
+      { display: "flex", position: "relative", width: w, height: hgt, backgroundColor: brand.primary, fontFamily: brand.fonts?.body ?? "Inter" },
+      image ? img(image, { position: "absolute", top: 0, left: 0, width: w, height: hgt, objectFit: "cover" }) : null,
       f.caption
         ? h(
             "div",
@@ -550,17 +611,18 @@ const foto: TemplateDef = {
               display: "flex",
               position: "absolute",
               left: 0,
-              width: WIDTH,
+              width: w,
               color: "#ffffff",
+              fontFamily: brand.fonts?.heading ?? brand.fonts?.body ?? "Inter",
               fontWeight: 700,
               ...(shade
                 ? {
                     [pos === "boven" ? "top" : "bottom"]: 0,
-                    padding: pos === "boven" ? "80px 100px 160px 100px" : "160px 100px 80px 100px",
+                    padding: pos === "boven" ? `80px ${pad}px 160px ${pad}px` : `160px ${pad}px 80px ${pad}px`,
                     backgroundImage: `linear-gradient(${shade}, rgba(0,0,0,0), rgba(0,0,0,0.7))`,
                     fontSize: 64,
                   }
-                : { top: 0, height: HEIGHT, alignItems: "center", justifyContent: "center", textAlign: "center", padding: "0 160px", backgroundColor: "rgba(0,0,0,0.35)", fontSize: 110 }),
+                : { top: 0, height: hgt, alignItems: "center", justifyContent: "center", textAlign: "center", padding: `0 ${brand.portrait ? 90 : 160}px`, backgroundColor: "rgba(0,0,0,0.35)", fontSize: brand.portrait ? 96 : 110 }),
             },
             f.caption,
           )
@@ -595,13 +657,13 @@ const mededeling: TemplateDef = {
       t,
       h(
         "div",
-        { display: "flex", alignItems: "center", justifyContent: "center", position: "absolute", top: 0, left: 0, width: WIDTH, height: HEIGHT },
+        { display: "flex", alignItems: "center", justifyContent: "center", position: "absolute", top: 0, left: 0, width: t.w, height: t.h },
         textBlock(
           t,
-          { alignItems: "center", textAlign: "center", maxWidth: 1700 },
+          { alignItems: "center", textAlign: "center", maxWidth: t.w - 220 },
           h("div", { display: "flex", width: 160, height: 16, borderRadius: 8, backgroundColor: brand.accent, marginBottom: 60 }),
-          h("div", { display: "flex", justifyContent: "center", maxWidth: 1600, fontSize: fitFontSize((f.headline ?? "").length * 3, 120, 72), fontWeight: 700, lineHeight: 1.1, color: t.ink }, f.headline ?? ""),
-          f.subline ? h("div", { display: "flex", justifyContent: "center", maxWidth: 1500, fontSize: 52, marginTop: 48, opacity: 0.9, color: t.ink }, f.subline) : null,
+          h("div", { display: "flex", justifyContent: "center", maxWidth: t.w - 320, fontFamily: t.headFont, fontSize: fitFontSize((f.headline ?? "").length * 3, t.portrait ? 104 : 120, t.portrait ? 64 : 72), fontWeight: 700, lineHeight: 1.1, color: t.ink }, f.headline ?? ""),
+          f.subline ? h("div", { display: "flex", justifyContent: "center", maxWidth: t.w - 420, fontSize: t.portrait ? 46 : 52, marginTop: 48, opacity: 0.9, color: t.ink }, f.subline) : null,
           brand.logo && showLogo ? h("div", { display: "flex", marginTop: 90 }, logoBadge(brand.logo, 110)) : null,
         ),
       ),
@@ -633,9 +695,10 @@ const video: TemplateDef = {
   ],
   // Voorbeeldafbeelding als er (nog) geen video is gekozen; anders gebruikt de worker een beeld uit de video.
   build(_f, _images, brand) {
+    const { w, h: hgt } = canvas(brand);
     return h(
       "div",
-      { display: "flex", alignItems: "center", justifyContent: "center", width: WIDTH, height: HEIGHT, backgroundColor: brand.primary, color: "#ffffff", fontFamily: "Inter", fontSize: 72, fontWeight: 700 },
+      { display: "flex", alignItems: "center", justifyContent: "center", width: w, height: hgt, backgroundColor: brand.primary, color: "#ffffff", fontFamily: brand.fonts?.body ?? "Inter", fontSize: 72, fontWeight: 700 },
       "Kies een video",
     );
   },
@@ -684,13 +747,24 @@ const even = (n: number) => Math.round(n / 2) * 2;
 function kaderBox(f: SlideFields, t: Theme): { outer: FrameBox; inner: FrameBox; text: Style | null } {
   const layout = pick(f, kaderLayout);
   const shape = pick(f, kaderSize);
-  const top = 90;
-  const bottom = HEIGHT - (t.footer ? FOOTER_H + 60 : 90);
-  const left = t.sideBar ? 128 : 100;
-  const right = WIDTH - 100;
+  const top = t.portrait ? 110 : 90;
+  const bottom = t.h - (t.footer ? FOOTER_H + 60 : 90);
+  const left = t.padX + (t.sideBar ? 28 : 0);
+  const right = t.w - t.padX;
   let area = { x: left, y: top, w: right - left, h: bottom - top };
   let text: Style | null = null;
-  if (layout === "rechts" || layout === "links") {
+  if (t.portrait && (layout === "rechts" || layout === "links")) {
+    // Staand is er geen ruimte naast elkaar: tekst boven, kader eronder. Hoogte van de tekst geschat.
+    const body = f.body ?? "";
+    const size = fitFontSize(body.length, 46, 30);
+    const perLine = Math.floor((right - left) / (size * 0.5));
+    const bodyLines = body.split(/\n+/).filter((p) => p.trim()).reduce((n, p) => n + Math.ceil(p.length / perLine), 0);
+    const titleH = f.title ? Math.ceil(f.title.length / 20) * 88 + 48 : 0;
+    const textH = Math.min(760, Math.max(160, titleH + bodyLines * size * 1.35 + (t.panel ? 112 : 0)));
+    const gap = 50;
+    area = { x: left, y: top + textH + gap, w: right - left, h: bottom - top - textH - gap };
+    text = { position: "absolute", top, left, width: right - left, height: textH, justifyContent: "flex-start" };
+  } else if (layout === "rechts" || layout === "links") {
     const textW = shape === "breed" ? 680 : 860;
     const gap = 70;
     area = { x: layout === "rechts" ? left + textW + gap : left, y: top, w: right - left - textW - gap, h: bottom - top };
@@ -707,7 +781,9 @@ function kaderBox(f: SlideFields, t: Theme): { outer: FrameBox; inner: FrameBox;
     hgt = area.h;
     w = hgt * ratio;
   }
-  const outer = { x: even(area.x + (area.w - w) / 2), y: even(area.y + (area.h - hgt) / 2), w: even(w), h: even(hgt), radius: t.frame.radius };
+  // Staand met tekst erboven: kader direct onder de tekst, niet midden in de ruimte eronder.
+  const topAligned = t.portrait && text !== null && layout !== "alleen";
+  const outer = { x: even(area.x + (area.w - w) / 2), y: even(topAligned ? area.y : area.y + (area.h - hgt) / 2), w: even(w), h: even(hgt), radius: t.frame.radius };
   const b = t.frame.border;
   const inner = { x: outer.x + b, y: outer.y + b, w: outer.w - 2 * b, h: outer.h - 2 * b, radius: Math.max(0, t.frame.radius - b) };
   return { outer, inner, text };
@@ -727,8 +803,8 @@ const kader: TemplateDef = {
     kaderFit,
     ...pageStyleFields,
   ],
-  videoFrame(f) {
-    return kaderBox(f, theme(f, {}, { orgName: "", primary: "#000000", accent: "#000000", logo: null }, LIGHT_BG)).inner;
+  videoFrame(f, portrait) {
+    return kaderBox(f, theme(f, {}, { orgName: "", primary: "#000000", accent: "#000000", logo: null, portrait }, LIGHT_BG)).inner;
   },
   build(f, images, brand) {
     const t = theme(f, images, brand, LIGHT_BG);
@@ -763,10 +839,10 @@ const kader: TemplateDef = {
         : null;
     return screen(
       t,
-      t.sideBar ? h("div", { display: "flex", position: "absolute", top: 0, left: 0, width: 28, height: t.footer ? HEIGHT - FOOTER_H : HEIGHT, backgroundColor: brand.accent }) : null,
+      t.sideBar ? h("div", { display: "flex", position: "absolute", top: 0, left: 0, width: 28, height: t.footer ? t.h - FOOTER_H : t.h, backgroundColor: brand.accent }) : null,
       textEl,
       frame,
-      t.footer ? h("div", { display: "flex", position: "absolute", left: 0, bottom: 0, width: WIDTH, flexDirection: "column" }, footer(brand)) : null,
+      t.footer ? h("div", { display: "flex", position: "absolute", left: 0, bottom: 0, width: t.w, flexDirection: "column" }, footer(brand, t)) : null,
     );
   },
 };
@@ -833,7 +909,7 @@ const nieuws: TemplateDef = {
   id: "nieuws",
   label: "Nieuws (RSS-feed)",
   description: "De laatste berichten uit een RSS-feed, bijvoorbeeld van een nieuwssite of je eigen website. Ververst vanzelf.",
-  feed: true,
+  feed: "news",
   initial: { title: "Laatste nieuws", feed_url: "https://www.nu.nl/rss/Algemeen" },
   fields: [
     {
@@ -852,13 +928,14 @@ const nieuws: TemplateDef = {
     newsRefresh,
     ...pageStyleFields,
   ],
-  build(f, images, brand, news) {
+  build(f, images, brand, data) {
+    const news = data?.news;
     const t = theme(f, images, brand, LIGHT_BG);
     const layout = pick(f, newsLayout);
     const header = h(
       "div",
       { display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 40 },
-      h("div", { display: "flex", fontSize: 84, fontWeight: 700, color: t.heading, lineHeight: 1.1 }, f.title || "Laatste nieuws"),
+      h("div", { display: "flex", fontFamily: t.headFont, fontSize: t.portrait ? 76 : 84, fontWeight: 700, color: t.heading, lineHeight: 1.1 }, f.title || "Laatste nieuws"),
       news?.source ? h("div", { display: "flex", fontSize: 34, color: t.muted, marginLeft: 40 }, news.source) : null,
     );
     if (!news || news.error || !news.items.length) {
@@ -879,9 +956,25 @@ const nieuws: TemplateDef = {
       );
 
     // Ruimte onder de titel, en breedte van de tekst naast de tijd.
-    const pageW = WIDTH - 200 - (t.sideBar ? 28 : 0) - (t.panel ? 128 : 0);
-    const listH = HEIGHT - 150 - (t.footer ? FOOTER_H : 0) - 132 - (t.panel ? 112 : 0);
+    const pageW = t.w - 2 * t.padX - (t.sideBar ? 28 : 0) - (t.panel ? 128 : 0);
+    const listH = t.h - (t.portrait ? 170 : 150) - (t.footer ? FOOTER_H : 0) - 132 - (t.panel ? 112 : 0);
     const timeW = (size: number) => (news.items.some((i) => i.time) ? Math.round(size * 3.6) : Math.round(size * 1.2));
+
+    if (layout === "uitgelicht" && t.portrait) {
+      // Staand: het eerste bericht groot bovenaan, de rest eronder.
+      const [top, ...rest] = news.items;
+      const leadH = (news.image ? 520 + 28 : 0) + 2 * 60 + 40 + (top!.summary ? 140 : 0);
+      const size = fitNewsSize(rest.map((i) => i.title), (s) => pageW - timeW(s), listH - leadH, 44, 24);
+      const lead = h(
+        "div",
+        { display: "flex", flexDirection: "column", marginBottom: 40, flexShrink: 0 },
+        news.image ? framed(t, news.image, { width: "100%", height: 520, marginBottom: 28, flexShrink: 0 }) : null,
+        h("div", { display: "flex", fontFamily: t.headFont, fontSize: 52, fontWeight: 700, lineHeight: 1.15, color: t.ink }, top!.title),
+        top!.summary ? h("div", { display: "flex", fontSize: 30, lineHeight: 1.35, color: t.muted, marginTop: 18 }, top!.summary) : null,
+      );
+      const list = h("div", { display: "flex", flexDirection: "column" }, ...rest.map((it, i) => row(it, size, i === rest.length - 1)));
+      return page(t, brand, textBlock(t, { width: "100%", alignSelf: "flex-start" }, header, lead, list));
+    }
 
     if (layout === "uitgelicht") {
       const [top, ...rest] = news.items;
@@ -891,7 +984,7 @@ const nieuws: TemplateDef = {
         "div",
         { display: "flex", flexDirection: "column", flexBasis: "56%", marginRight: 60 },
         news.image ? framed(t, news.image, { width: "100%", height: 320, marginBottom: 28, flexShrink: 0 }) : null,
-        h("div", { display: "flex", fontSize: news.image ? 46 : 64, fontWeight: 700, lineHeight: 1.15, color: t.ink }, top!.title),
+        h("div", { display: "flex", fontFamily: t.headFont, fontSize: news.image ? 46 : 64, fontWeight: 700, lineHeight: 1.15, color: t.ink }, top!.title),
         top!.time || top!.summary
           ? h(
               "div",
@@ -915,7 +1008,168 @@ const nieuws: TemplateDef = {
   },
 };
 
-export const templates: Record<string, TemplateDef> = { info, lijst, foto, mededeling, kader, nieuws, video };
+// ---------- Weer ----------
+
+const SUN = "#f5b301";
+const CLOUD = "#c9d3df";
+const CLOUD_DARK = "#8e9aab";
+const DROP = "#2f7de1";
+
+const sunSvg = (cx: number, cy: number, r: number) =>
+  `<g stroke="${SUN}" stroke-width="${r * 0.18}" stroke-linecap="round">${[0, 45, 90, 135, 180, 225, 270, 315]
+    .map((a) => {
+      const rad = (a * Math.PI) / 180;
+      const [c, s] = [Math.cos(rad), Math.sin(rad)];
+      return `<line x1="${cx + c * r * 1.35}" y1="${cy + s * r * 1.35}" x2="${cx + c * r * 1.75}" y2="${cy + s * r * 1.75}"/>`;
+    })
+    .join("")}</g><circle cx="${cx}" cy="${cy}" r="${r}" fill="${SUN}"/>`;
+const moonSvg = (cx: number, cy: number, r: number) => `<path d="M${cx + r * 0.3} ${cy - r} A${r} ${r} 0 1 0 ${cx + r} ${cy + r * 0.45} A${r * 0.8} ${r * 0.8} 0 0 1 ${cx + r * 0.3} ${cy - r}Z" fill="#f2d16b"/>`;
+const cloudSvg = (x: number, y: number, s: number, fill = CLOUD) =>
+  `<g fill="${fill}"><circle cx="${x + 26 * s}" cy="${y + 30 * s}" r="${16 * s}"/><circle cx="${x + 48 * s}" cy="${y + 22 * s}" r="${22 * s}"/><circle cx="${x + 70 * s}" cy="${y + 32 * s}" r="${14 * s}"/><rect x="${x + 10 * s}" y="${y + 30 * s}" width="${74 * s}" height="${16 * s}" rx="${8 * s}"/></g>`;
+const drops = (n: number) =>
+  `<g stroke="${DROP}" stroke-width="5" stroke-linecap="round">${Array.from({ length: n }, (_, i) => `<line x1="${34 + i * 16}" y1="76" x2="${28 + i * 16}" y2="90"/>`).join("")}</g>`;
+const flakes = (n: number, from = 0) =>
+  `<g fill="#6aa9e9">${Array.from({ length: n }, (_, i) => `<circle cx="${32 + (i + from) * 16}" cy="${i % 2 ? 88 : 80}" r="4.5"/>`).join("")}</g>`;
+
+/** Weericonen als SVG (viewBox 0 0 100 100), per soort weer; met maan in plaats van zon 's nachts. */
+export function weatherIcon(kind: string, night: boolean): string {
+  const sky = (cx: number, cy: number, r: number) => (night ? moonSvg(cx, cy, r) : sunSvg(cx, cy, r));
+  const body: Record<string, string> = {
+    zon: sky(50, 50, 20),
+    "half-bewolkt": `${sky(38, 36, 15)}${cloudSvg(14, 38, 0.95)}`,
+    bewolkt: `${cloudSvg(2, 18, 0.8, CLOUD_DARK)}${cloudSvg(10, 34, 0.95)}`,
+    buien: `${sky(36, 28, 13)}${cloudSvg(12, 26, 0.95)}${drops(3)}`,
+    regen: `${cloudSvg(6, 24, 1, CLOUD_DARK)}${drops(4)}`,
+    "natte-sneeuw": `${cloudSvg(6, 24, 1, CLOUD_DARK)}<g stroke="${DROP}" stroke-width="5" stroke-linecap="round"><line x1="34" y1="76" x2="28" y2="90"/><line x1="66" y1="76" x2="60" y2="90"/></g>${flakes(1, 1)}${flakes(1, 3)}`,
+    sneeuw: `${cloudSvg(6, 24, 1)}${flakes(4)}`,
+    onweer: `${cloudSvg(6, 22, 1, CLOUD_DARK)}<path d="M52 66 L40 84 H50 L44 98 L62 76 H52 L58 66Z" fill="${SUN}"/>`,
+    mist: `${cloudSvg(10, 14, 0.9)}<g stroke="${CLOUD_DARK}" stroke-width="6" stroke-linecap="round"><line x1="14" y1="70" x2="86" y2="70"/><line x1="22" y1="82" x2="78" y2="82"/><line x1="30" y1="94" x2="70" y2="94"/></g>`,
+  };
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${body[kind] ?? body.bewolkt}</svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+}
+
+const weatherLayout: FieldDef = {
+  name: "layout",
+  label: "Indeling",
+  kind: "select",
+  options: [
+    ["dagen", "Nu en de komende dagen"],
+    ["uren", "Nu en de komende uren"],
+  ],
+};
+const weatherDays: FieldDef = {
+  name: "days",
+  label: "Aantal dagen",
+  kind: "select",
+  showIf: { field: "layout", values: ["dagen"] },
+  options: [
+    ["5", "5"],
+    ["3", "3"],
+    ["4", "4"],
+    ["6", "6"],
+  ],
+};
+const weatherRefresh: FieldDef = {
+  name: "refresh",
+  label: "Verversen",
+  kind: "select",
+  help: "Hoe vaak de server de verwachting opnieuw ophaalt. De tv krijgt alleen een nieuwe versie als er iets verandert.",
+  options: [
+    ["60", "Elk uur"],
+    ["30", "Elk half uur"],
+    ["180", "Elke drie uur"],
+  ],
+};
+
+const weer: TemplateDef = {
+  id: "weer",
+  label: "Weer",
+  description: "Het weer van nu en de verwachting voor de komende uren of dagen, voor een plaats naar keuze. Ververst vanzelf.",
+  feed: "weather",
+  initial: { place: "", title: "" },
+  fields: [
+    { name: "place", label: "Plaats", kind: "text", required: true, placeholder: "Drunen", help: "Een plaats in Nederland, of coördinaten zoals 51.68, 5.13." },
+    { name: "title", label: "Titel (optioneel)", kind: "text", help: "Leeg = \"Het weer in\" met de plaatsnaam." },
+    weatherLayout,
+    weatherDays,
+    weatherRefresh,
+    ...pageStyleFields,
+  ],
+  build(f, images, brand, data) {
+    const weather = data?.weather;
+    const t = theme(f, images, brand, LIGHT_BG);
+    const heading = f.title || `Het weer in ${weather?.place || f.place || "…"}`;
+    const header = h(
+      "div",
+      { display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: t.portrait ? 50 : 40 },
+      h("div", { display: "flex", fontFamily: t.headFont, fontSize: t.portrait ? 76 : 84, fontWeight: 700, color: t.heading, lineHeight: 1.1 }, heading),
+      t.portrait ? null : h("div", { display: "flex", fontSize: 26, color: t.muted, marginLeft: 30 }, "Bron: MET Norway"),
+    );
+    if (!weather || weather.error) {
+      return page(t, brand, textBlock(t, { width: "100%", alignSelf: "flex-start" }, header, h("div", { display: "flex", fontSize: 46, color: t.muted }, weather?.error ?? "Het weer wordt opgehaald…")));
+    }
+    const icon = (kind: string, night: boolean, size: number) => img(weatherIcon(kind, night), { width: size, height: size });
+    const n = weather.now;
+    const nowBlock = h(
+      "div",
+      { display: "flex", alignItems: "center", flexShrink: 0, ...(t.portrait ? { marginBottom: 60 } : { flexBasis: "38%", marginRight: 60 }) },
+      icon(n.kind, n.night, t.portrait ? 260 : 280),
+      h(
+        "div",
+        { display: "flex", flexDirection: "column", marginLeft: 36 },
+        h("div", { display: "flex", fontSize: 180, fontWeight: 700, lineHeight: 1, color: t.heading }, `${n.temp}°`),
+        h("div", { display: "flex", fontSize: 46, fontWeight: 700, marginTop: 16 }, n.label),
+        h("div", { display: "flex", fontSize: 34, color: t.muted, marginTop: 10 }, `Windkracht ${n.wind}${n.rain > 0 ? ` · ${String(n.rain).replace(".", ",")} mm` : ""}`),
+      ),
+    );
+    const uren = pick(f, weatherLayout) === "uren";
+    const items = uren
+      ? weather.hours.map((x) => ({ label: x.label, kind: x.kind, night: x.night, main: `${x.temp}°`, sub: x.rain > 0 ? `${String(x.rain).replace(".", ",")} mm` : "droog" }))
+      : weather.days.map((x) => ({ label: x.label, kind: x.kind, night: false, main: `${x.max}°`, sub: `${x.min}°${x.rain >= 0.5 ? ` · ${Math.round(x.rain)} mm` : ""}` }));
+    const list = t.portrait
+      ? // Staand: één regel per dag of uur.
+        h(
+          "div",
+          { display: "flex", flexDirection: "column" },
+          ...items.map((x, i) =>
+            h(
+              "div",
+              { display: "flex", alignItems: "center", padding: "22px 0", borderTop: i ? `2px solid ${t.line}` : "none" },
+              h("div", { display: "flex", width: 260, fontSize: 50, fontWeight: 700, color: t.heading }, x.label),
+              icon(x.kind, x.night, 130),
+              h("div", { display: "flex", width: 170, justifyContent: "flex-end", fontSize: 62, fontWeight: 700 }, x.main),
+              h("div", { display: "flex", flex: 1, justifyContent: "flex-end", fontSize: 38, color: t.muted }, x.sub),
+            ),
+          ),
+        )
+      : // Liggend: kolommen naast elkaar.
+        h(
+          "div",
+          { display: "flex", flex: 1, justifyContent: "space-between", alignItems: "stretch" },
+          ...items.map((x, i) =>
+            h(
+              "div",
+              { display: "flex", flexDirection: "column", alignItems: "center", flex: 1, padding: "8px 6px", borderLeft: i ? `2px solid ${t.line}` : "none" },
+              h("div", { display: "flex", fontSize: 38, fontWeight: 700, color: t.heading }, x.label),
+              icon(x.kind, x.night, 130),
+              h("div", { display: "flex", fontSize: 58, fontWeight: 700 }, x.main),
+              h("div", { display: "flex", fontSize: 32, color: t.muted, marginTop: 6 }, x.sub),
+            ),
+          ),
+        );
+    const body = h(
+      "div",
+      { display: "flex", flexDirection: t.portrait ? "column" : "row", alignItems: t.portrait ? "stretch" : "center" },
+      nowBlock,
+      list,
+      t.portrait ? h("div", { display: "flex", fontSize: 26, color: t.muted, marginTop: 30 }, "Bron: MET Norway") : null,
+    );
+    return page(t, brand, textBlock(t, { width: "100%", alignSelf: "flex-start" }, header, body));
+  },
+};
+
+export const templates: Record<string, TemplateDef> = { info, lijst, foto, mededeling, kader, nieuws, weer, video };
 
 export function getTemplate(id: string): TemplateDef {
   const t = templates[id];

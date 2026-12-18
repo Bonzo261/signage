@@ -3,11 +3,13 @@ import { createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import { Transform, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { detectFontType } from "./fonts.js";
 import { probeVideo } from "./render.js";
 import { detectImageType, mediaPath } from "./storage.js";
 
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
+export const MAX_FONT_BYTES = 10 * 1024 * 1024;
 
 export type StoredMedia = { storedName: string; mime: string; sha256: string; durationMs: number | null };
 
@@ -20,8 +22,9 @@ const VIDEO_EXT = new Map([
 ]);
 
 /**
- * Slaat een upload op in de mediamap. Afbeeldingen worden aan hun inhoud herkend (PNG/JPEG,
- * maximaal 20 MB); al het andere moet een video zijn die ffprobe kan lezen (maximaal 200 MB).
+ * Slaat een upload op in de mediamap. Afbeeldingen (PNG/JPEG, maximaal 20 MB) en lettertypen
+ * (TTF/OTF/WOFF, maximaal 10 MB) worden aan hun inhoud herkend; al het andere moet een video
+ * zijn die ffprobe kan lezen (maximaal 200 MB).
  * Gooit een Error met een Nederlandse melding als het bestand niet bruikbaar is.
  * `truncated` geeft aan of de upload bij de maximale grootte is afgekapt.
  */
@@ -48,15 +51,21 @@ export async function storeUpload(stream: Readable, filename: string, truncated:
     if (size === 0) throw new Error("Het bestand is leeg.");
 
     const image = detectImageType(head);
+    const font = detectFontType(head);
     let ext: string;
     let mime: string;
     let durationMs: number | null = null;
     if (image) {
       if (size > MAX_IMAGE_BYTES) throw new Error("De foto is te groot (maximaal 20 MB).");
       ({ ext, mime } = image);
+    } else if (font === "woff2") {
+      throw new Error("WOFF2-lettertypen worden niet ondersteund. Gebruik het TTF-, OTF- of WOFF-bestand van het lettertype.");
+    } else if (font) {
+      if (size > MAX_FONT_BYTES) throw new Error("Het lettertype is te groot (maximaal 10 MB).");
+      ({ ext, mime } = font);
     } else {
       const info = await probeVideo(tmp);
-      if (!info) throw new Error("Alleen PNG- en JPEG-foto's en video's (MP4, MOV, WebM) worden ondersteund.");
+      if (!info) throw new Error("Alleen PNG- en JPEG-foto's, video's (MP4, MOV, WebM) en lettertypen (TTF, OTF, WOFF) worden ondersteund.");
       if (info.durationMs < 1000) throw new Error("De video is korter dan 1 seconde.");
       durationMs = info.durationMs;
       const given = filename.split(".").pop()?.toLowerCase() ?? "";
