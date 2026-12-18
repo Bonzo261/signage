@@ -271,7 +271,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       pres.name,
       html`<p><a href="/presentations">← Presentaties</a></p><h1>${pres.name}</h1>
       <p class="row"><a class="btn" href="/presentations/${pres.id}/play" target="_blank">Voorbeeld afspelen</a>
-        <a class="btn secondary" href="/presentations/${pres.id}/play?klok=top-right" target="_blank">Voorbeeld met klok</a>
+        <a class="btn secondary" href="/presentations/${pres.id}/play?klok=footer" target="_blank">Voorbeeld met klok</a>
         <a class="btn secondary" href="/presentations/${pres.id}/export.json">Exporteren</a></p>
       ${busy ? html`<p class="muted">Dia's worden gemaakt; deze pagina ververst vanzelf.</p>` : ""}
       ${urgent
@@ -774,7 +774,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const { rows: presentations } = await db.query("SELECT id, name FROM presentations WHERE org_id = $1 ORDER BY created_at", [orgId]);
     const presOptions = (selected: string | null) =>
       html`<option value="">Geen</option>${presentations.map((p) => html`<option value="${p.id}" ${p.id === selected ? raw("selected") : ""}>${p.name}</option>`)}`;
-    const positions = { "top-left": "Linksboven", "top-right": "Rechtsboven", "bottom-left": "Linksonder", "bottom-right": "Rechtsonder" };
+    const positions = { footer: "In de balk onderin", "top-left": "Linksboven", "top-right": "Rechtsboven", "bottom-left": "Linksonder", "bottom-right": "Rechtsonder" };
     return send(
       reply,
       req,
@@ -832,7 +832,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       .object({
         name: z.string().trim().min(1).max(100),
         presentation_id: z.preprocess((v) => (v === "" ? null : v), uuid.nullable()),
-        clock_position: z.enum(["top-left", "top-right", "bottom-left", "bottom-right"]),
+        clock_position: z.enum(["footer", "top-left", "top-right", "bottom-left", "bottom-right"]),
         on: time,
         off: time,
       })

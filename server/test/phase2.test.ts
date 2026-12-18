@@ -72,10 +72,12 @@ describe("voorbeeld afspelen", () => {
     const list = await app.inject({ method: "GET", url: `/presentations/${presId}/playlist.json`, headers: { cookie } });
     const clips = list.json().clips;
     expect(clips).toHaveLength(1);
-    const page = await app.inject({ method: "GET", url: `/presentations/${presId}/play?klok=top-right`, headers: { cookie } });
+    // Standaardopmaak heeft de balk onderin; de klok komt daar in het voorbeeld ook in.
+    expect(clips[0].footer).toBe(true);
+    const page = await app.inject({ method: "GET", url: `/presentations/${presId}/play?klok=footer`, headers: { cookie } });
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain(clips[0].url);
-    expect(page.body).toContain("#clock{position:fixed;top");
+    expect(page.body).toContain('"clock":"footer"');
 
     expect((await app.inject({ method: "GET", url: clips[0].url, headers: { cookie } })).statusCode).toBe(200);
     expect((await app.inject({ method: "GET", url: clips[0].url, headers: { cookie: other } })).statusCode).toBe(404);

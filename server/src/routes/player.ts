@@ -95,7 +95,7 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
       return { state: "pending", pairingCode: code, agent: await agentInfo() };
     }
 
-    let clips: Array<{ id: string; sha256: string; durationMs: number; url: string }> = [];
+    let clips: Array<{ id: string; sha256: string; durationMs: number; url: string; footer: boolean }> = [];
     let urgent = false;
     if (player.presentation_id) {
       const list = await currentPlaylist(db, player.presentation_id, player.org_id, config.timezone);
@@ -105,6 +105,7 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
         sha256: s.clip_sha!,
         durationMs: s.clip_duration_ms!,
         url: `/api/player/clips/${s.clip_sha}.mp4`,
+        footer: s.footer,
       }));
     }
     const clock = { enabled: player.clock_enabled, position: player.clock_position };
@@ -113,7 +114,7 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
       state: "active",
       name: player.name,
       timezone: config.timezone,
-      version: manifestVersion({ clips: clips.map((c) => c.sha256), clock, schedule, urgent }),
+      version: manifestVersion({ clips: clips.map((c) => [c.sha256, c.footer]), clock, schedule, urgent }),
       // Bij een spoedmelding schakelt de speler meteen om, zonder de huidige clip af te spelen.
       urgent,
       // Spelersoftware op deze server; wijkt de versie af, dan werkt de speler zichzelf bij.

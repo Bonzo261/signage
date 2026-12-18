@@ -43,7 +43,8 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   gaan niet mee in een export; na importeren staat zo'n dia uit tot je opnieuw een video kiest.
 - **Koppelen met een code.** Een nieuwe Pi toont een koppelcode op de tv. De beheerder voert die in bij
   *Spelers*, geeft de speler een naam en kiest een presentatie.
-- **Klok en tv aan/uit.** Per speler een optionele klok (getekend door mpv over de video) en een schema
+- **Klok en tv aan/uit.** Per speler een optionele klok (getekend door mpv over de video; standaard midden
+  in de blauwe balk onderin, of in een hoek) en een schema
   waarmee de Pi de tv via HDMI-CEC aan en in standby zet.
 - **Spoedmelding.** Met één klik toont elk scherm met die presentatie alleen één dia, bijvoorbeeld
   "Bad vandaag gesloten", voor 1 uur, 3 uur, de rest van de dag of tot je hem stopt. De speler schakelt

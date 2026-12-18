@@ -96,14 +96,14 @@ describe("van aanmelden tot afspelen", () => {
       name: "Tv ingang",
       presentation_id: pres[0].id,
       clock_enabled: "1",
-      clock_position: "bottom-right",
+      clock_position: "footer",
       schedule_enabled: "1",
       on: "07:30",
       off: "21:00",
       days: ["1", "2", "3", "4", "5", "6"],
     });
     expect((await manifest(player.secret)).json()).toMatchObject({
-      clock: { enabled: true, position: "bottom-right" },
+      clock: { enabled: true, position: "footer" },
       schedule: { on: "07:30", off: "21:00", days: [1, 2, 3, 4, 5, 6] },
     });
 
