@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { BRAND, LOGO_MARK_SVG } from "../brand.js";
 import { z } from "zod";
 import { SESSION_COOKIE, createSession, deleteSession, getSessionUser, sha256, verifyPassword, type SessionUser } from "../auth.js";
 import { config } from "../config.js";
@@ -115,7 +116,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       reply,
       req,
       "Inloggen",
-      html`<div class="card" style="max-width:420px;margin:40px auto"><h1>Inloggen</h1>
+      html`<div class="login-mark">${raw(LOGO_MARK_SVG)}</div><div class="card" style="max-width:420px;margin:0 auto 40px"><h1>Inloggen bij ${BRAND.name}</h1>
       <form method="post" action="/login"><label for="email">E-mailadres</label><input id="email" type="email" name="email" required autofocus>
       <label for="password">Wachtwoord</label><input id="password" type="password" name="password" required>
       <p><button type="submit">Inloggen</button></p></form>

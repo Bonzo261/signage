@@ -4,6 +4,7 @@ import multipart from "@fastify/multipart";
 import Fastify, { type FastifyInstance } from "fastify";
 import qs from "node:querystring";
 import type { Db } from "./db.js";
+import { brandRoutes } from "./brand.js";
 import { adminRoutes } from "./routes/admin.js";
 import { installRoutes } from "./routes/install.js";
 import { playerRoutes } from "./routes/player.js";
@@ -32,6 +33,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}): Promise
     return { ok: true };
   });
 
+  await app.register(brandRoutes);
   await app.register(installRoutes);
   await app.register(playerRoutes, { db });
   await app.register(adminRoutes, { db });

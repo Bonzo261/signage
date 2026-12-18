@@ -89,19 +89,29 @@ def local_addresses() -> list[str]:
 
 
 STYLE = """
-body{font-family:system-ui,sans-serif;max-width:34rem;margin:0 auto;padding:1rem;color:#1a2b3c;background:#f4f7fa}
-h1{font-size:1.4rem}.card{background:#fff;border-radius:10px;padding:1rem;margin:0 0 1rem;box-shadow:0 1px 3px #0001}
+body{font-family:system-ui,sans-serif;max-width:34rem;margin:0 auto;padding:1rem;color:#1c2033;background:#f5f6fa}
+h1{font-size:1.4rem;color:#1b2a6b}.brand{display:flex;align-items:center;gap:.5rem;font-weight:700;font-size:1.2rem;color:#1b2a6b;margin:.5rem 0 1rem}.brand svg{width:2rem;height:2rem}.card{background:#fff;border-radius:10px;padding:1rem;margin:0 0 1rem;box-shadow:0 1px 3px #0001}
 label{display:block;font-weight:600;margin:.6rem 0 .2rem}input[type=text],input[type=password],input[type=url]{width:100%;box-sizing:border-box;padding:.6rem;font-size:1rem;border:1px solid #b8c4d0;border-radius:6px}
-button{padding:.6rem 1rem;font-size:1rem;border:0;border-radius:6px;background:#0057a3;color:#fff;margin-top:.8rem}
-button.secondary{background:#e3e9ef;color:#1a2b3c}.msg{padding:.6rem;border-radius:6px;background:#e6f2fb}.err{background:#fde8e8}
+button{padding:.6rem 1rem;font-size:1rem;border:0;border-radius:6px;background:#1b2a6b;color:#fff;font-weight:600;margin-top:.8rem}
+button.secondary{background:#eef0f7;color:#1b2a6b}.msg{padding:.6rem;border-radius:6px;background:#fff1ec;border:1px solid #ff6b4a}.err{background:#fde8e8}
 dt{color:#5b6b7b;font-size:.9rem}dd{margin:0 0 .5rem}.help{color:#5b6b7b;font-size:.9rem}
 """
+
+
+# Dialoop-beeldmerk (de D als lus), zelfde als in de beheeromgeving.
+LOGO = (
+    "<svg viewBox='0 0 64 64' aria-hidden='true'>"
+    "<path d='M14 24V52H31A19 19 0 0 0 31 12H25' fill='none' stroke='#1b2a6b' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/>"
+    "<path d='M13.5 12L23.5 6V18Z' fill='#ff6b4a' stroke='#ff6b4a' stroke-width='2' stroke-linejoin='round'/>"
+    "<path d='M27 24.5L40 32L27 39.5Z' fill='#ff6b4a' stroke='#ff6b4a' stroke-width='3' stroke-linejoin='round'/></svg>"
+)
 
 
 def page(title: str, body: str) -> bytes:
     return (
         "<!doctype html><html lang=nl><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-        f"<title>{html.escape(title)}</title><style>{STYLE}</style><body>{body}</body></html>"
+        f"<title>{html.escape(title)} · Dialoop</title><style>{STYLE}</style>"
+        f"<body><div class=brand>{LOGO}<span>Dialoop</span></div>{body}</body></html>"
     ).encode()
 
 
