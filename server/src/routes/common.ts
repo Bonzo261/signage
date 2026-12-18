@@ -8,7 +8,7 @@ export const uuid = z.string().uuid();
 export function send(reply: FastifyReply, req: FastifyRequest, title: string, body: Raw, refresh?: number) {
   const q = req.query as Record<string, unknown> | undefined;
   const flash = typeof q?.msg === "string" ? q.msg : null;
-  return reply.type("text/html; charset=utf-8").send(layout({ title, user: req.user, body, flash, refresh }));
+  return reply.type("text/html; charset=utf-8").send(layout({ title, user: req.user, body, flash, refresh, path: req.url.split("?")[0] }));
 }
 
 /** Doorsturen na een formulier (303), met een optionele melding. */

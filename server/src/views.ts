@@ -1,4 +1,5 @@
 import type { SessionUser } from "./auth.js";
+import { BRAND, LOGO_MARK_SVG } from "./brand.js";
 
 /** HTML-fragment dat al veilig is en niet opnieuw ge-escaped moet worden. */
 export class Raw {
@@ -34,30 +35,62 @@ export function html(strings: TemplateStringsArray, ...values: unknown[]): Raw {
 }
 
 const css = `
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f4f6f9;color:#1b2430}
-a{color:#0b5fa5}header{display:flex;align-items:center;gap:24px;padding:12px 24px;background:#0b5fa5;color:#fff;flex-wrap:wrap}
-header a{color:#fff;text-decoration:none;font-weight:600}header .org{margin-right:auto;font-weight:700;font-size:18px}
-main{max-width:1100px;margin:24px auto;padding:0 16px}h1{font-size:26px;margin:0 0 16px}h2{font-size:19px;margin:28px 0 12px}
-.card{background:#fff;border:1px solid #dde3ea;border-radius:10px;padding:16px;margin-bottom:12px}
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(/assets/fonts/inter-400.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(/assets/fonts/inter-600.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:700;font-display:swap;src:url(/assets/fonts/inter-700.woff2) format("woff2")}
+@font-face{font-family:"Space Grotesk";font-weight:700;font-display:swap;src:url(/assets/fonts/space-grotesk-700.woff2) format("woff2")}
+:root{--navy:${BRAND.navy};--navy-dark:#121d4d;--coral:${BRAND.coral};--ink:#1c2033;--muted:#5a6078;--line:#e1e4ee;--bg:#f5f6fa;--soft:#eef0f7}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);line-height:1.45}
+a{color:var(--navy)}a:hover{color:var(--navy-dark)}
+header{display:flex;align-items:center;gap:20px;padding:10px 24px;background:#fff;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--navy)}header .brand svg{width:30px;height:30px;display:block}
+header .brand span{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;font-size:22px;letter-spacing:-.01em}
+header .org{margin-right:auto;font-size:14px;font-weight:600;color:var(--muted);background:var(--soft);border-radius:999px;padding:4px 12px}
+header nav{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+header nav a{color:var(--ink);text-decoration:none;font-weight:600;padding:8px 10px;border-radius:8px;border-bottom:2px solid transparent}
+header nav a:hover{background:var(--soft);color:var(--navy)}header nav a[aria-current=page]{color:var(--navy);border-bottom-color:var(--coral);border-radius:8px 8px 0 0}
+main{max-width:1100px;margin:28px auto;padding:0 16px}h1,h2{font-family:"Space Grotesk",Inter,sans-serif;color:var(--navy);letter-spacing:-.01em}
+h1{font-size:28px;margin:0 0 16px}h2{font-size:20px;margin:28px 0 12px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}
 .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.grow{flex:1}
-label{display:block;font-weight:600;margin:12px 0 4px}input[type=text],input[type=email],input[type=password],input[type=number],input[type=date],input[type=time],textarea,select{width:100%;padding:8px 10px;border:1px solid #c4ccd6;border-radius:6px;font:inherit}
-textarea{min-height:140px}.help{color:#5b6675;font-size:14px;margin-top:4px}
-button,.btn{display:inline-block;padding:8px 14px;border-radius:6px;border:1px solid #0b5fa5;background:#0b5fa5;color:#fff;font:inherit;cursor:pointer;text-decoration:none}
-button.secondary,.btn.secondary{background:#fff;color:#0b5fa5}button.danger{background:#fff;color:#b42318;border-color:#b42318}
-form.inline{display:inline}.thumb{width:192px;height:108px;object-fit:cover;border-radius:6px;background:#dde3ea;display:block}
-.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:13px;background:#e8edf3}.badge.ok{background:#d7f0dc;color:#14532d}.badge.warn{background:#fdecc8;color:#7a4b00}.badge.err{background:#fde2e1;color:#8a1c14}
-.muted{color:#5b6675}.flash{background:#fdecc8;border:1px solid #f5b301;padding:10px 14px;border-radius:8px;margin-bottom:16px}
-.slide.off{opacity:.55}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}.grid img,.grid video{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#000}
-details.opts{border:1px solid #dde3ea;border-radius:8px;padding:4px 12px 12px;margin-top:16px}details.opts summary{cursor:pointer;font-weight:700;padding:8px 0}.field[hidden]{display:none}
+label{display:block;font-weight:600;margin:12px 0 4px}input[type=text],input[type=email],input[type=password],input[type=number],input[type=date],input[type=time],textarea,select{width:100%;padding:8px 10px;border:1px solid #c7cbd9;border-radius:8px;font:inherit;background:#fff}
+input:focus,textarea:focus,select:focus,button:focus-visible,.btn:focus-visible,a:focus-visible{outline:2px solid var(--coral);outline-offset:2px}
+textarea{min-height:140px}.help{color:var(--muted);font-size:14px;margin-top:4px}
+button,.btn{display:inline-block;padding:8px 16px;border-radius:8px;border:1px solid var(--navy);background:var(--navy);color:#fff;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}
+button:hover,.btn:hover{background:var(--navy-dark);border-color:var(--navy-dark);color:#fff}
+button.secondary,.btn.secondary{background:#fff;color:var(--navy)}button.secondary:hover,.btn.secondary:hover{background:var(--soft);color:var(--navy)}
+button.danger{background:#fff;color:#b42318;border-color:#b42318}button.danger:hover{background:#fde2e1;color:#8a1c14}
+form.inline{display:inline}.thumb{width:192px;height:108px;object-fit:cover;border-radius:8px;background:var(--line);display:block}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:13px;background:var(--soft)}.badge.ok{background:#d7f0dc;color:#14532d}.badge.warn{background:#fdecc8;color:#7a4b00}.badge.err{background:#fde2e1;color:#8a1c14}
+.muted{color:var(--muted)}.flash{background:#fff1ec;border:1px solid var(--coral);padding:10px 14px;border-radius:10px;margin-bottom:16px}
+.slide.off{opacity:.55}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}.grid img,.grid video{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#000}
+details.opts{border:1px solid var(--line);border-radius:10px;padding:4px 12px 12px;margin-top:16px}details.opts summary{cursor:pointer;font-weight:700;padding:8px 0}.field[hidden]{display:none}
 .code{font-family:ui-monospace,monospace;font-size:22px;letter-spacing:3px;text-transform:uppercase}
+.login-mark{display:flex;justify-content:center;margin:48px 0 8px}.login-mark svg{width:64px;height:64px}
 `;
 
-export function layout(opts: { title: string; user?: SessionUser | null; body: Raw; flash?: string | null; refresh?: number }): string {
-  const nav = opts.user
-    ? html`<header><span class="org">${opts.user.orgName}</span><a href="/presentations">Presentaties</a><a href="/media">Media</a>${opts.user.role === "admin" ? html`<a href="/players">Spelers</a><a href="/settings">Huisstijl</a><a href="/users">Gebruikers</a>` : ""}${opts.user.platformAdmin ? html`<a href="/platform">Platform</a>` : ""}<a href="/account">Account</a>
-        <form class="inline" method="post" action="/logout"><button class="secondary" type="submit">Uitloggen</button></form></header>`
-    : html`<header><span class="org">Signage</span></header>`;
+const NAV: { href: string; label: string; admin?: boolean }[] = [
+  { href: "/presentations", label: "Presentaties" },
+  { href: "/media", label: "Media" },
+  { href: "/players", label: "Spelers", admin: true },
+  { href: "/settings", label: "Huisstijl", admin: true },
+  { href: "/users", label: "Gebruikers", admin: true },
+];
+
+const navLink = (href: string, label: string, path: string) =>
+  html`<a href="${href}"${path === href || path.startsWith(href + "/") ? raw(' aria-current="page"') : ""}>${label}</a>`;
+
+export function layout(opts: { title: string; user?: SessionUser | null; body: Raw; flash?: string | null; refresh?: number; path?: string }): string {
+  const path = opts.path ?? "";
+  const brand = html`<a class="brand" href="/" aria-label="${BRAND.name}, naar de startpagina">${raw(LOGO_MARK_SVG)}<span>${BRAND.name}</span></a>`;
+  const user = opts.user;
+  const nav = user
+    ? html`<header>${brand}<span class="org">${user.orgName}</span><nav>${NAV.filter((n) => !n.admin || user.role === "admin").map((n) => navLink(n.href, n.label, path))}${user.platformAdmin ? navLink("/platform", "Platform", path) : ""}${navLink("/account", "Account", path)}
+        <form class="inline" method="post" action="/logout"><button class="secondary" type="submit">Uitloggen</button></form></nav></header>`
+    : html`<header>${brand}</header>`;
   return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-${opts.refresh ? `<meta http-equiv="refresh" content="${opts.refresh}">` : ""}<title>${escapeHtml(opts.title)} · Signage</title><style>${css}</style></head>
+${opts.refresh ? `<meta http-equiv="refresh" content="${opts.refresh}">` : ""}<title>${escapeHtml(opts.title)} · ${BRAND.name}</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="64x64"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#ffffff">
+<style>${css}</style></head>
 <body>${nav}<main>${opts.flash ? html`<div class="flash">${opts.flash}</div>` : ""}${opts.body}</main></body></html>`;
 }

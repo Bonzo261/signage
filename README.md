@@ -1,6 +1,8 @@
-# Signage
+<img src="docs/brand/dialoop-logo.svg" width="72" alt="">
 
-Een eenvoudig signage-systeem voor een tv aan de muur: een **beheerserver** waarin je dia's maakt,
+# Dialoop
+
+Dialoop is een eenvoudig signage-systeem voor een tv aan de muur: een **beheerserver** waarin je dia's maakt,
 en een **Raspberry Pi Zero 2 W** achter de tv die ze afspeelt. Gemaakt voor een zwemschool, en
 geschikt voor meerdere organisaties op één server.
 
@@ -175,3 +177,11 @@ Tests: `cd player && python3 -m unittest discover -s tests -t .`
 - Een kant-en-klaar SD-kaart-image (pi-gen/sdm) in plaats van Pi OS Lite plus het installatiecommando.
 - Wachtwoord vergeten per e-mail (nu: een beheerder maakt een nieuw account of tijdelijk wachtwoord aan).
 - Overgangen anders dan fade, geluid bij video's.
+
+## Naam en logo
+
+Het product heet **Dialoop**: dia's die in een lus draaien. Het beeldmerk is een D getekend als pijl-lus met een
+afspeelknop erin, in donkerblauw `#1b2a6b` en koraal `#ff6b4a`. Het bronbestand staat in
+[docs/brand/dialoop-logo.svg](docs/brand/dialoop-logo.svg); de server maakt daaruit `/favicon.svg`, `/favicon.ico`
+en `/apple-touch-icon.png` (zie `server/src/brand.ts`). Dit is de huisstijl van de software zelf. De huisstijl van een
+organisatie (kleuren en logo op de dia's) stel je per organisatie in bij **Huisstijl**.
