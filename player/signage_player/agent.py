@@ -361,7 +361,7 @@ class Player:
         m = self.manifest
         if not m:
             return
-        self.mpv.configure_clock(m["clock"]["enabled"], m["clock"]["position"])
+        self.mpv.configure_clock(m["clock"]["enabled"], m["clock"]["position"], [c["sha256"] for c in m["clips"] if c.get("footer")])
         if m["version"] != self.playing_version:
             files = [str(self.clips_dir / f"{c['sha256']}.mp4") for c in m["clips"]]
             files = [f for f in files if Path(f).exists()]

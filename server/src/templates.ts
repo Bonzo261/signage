@@ -256,6 +256,11 @@ export const STYLE_FIELDS: readonly FieldDef[] = pageStyleFields;
 const STYLE_NAMES = new Set(STYLE_FIELDS.map((f) => f.name));
 export const isStyleField = (f: FieldDef) => STYLE_NAMES.has(f.name);
 
+/** Heeft een dia met deze (al opgeloste) velden de balk onderin? Daar kan de klok van de speler in. */
+export function hasFooter(def: TemplateDef, fields: SlideFields): boolean {
+  return def.fields.includes(footerBar) && pick(fields, footerBar) === "ja";
+}
+
 /**
  * De velden waarmee een dia wordt gemaakt: wat de dia zelf invult, en voor opmaakvelden die de
  * dia niet zelf kiest de standaard uit de huisstijl. Een afhankelijk veld (bijv. de kleur bij

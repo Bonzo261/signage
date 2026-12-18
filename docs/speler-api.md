@@ -36,8 +36,8 @@ Gekoppeld:
   "timezone": "Europe/Amsterdam",
   "version": "3f2a…",
   "urgent": false,
-  "clips": [{"id": "…", "sha256": "…", "durationMs": 10000, "url": "/api/player/clips/<sha256>.mp4"}],
-  "clock": {"enabled": true, "position": "top-right"},
+  "clips": [{"id": "…", "sha256": "…", "durationMs": 10000, "url": "/api/player/clips/<sha256>.mp4", "footer": true}],
+  "clock": {"enabled": true, "position": "footer"},
   "schedule": {"on": "07:00", "off": "21:30", "days": [1, 2, 3, 4, 5, 6, 7]},
   "agent": {"version": "…", "sha256": "…", "url": "/install/player.tar.gz"}
 }
@@ -48,7 +48,9 @@ Gekoppeld:
   `urgent` true is (spoedmelding) of net false werd: schakel dan meteen om.
 - `schedule`: tussen `on` en `off` op de genoemde dagen (1 = maandag) hoort de tv aan te staan; daarbuiten
   in standby. `null` = altijd aan. Tijden in `timezone`.
-- `clock`: toon een klok in die hoek als `enabled`.
+- `clock`: toon een klok als `enabled`. `position` is een hoek (`top-left`, `top-right`, `bottom-left`,
+  `bottom-right`) of `footer`: midden in de blauwe balk onderin de dia (1920x1080: balk van y 960 tot 1080),
+  wit zonder rand. Dat geldt voor clips met `"footer": true`; op een clip zonder balk staat de klok rechtsonder.
 - `agent` is de spelersoftware voor Linux. Andere spelers negeren dit veld.
 - `401`: de server kent het geheim niet meer (bijvoorbeeld ontkoppeld). Meld opnieuw aan.
 

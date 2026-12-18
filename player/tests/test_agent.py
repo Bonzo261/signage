@@ -52,8 +52,8 @@ class FakeServer(BaseHTTPRequestHandler):
                     "name": "Tv",
                     "timezone": "Europe/Amsterdam",
                     "version": "v1",
-                    "clips": [{"id": "s1", "sha256": CLIP_SHA, "durationMs": 3000, "url": f"/api/player/clips/{CLIP_SHA}.mp4"}],
-                    "clock": {"enabled": True, "position": "top-left"},
+                    "clips": [{"id": "s1", "sha256": CLIP_SHA, "durationMs": 3000, "url": f"/api/player/clips/{CLIP_SHA}.mp4", "footer": True}],
+                    "clock": {"enabled": True, "position": "footer"},
                     "schedule": {"on": "07:00", "off": "21:00", "days": [1, 2, 3, 4, 5, 6, 7]},
                 },
             )
@@ -86,8 +86,8 @@ class FakeMpv:
     def set_pause(self, paused):
         self.calls.append(("pause", paused))
 
-    def configure_clock(self, enabled, position):
-        self.calls.append(("clock", enabled, position))
+    def configure_clock(self, enabled, position, footer_clips=None):
+        self.calls.append(("clock", enabled, position, tuple(footer_clips or ())))
 
 
 class FakeCec:
@@ -128,7 +128,8 @@ class AgentTest(unittest.TestCase):
         clip_file = Path(self.tmp.name) / "clips" / f"{CLIP_SHA}.mp4"
         self.assertEqual(clip_file.read_bytes(), CLIP)
         self.assertIn(("loadfile", str(clip_file), "replace"), self.mpv.calls)
-        self.assertIn(("clock", True, "top-left"), self.mpv.calls)
+        # Klok in de balk: de speler weet welke clips die balk hebben.
+        self.assertIn(("clock", True, "footer", (CLIP_SHA,)), self.mpv.calls)
 
         # Status naar de server: welke clip er speelt en hoeveel er binnen zijn.
         self.mpv.props.update({"idle-active": False, "path": str(clip_file)})
