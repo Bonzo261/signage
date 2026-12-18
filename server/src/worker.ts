@@ -3,9 +3,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { sha256 } from "./auth.js";
 import { createPool, type Db } from "./db.js";
-import { pngToClip, probeVideo, renderHash, renderSlidePng, videoFrame, videoToClip } from "./render.js";
+import { pngToClip, probeVideo, renderHash, renderSlidePng, videoFrame, videoInFrameClip, videoToClip, type VideoFit } from "./render.js";
 import { clipPath, ensureDirs, mediaPath, previewPath, writeAtomic } from "./storage.js";
-import { getTemplate, type ResolvedImages } from "./templates.js";
+import { getTemplate, pick, type ResolvedImages } from "./templates.js";
 
 type MediaRow = { id: string; stored_name: string; mime: string; sha256: string; duration_ms: number | null };
 
@@ -54,8 +54,8 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
     const def = getTemplate(slide.template);
     let durationS: number = slide.duration_s ?? org.default_duration_s;
 
-    // Video-dia: de clip komt uit de geüploade video, standaard zo lang als die video.
-    const videoField = def.video ? def.fields.find((f) => f.kind === "video") : undefined;
+    // Dia met video (over het hele scherm of in een kader): standaard zo lang als die video.
+    const videoField = def.fields.find((f) => f.kind === "video");
     const video = videoField ? await loadMedia(db, slide.org_id, slide.fields[videoField.name], "video") : null;
     let videoMs = 0;
     if (video) {
@@ -89,10 +89,25 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
     }
 
     let clip: Buffer;
-    if (video) {
+    const fitField = def.fields.find((f) => f.name === "fit" && f.kind === "select");
+    const fit = fitField ? pick(slide.fields, fitField) : "vullen";
+    if (video && def.video) {
       const input = mediaPath(video.stored_name);
-      await writeAtomic(previewPath(slide.id), await videoFrame(input, videoMs));
-      clip = await videoToClip(input, durationS);
+      const opts = { fit: fit as VideoFit, color: brand.primary };
+      await writeAtomic(previewPath(slide.id), await videoFrame(input, videoMs, opts));
+      clip = await videoToClip(input, durationS, opts);
+    } else if (video && def.videoFrame) {
+      // Video in een kader: de dia met een beeld uit de video als voorbeeld, en de video speelt
+      // in de clip precies binnen de rand van het kader.
+      const input = mediaPath(video.stored_name);
+      const frame = await videoFrame(input, videoMs);
+      images[videoField!.name] = `data:image/png;base64,${frame.toString("base64")}`;
+      const png = await renderSlidePng(slide.template, slide.fields, images, brand);
+      await writeAtomic(previewPath(slide.id), png);
+      clip = await videoInFrameClip(png, input, def.videoFrame(slide.fields), durationS, {
+        fit: fit === "passend" ? "kleur" : "vullen",
+        color: brand.primary,
+      });
     } else {
       const png = await renderSlidePng(slide.template, slide.fields, images, brand);
       await writeAtomic(previewPath(slide.id), png);

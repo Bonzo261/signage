@@ -7,13 +7,13 @@ import { promisify } from "node:util";
 import { Resvg } from "@resvg/resvg-js";
 import satori from "satori";
 import { sha256 } from "./auth.js";
-import { HEIGHT, WIDTH, getTemplate, type Brand, type ResolvedImages, type SlideFields } from "./templates.js";
+import { HEIGHT, WIDTH, getTemplate, h, type Brand, type El, type FrameBox, type ResolvedImages, type SlideFields } from "./templates.js";
 
 const run = promisify(execFile);
 const require = createRequire(import.meta.url);
 
 /** Verhoog dit als de opmaak of de clip-instellingen veranderen, zodat alle dia's opnieuw renderen. */
-export const RENDER_VERSION = 1;
+export const RENDER_VERSION = 2;
 export const FPS = 30;
 const FADE_S = 0.5;
 
@@ -34,15 +34,23 @@ function loadFonts() {
   return fontsPromise;
 }
 
-export async function renderSlidePng(template: string, fields: SlideFields, images: ResolvedImages, brand: Brand): Promise<Buffer> {
-  const def = getTemplate(template);
+async function elToPng(el: El, width: number, height: number): Promise<Buffer> {
   // satori verwacht React-elementen; ons eigen El-formaat heeft dezelfde vorm.
-  const svg = await satori(def.build(fields, images, brand) as unknown as Parameters<typeof satori>[0], {
-    width: WIDTH,
-    height: HEIGHT,
-    fonts: await loadFonts(),
-  });
-  return Buffer.from(new Resvg(svg, { fitTo: { mode: "width", value: WIDTH } }).render().asPng());
+  const svg = await satori(el as unknown as Parameters<typeof satori>[0], { width, height, fonts: await loadFonts() });
+  return Buffer.from(new Resvg(svg, { fitTo: { mode: "width", value: width } }).render().asPng());
+}
+
+export async function renderSlidePng(template: string, fields: SlideFields, images: ResolvedImages, brand: Brand): Promise<Buffer> {
+  return elToPng(getTemplate(template).build(fields, images, brand), WIDTH, HEIGHT);
+}
+
+/** Zwart vlak met een wit (afgerond) vlak erin: bepaalt welk deel van de video zichtbaar is. */
+function maskPng(box: FrameBox): Promise<Buffer> {
+  return elToPng(
+    h("div", { display: "flex", width: box.w, height: box.h, backgroundColor: "#000000" }, h("div", { display: "flex", width: box.w, height: box.h, borderRadius: box.radius, backgroundColor: "#ffffff" })),
+    box.w,
+    box.h,
+  );
 }
 
 /**
@@ -105,28 +113,96 @@ export async function probeVideo(file: string): Promise<{ durationMs: number; wi
   }
 }
 
+export type VideoFit = "vullen" | "vervaagd" | "kleur" | "zwart";
+
 /**
- * Zet een geüploade video om naar een clip voor de speler: 1920x1080 (met zwarte randen als
- * de verhouding anders is), 30 fps, H.264 zonder geluid, met fade, `durationS` seconden lang
- * (een kortere video wordt herhaald).
+ * ffmpeg-filter dat een video op `w`x`h` brengt. "vullen" snijdt de randen weg zodat er geen
+ * balken zijn; "vervaagd" zet de video passend over een vergrote, vage kopie van zichzelf;
+ * "kleur" en "zwart" zetten hem passend op een egale kleur.
  */
-export async function videoToClip(input: string, durationS: number): Promise<Buffer> {
+export function fitFilter(fit: VideoFit, w: number, h: number, color: string, input = "0:v", output = "fit"): string {
+  const fitted = `scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1`;
+  switch (fit) {
+    case "vullen":
+      return `[${input}]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1[${output}]`;
+    case "vervaagd":
+      return (
+        `[${input}]split[bga][fga];` +
+        `[bga]scale=${Math.round(w / 4)}:${Math.round(h / 4)}:force_original_aspect_ratio=increase,crop=${Math.round(w / 4)}:${Math.round(h / 4)},boxblur=12:2,eq=brightness=-0.12,scale=${w}:${h},setsar=1[bgb];` +
+        `[fga]${fitted}[fgb];[bgb][fgb]overlay=(W-w)/2:(H-h)/2[${output}]`
+      );
+    default:
+      return `[${input}]${fitted},pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:color=${fit === "zwart" ? "black" : color.replace("#", "0x")}[${output}]`;
+  }
+}
+
+const videoArgs = (durationS: number, output: string) => [
+  "-t", durationS.toFixed(2),
+  "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+  "-profile:v", "high", "-level", "4.1", "-r", String(FPS),
+  "-movflags", "+faststart", "-an",
+  output,
+];
+
+const fadeFilter = (durationS: number) =>
+  `fade=t=in:st=0:d=${FADE_S},fade=t=out:st=${Math.max(0, durationS - FADE_S).toFixed(2)}:d=${FADE_S}`;
+
+/**
+ * Zet een geüploade video om naar een clip voor de speler: 1920x1080 volgens `fit`, 30 fps,
+ * H.264 zonder geluid, met fade, `durationS` seconden lang (een kortere video wordt herhaald).
+ */
+export async function videoToClip(input: string, durationS: number, opts: { fit?: VideoFit; color?: string } = {}): Promise<Buffer> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "signage-video-"));
   try {
     const output = path.join(dir, "clip.mp4");
-    const fade = `fade=t=in:st=0:d=${FADE_S},fade=t=out:st=${Math.max(0, durationS - FADE_S).toFixed(2)}:d=${FADE_S}`;
+    const graph = `${fitFilter(opts.fit ?? "vullen", WIDTH, HEIGHT, opts.color ?? "#000000")};[fit]fps=${FPS},${fadeFilter(durationS)},format=yuv420p[out]`;
+    await run(
+      "ffmpeg",
+      // Herhalen als de dia langer moet duren dan de video zelf.
+      ["-y", "-loglevel", "error", "-stream_loop", "-1", "-i", input, "-filter_complex", graph, "-map", "[out]", ...videoArgs(durationS, output)],
+      { maxBuffer: 1024 * 1024 },
+    );
+    return await fs.readFile(output);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Laat een video spelen binnen een kader op een opgemaakte dia. `slide` is de dia als PNG,
+ * `box` de binnenkant van het kader. De video vult het kader (of past erin met `color`
+ * eromheen) en krijgt dezelfde afgeronde hoeken.
+ */
+export async function videoInFrameClip(
+  slide: Buffer,
+  input: string,
+  box: FrameBox,
+  durationS: number,
+  opts: { fit: "vullen" | "kleur"; color: string },
+): Promise<Buffer> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "signage-frame-"));
+  try {
+    const base = path.join(dir, "slide.png");
+    const mask = path.join(dir, "mask.png");
+    const output = path.join(dir, "clip.mp4");
+    await fs.writeFile(base, slide);
+    await fs.writeFile(mask, await maskPng(box));
+    const graph = [
+      fitFilter(opts.fit, box.w, box.h, opts.color, "1:v", "vid"),
+      `[2:v]format=gray[mask]`,
+      `[vid]fps=${FPS},format=yuv420p[vidf]`,
+      `[vidf][mask]alphamerge[clip]`,
+      `[0:v][clip]overlay=${box.x}:${box.y}:format=auto,${fadeFilter(durationS)},format=yuv420p[out]`,
+    ].join(";");
     await run(
       "ffmpeg",
       [
         "-y", "-loglevel", "error",
-        // Herhalen als de dia langer moet duren dan de video zelf.
+        "-loop", "1", "-framerate", String(FPS), "-i", base,
         "-stream_loop", "-1", "-i", input,
-        "-t", durationS.toFixed(2),
-        "-vf", `scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=decrease,pad=${WIDTH}:${HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${FPS},${fade},format=yuv420p`,
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
-        "-profile:v", "high", "-level", "4.1",
-        "-movflags", "+faststart", "-an",
-        output,
+        "-loop", "1", "-framerate", String(FPS), "-i", mask,
+        "-filter_complex", graph, "-map", "[out]",
+        ...videoArgs(durationS, output),
       ],
       { maxBuffer: 1024 * 1024 },
     );
@@ -136,12 +212,16 @@ export async function videoToClip(input: string, durationS: number): Promise<Buf
   }
 }
 
-/** Eén beeld uit de video (na 1 seconde, of het eerste beeld bij kortere video's) als PNG. */
-export async function videoFrame(input: string, durationMs: number): Promise<Buffer> {
+/**
+ * Eén beeld uit de video (na 1 seconde, of het eerste beeld bij kortere video's) als PNG.
+ * Zonder `fit` op het eigen formaat (om in een kader te zetten), anders op 1920x1080.
+ */
+export async function videoFrame(input: string, durationMs: number, fit?: { fit: VideoFit; color: string }): Promise<Buffer> {
   const at = durationMs > 2000 ? "1" : "0";
+  const graph = fit ? fitFilter(fit.fit, WIDTH, HEIGHT, fit.color) : "[0:v]null[fit]";
   const { stdout } = await run(
     "ffmpeg",
-    ["-loglevel", "error", "-ss", at, "-i", input, "-frames:v", "1", "-vf", `scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=decrease,pad=${WIDTH}:${HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=black`, "-f", "image2pipe", "-c:v", "png", "-"],
+    ["-loglevel", "error", "-ss", at, "-i", input, "-frames:v", "1", "-filter_complex", graph, "-map", "[fit]", "-f", "image2pipe", "-c:v", "png", "-"],
     { encoding: "buffer", maxBuffer: 50 * 1024 * 1024 },
   );
   return stdout as unknown as Buffer;
