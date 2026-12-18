@@ -13,7 +13,7 @@ import { MAX_VIDEO_BYTES, storeUpload } from "../media.js";
 import { mediaPath, previewPath } from "../storage.js";
 import { STYLE_FIELDS, getTemplate, isStyleField, pick, resolveFields, templates, type FieldDef, type FieldGroup } from "../templates.js";
 import { html, raw } from "../views.js";
-import { renderSlidePng } from "../render.js";
+import { renderSlidePng, videoFrame, type VideoFit } from "../render.js";
 import { dataUri, loadMedia } from "../worker.js";
 import { ADMIN_ONLY_PREFIXES, go, send, uuid } from "./common.js";
 import { previewRoutes } from "./preview.js";
@@ -28,6 +28,36 @@ declare module "fastify" {
 }
 
 const DAY_NAMES = ["ma", "di", "wo", "do", "vr", "za", "zo"];
+
+/**
+ * Werkt het voorbeeld bij terwijl je typt of iets kiest, zonder op te slaan: het formulier gaat
+ * (na een korte pauze) naar data-live-url, en het plaatje dat terugkomt vervangt het voorbeeld.
+ */
+const LIVE_SCRIPT = `document.addEventListener("DOMContentLoaded", () => {
+  const form = document.querySelector("form[data-live-url]");
+  if (!form) return;
+  const img = document.getElementById("live-img");
+  const note = document.getElementById("live-note");
+  let timer, seq = 0, url;
+  const update = async () => {
+    const n = ++seq;
+    note.textContent = "Voorbeeld bijwerken…";
+    try {
+      const res = await fetch(form.dataset.liveUrl, { method: "POST", body: new URLSearchParams(new FormData(form)) });
+      if (n !== seq) return;
+      if (!res.ok) { note.textContent = "Voorbeeld kon niet worden gemaakt."; return; }
+      const blob = await res.blob();
+      if (url) URL.revokeObjectURL(url);
+      url = URL.createObjectURL(blob);
+      img.src = url;
+      note.textContent = form.dataset.liveNote;
+    } catch { if (n === seq) note.textContent = "Geen verbinding met de server."; }
+  };
+  const later = () => { clearTimeout(timer); timer = setTimeout(update, 350); };
+  form.addEventListener("input", later);
+  form.addEventListener("change", later);
+  if (form.dataset.liveNow) update();
+});`;
 
 /** Verbergt opties die bij de huidige keuze niet van toepassing zijn (bijv. kleuren bij een foto als achtergrond). */
 const SHOW_IF_SCRIPT = `(() => {
@@ -330,6 +360,50 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     return fields;
   }
 
+  /**
+   * Maakt een voorbeeld van een dia zonder iets op te slaan. `own` zijn de velden van de dia;
+   * `style` de standaardopmaak (standaard die van de organisatie). Bij een video een beeld uit
+   * die video, zoals de worker dat ook doet.
+   */
+  async function previewPng(orgId: string, template: string, own: Record<string, string>, style?: Record<string, string>): Promise<Buffer> {
+    const org = (await db.query("SELECT * FROM organizations WHERE id = $1", [orgId])).rows[0];
+    const def = getTemplate(template);
+    const fields = resolveFields(def, style ?? org.slide_style, own);
+    const logo = await loadMedia(db, orgId, org.logo_media_id);
+    const brand = { orgName: org.name, primary: org.brand_primary, accent: org.brand_accent, logo: logo ? await dataUri(logo) : null };
+    const images: Record<string, string | null> = {};
+    for (const f of def.fields.filter((f) => f.kind === "image")) {
+      const m = await loadMedia(db, orgId, fields[f.name]);
+      images[f.name] = m ? await dataUri(m) : null;
+    }
+    const videoField = def.fields.find((f) => f.kind === "video");
+    const video = videoField ? await loadMedia(db, orgId, fields[videoField.name], "video") : null;
+    if (video) {
+      const input = mediaPath(video.stored_name);
+      const ms = video.duration_ms ?? 0;
+      if (def.video) {
+        const fitField = def.fields.find((f) => f.name === "fit");
+        return videoFrame(input, ms, { fit: (fitField ? pick(fields, fitField) : "vullen") as VideoFit, color: brand.primary });
+      }
+      images[videoField!.name] = `data:image/png;base64,${(await videoFrame(input, ms)).toString("base64")}`;
+    }
+    return renderSlidePng(template, fields, images, brand);
+  }
+
+  const STYLE_SAMPLE = { title: "Voorbeeld", body: "Zo zien je dia's eruit met deze opmaak.\nPer dia kun je nog afwijken." };
+
+  app.post<{ Params: { id: string } }>("/slides/:id/live-preview.png", async (req, reply) => {
+    const s = await loadSlide(req, req.params.id);
+    if (!s) return reply.code(404).send("Niet gevonden");
+    const own = await parseFields(getTemplate(s.template).fields, req.body as Record<string, string>, req.user!.orgId, true);
+    return reply.type("image/png").header("cache-control", "no-store").send(await previewPng(req.user!.orgId, s.template, own));
+  });
+
+  app.post("/settings/live-preview.png", async (req, reply) => {
+    const style = await parseFields(STYLE_FIELDS, req.body as Record<string, string>, req.user!.orgId, false);
+    return reply.type("image/png").header("cache-control", "no-store").send(await previewPng(req.user!.orgId, "info", STYLE_SAMPLE, style));
+  });
+
   // ---------- Dia's ----------
 
   async function loadSlide(req: FastifyRequest, id: string) {
@@ -363,7 +437,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       s.label,
       html`<p><a href="/presentations/${s.presentation_id}">← ${s.presentation_name}</a></p><h1>${s.label}</h1>
       <div class="row" style="align-items:flex-start">
-        <form class="card grow" method="post" action="/slides/${s.id}">
+        <form class="card grow" method="post" action="/slides/${s.id}" data-live-url="/slides/${s.id}/live-preview.png" data-live-note="Voorbeeld van je wijzigingen. Klik op Opslaan om ze op de tv te zetten." ${s.render_status === "done" ? "" : raw("data-live-now")}>
           <label><input type="checkbox" name="enabled" value="1" ${s.enabled ? raw("checked") : ""}> Deze dia staat aan</label>
           <label for="label">Naam (alleen voor jezelf)</label><input id="label" type="text" name="label" value="${s.label}" required>
           ${group("inhoud").map(field)}
@@ -380,14 +454,13 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <div class="help">Geen dagen aangevinkt = elke dag. Tijden leeg = de hele dag. Bijvoorbeeld: Aquavitaal alleen op ma en vr van 08:00 tot 11:00.</div>
           <label for="dur">Duur in seconden</label><input id="dur" type="number" name="duration_s" min="3" max="600" value="${s.duration_s ?? ""}" placeholder="${def.video ? "lengte van de video" : def.videoFrame && s.fields.video ? "lengte van de video" : `${s.default_duration_s} (standaard)`}">
           <p><button type="submit">Opslaan</button></p>
-          <script>${raw(SHOW_IF_SCRIPT)}</script>
+          <script>${raw(SHOW_IF_SCRIPT)}${raw(LIVE_SCRIPT)}</script>
         </form>
-        <div class="card" style="width:420px"><strong>Voorbeeld</strong><img src="/slides/${s.id}/preview.png?v=${s.render_hash ?? "none"}" alt="" style="width:100%;margin-top:8px;border-radius:6px;background:#dde3ea">
-          <div class="muted">${s.render_status === "done" ? "Actueel" : s.render_status === "error" ? html`Fout: ${s.render_error}` : "Wordt bijgewerkt na opslaan…"}</div></div>
+        <div class="card live-preview"><strong>Voorbeeld</strong><img id="live-img" src="/slides/${s.id}/preview.png?v=${s.render_hash ?? "none"}" alt="" style="width:100%;margin-top:8px;border-radius:6px;background:#dde3ea">
+          <div class="muted" id="live-note">${s.render_status === "done" ? "Zo staat de dia nu op de tv. Wijzigingen zie je hier direct." : s.render_status === "error" ? html`Fout: ${s.render_error}` : "De versie voor de tv wordt gemaakt…"}</div></div>
       </div>
       <p class="row"><form class="inline" method="post" action="/slides/${s.id}/duplicate"><button class="secondary" type="submit">Dupliceren</button></form>
         <form class="inline" method="post" action="/slides/${s.id}/delete" onsubmit="return confirm('Dia verwijderen?')"><button class="danger" type="submit">Dia verwijderen</button></form></p>`,
-      s.render_status === "pending" || s.render_status === "rendering" ? 5 : undefined,
     );
   });
 
@@ -604,16 +677,16 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         <p><button type="submit">Opslaan</button></p><p class="muted">Na opslaan worden alle dia's opnieuw gemaakt met de nieuwe huisstijl.</p></form>
       <h2>Opmaak van dia's</h2>
       <div class="row" style="align-items:flex-start">
-        <form class="card grow" method="post" action="/settings/style">
+        <form class="card grow" method="post" action="/settings/style" data-live-url="/settings/live-preview.png" data-live-note="Voorbeeld van je keuzes. Klik op Opmaak opslaan om ze te gebruiken.">
           <div class="help">Dit is de standaard voor alle dia's. Per dia kun je in de editor nog afwijken; staat een dia op "Zoals bij Huisstijl", dan volgt hij wat je hier kiest.</div>
           <details class="opts" open><summary>Achtergrond</summary>${STYLE_FIELDS.filter((f) => f.group === "achtergrond").map((f) => fieldInput(f, org.slide_style[f.name] ?? "", media))}</details>
           <details class="opts" open><summary>Kaders en opmaak</summary>${STYLE_FIELDS.filter((f) => f.group === "opmaak").map((f) => fieldInput(f, org.slide_style[f.name] ?? "", media))}</details>
           <p><button type="submit">Opmaak opslaan</button></p>
-          <script>${raw(SHOW_IF_SCRIPT)}</script>
+          <script>${raw(SHOW_IF_SCRIPT)}${raw(LIVE_SCRIPT)}</script>
         </form>
-        <div class="card" style="width:420px"><strong>Voorbeeld</strong>
-          <img src="/settings/style-preview.png?v=${sha256(JSON.stringify([org.slide_style, org.brand_primary, org.brand_accent, org.logo_media_id, org.name]))}" alt="" style="width:100%;margin-top:8px;border-radius:6px;background:#dde3ea">
-          <div class="muted">Een informatiedia met deze opmaak.</div></div>
+        <div class="card live-preview"><strong>Voorbeeld</strong>
+          <img id="live-img" src="/settings/style-preview.png?v=${sha256(JSON.stringify([org.slide_style, org.brand_primary, org.brand_accent, org.logo_media_id, org.name]))}" alt="" style="width:100%;margin-top:8px;border-radius:6px;background:#dde3ea">
+          <div class="muted" id="live-note">Een informatiedia met deze opmaak. Wijzigingen zie je hier direct.</div></div>
       </div>`,
     );
   });
@@ -648,21 +721,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   });
 
   app.get("/settings/style-preview.png", async (req, reply) => {
-    const { rows } = await db.query("SELECT * FROM organizations WHERE id = $1", [req.user!.orgId]);
-    const org = rows[0];
-    const logo = await loadMedia(db, org.id, org.logo_media_id);
-    const bg = await loadMedia(db, org.id, org.slide_style.bg_image);
-    const def = getTemplate("info");
-    const fields = resolveFields(def, org.slide_style, {
-      title: "Voorbeeld",
-      body: "Zo zien je dia's eruit met deze opmaak.\nPer dia kun je nog afwijken.",
-    });
-    const png = await renderSlidePng(def.id, fields, { bg_image: bg ? await dataUri(bg) : null }, {
-      orgName: org.name,
-      primary: org.brand_primary,
-      accent: org.brand_accent,
-      logo: logo ? await dataUri(logo) : null,
-    });
+    const png = await previewPng(req.user!.orgId, "info", STYLE_SAMPLE);
     return reply.type("image/png").header("cache-control", "private, max-age=86400").send(png);
   });
 
