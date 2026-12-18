@@ -17,7 +17,12 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
 ## Hoe het werkt
 
 - **Dia's uit sjablonen.** De beheerder kiest een sjabloon (Informatie, Lijst of data, Foto, Mededeling,
-  Kader met foto of video, Nieuws (RSS-feed), Video) en vult tekst, datums en foto's in. Kleuren en logo komen uit de huisstijl.
+  Kader met foto of video, Nieuws (RSS-feed), Weer, Video) en vult tekst, datums en foto's in. Kleuren,
+  logo en lettertypen komen uit de huisstijl.
+- **Lettertypen bij Huisstijl.** Kies een lettertype voor koppen en een voor tekst uit elf meegeleverde
+  (Inter, Roboto, Open Sans, Lato, Montserrat, Poppins, Nunito, Oswald, Space Grotesk, Merriweather,
+  Playfair Display), of upload een eigen lettertype (TTF, OTF of WOFF) bij Media. Redacteuren kunnen per
+  dia geen ander lettertype kiezen.
 - **Opmaak bij Huisstijl, afwijken per dia.** Bij *Huisstijl* stel je onder *Opmaak van dia's* de
   standaard voor alle dia's in, met een voorbeeld. In de editor staat elke opmaakkeuze op "Zoals bij
   Huisstijl"; kies je daar iets anders, dan wijkt alleen die dia af. Het voorbeeld naast de editor
@@ -48,6 +53,13 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   nieuws is, krijgt de tv een nieuwe clip. Lukt ophalen niet, dan blijft de vorige versie staan met een
   melding in beheer. Feeds op interne adressen (localhost, 10.x, 192.168.x enz.) worden geweigerd,
   tenzij `FEED_ALLOW_PRIVATE=true` (voor een lokale installatie met een feed op het eigen netwerk).
+- **Weer.** Het sjabloon *Weer* toont het weer van nu en de verwachting voor de komende uren of dagen,
+  voor een plaats in Nederland (of coördinaten). De server zoekt de plaats op bij de PDOK Locatieserver en
+  haalt de verwachting bij [MET Norway](https://api.met.no/) (gratis, ook voor commercieel gebruik, met
+  bronvermelding op de dia), en ververst de dia elk uur, half uur of drie uur.
+- **Staande schermen.** Per presentatie kies je *liggend* of *staand* (tv rechtsom of linksom gedraaid).
+  Staande dia's worden 1080x1920 opgemaakt en gedraaid in een gewone 1920x1080-clip gezet, zodat elke
+  speler en hardwaredecoder ze aankan; de klok draait mee.
 - **Koppelen met een code.** Een nieuwe Pi toont een koppelcode op de tv. De beheerder voert die in bij
   *Spelers*, geeft de speler een naam en kiest een presentatie.
 - **Klok en tv aan/uit.** Per speler een optionele klok (getekend door mpv over de video; standaard midden
@@ -62,6 +74,17 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   organisatie een redacteur of beheerder toevoegen en zelf aanmelden open of dicht zetten.
 - **Status per speler.** Bij *Spelers* zie je welke dia nu op de tv staat (met voorbeeldplaatje), of de
   tv aan staat, het adres van de speler en meldingen zoals een mislukte download.
+- **Op afstand.** Per speler: schermafbeelding maken (wat er echt op de tv staat, met klok), speler
+  herstarten, apparaat opnieuw opstarten, clips opnieuw downloaden, en de tv nu aan of uit (tot het
+  volgende moment in het schema). De speler voert het binnen een halve minuut uit.
+- **Mail bij storing.** Gaat een scherm offline (binnen zijn tv-schema), dan krijgt de beheerder een
+  mail, en nog een als het weer online is. Nodig: `SMTP_URL` op de server.
+- **Zelfherstel.** De speler start mpv opnieuw als het niet reageert of het beeld stilstaat; systemd
+  herstart de hele speler als die vastloopt (watchdog), en op een Pi herstart de hardware-watchdog het
+  apparaat als dat helemaal hangt.
+- **API voor spoedmeldingen.** Bij *Koppelingen* maakt een beheerder een API-sleutel, waarmee een ander
+  systeem (kassa, planning, ontruimingsalarm) een spoedmelding start, met een bestaande dia of een eigen
+  tekst, en weer stopt. Zie de uitleg op die pagina.
 - **Automatisch bijwerken.** De spelersoftware zit in de server-image. Elke speler vergelijkt zijn versie
   met die van de server, werkt zichzelf bij (met controle van de checksum) en zet de vorige versie terug
   als de nieuwe drie keer niet start.
@@ -146,6 +169,9 @@ npm run typecheck
 | `PLATFORM_ADMINS` | leeg | E-mailadressen die het platform beheren: alle organisaties zien, aanmaken, aanmelden open/dicht |
 | `HOMEPAGE` | `true` | Publieke homepage op `/` voor wie niet is ingelogd; `false` = meteen het inlogscherm |
 | `CONTACT_EMAIL` | leeg | E-mailadres voor "Vraag een demo aan" en "Contact" op de homepage; leeg = geen contactknop |
+| `SMTP_URL` | leeg | Mailserver voor de melding "scherm offline", bijv. `smtps://gebruiker:wachtwoord@smtp.voorbeeld.nl:465`; leeg = geen mail |
+| `MAIL_FROM` | leeg | Afzender van die mail, bijv. `Dialoop <meldingen@voorbeeld.nl>` |
+| `WEATHER_USER_AGENT` | `Dialoop-signage/1.0 <PUBLIC_URL>` | Hoe de server zich bij MET Norway voorstelt (zij vragen een herkenbare naam met website of e-mailadres) |
 | `SECURE_COOKIES` | `false` | `true` achter HTTPS |
 | `TZ_DISPLAY` | `Europe/Amsterdam` | Tijdzone voor datums, weekdagen en tijden van dia's |
 | `PAIRING_CODE_TTL_MINUTES` | `15` | Geldigheid van een koppelcode |

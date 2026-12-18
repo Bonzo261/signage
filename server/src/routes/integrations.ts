@@ -15,7 +15,7 @@ export async function integrationRoutes(app: FastifyInstance, { db }: { db: Db }
     const base = config.publicUrl || `${req.protocol}://${req.headers.host}`;
     const when = (d: Date | null) => (d ? new Date(d).toLocaleString("nl-NL", { timeZone: config.timezone, dateStyle: "short", timeStyle: "short" }) : "nog nooit");
     const example = (body: string, path = "/api/v1/urgent"): Raw =>
-      html`<pre class="code">curl -X POST ${base}${path} \\
+      html`<pre class="snippet">curl -X POST ${base}${path} \\
   -H "Authorization: Bearer &lt;sleutel&gt;" \\
   -H "Content-Type: application/json" \\
   -d '${body}'</pre>`;
@@ -28,7 +28,7 @@ export async function integrationRoutes(app: FastifyInstance, { db }: { db: Db }
         Dat systeem gebruikt daarvoor een API-sleutel van deze organisatie.</p>
       ${created
         ? html`<div class="card" style="border:2px solid #1e8e3e"><strong>Sleutel "${created.name}" aangemaakt.</strong>
-            <p>Kopieer hem nu; hij wordt hierna niet meer getoond.</p><pre class="code">${created.key}</pre></div>`
+            <p>Kopieer hem nu; hij wordt hierna niet meer getoond.</p><pre class="snippet">${created.key}</pre></div>`
         : ""}
       <h2>API-sleutels</h2>
       ${keys.length

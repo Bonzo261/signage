@@ -5,6 +5,35 @@ Alle noemenswaardige wijzigingen in Dialoop staan hier, de nieuwste bovenaan. Ve
 `server/package.json` en `player/signage_player/__init__.py`, vul dit bestand aan en push een git-tag
 (`git tag v0.2.0 && git push --tags`). GitHub Actions maakt dan de server-image `:0.2.0` en `:0.2`.
 
+## [Nog niet uitgebracht]
+
+### Nieuw
+
+- **Lettertypen bij Huisstijl**: een lettertype voor koppen en een voor tekst, uit elf meegeleverde of
+  een eigen lettertype (TTF, OTF of WOFF) dat je bij Media uploadt. Redacteuren kunnen per dia geen ander
+  lettertype kiezen.
+- **Staande schermen**: per presentatie liggend, of staand met de tv rechtsom of linksom gedraaid. Staande
+  dia's worden 1080x1920 opgemaakt en gedraaid in een gewone 1920x1080-clip gezet; de klok draait mee.
+- **Weerdia**: het weer van nu en de verwachting voor de komende uren of dagen, voor een plaats in
+  Nederland (PDOK Locatieserver) met de verwachting van MET Norway. Ververst vanzelf.
+- **Op afstand** bij Spelers: schermafbeelding maken, tv nu aan of uit, clips opnieuw downloaden, speler
+  herstarten en apparaat opnieuw opstarten.
+- **Mail bij storing**: een mail als een scherm (binnen zijn tv-schema) offline gaat, en als het weer
+  online is.
+- **Zelfherstel op de speler**: mpv wordt opnieuw gestart als het niet reageert of het beeld stilstaat;
+  systemd-watchdog voor de speler en, op een Pi, de hardware-watchdog voor het hele apparaat.
+- **Koppelingen**: API-sleutels waarmee een ander systeem een spoedmelding start (met een bestaande dia
+  of een eigen tekst) en stopt, en de presentaties en schermen opvraagt.
+
+### Bijwerken
+
+- De database wordt bij het starten automatisch bijgewerkt (migraties 009 en 010). Alle dia's worden
+  één keer opnieuw gemaakt.
+- Nieuwe instellingen, optioneel: `SMTP_URL` en `MAIL_FROM` voor de mail bij storing, en
+  `WEATHER_USER_AGENT`.
+- Spelers werken zichzelf bij. *Apparaat opnieuw opstarten* en de watchdogs werken pas na het opnieuw
+  uitvoeren van `install.sh` op de speler; de rest werkt meteen.
+
 ## [0.2.0] - 2026-12-18
 
 ### Nieuw

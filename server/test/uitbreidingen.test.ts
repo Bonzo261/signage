@@ -287,7 +287,7 @@ describe("API voor spoedmeldingen", () => {
     expect(editor.body).toContain("API-sleutels");
 
     const created = await post(app, cookie, "/integrations", { name: "Alarm" });
-    const key = /<pre class="code">(dlp_[\w-]+)<\/pre>/.exec(created.body)?.[1];
+    const key = /<pre class="snippet">(dlp_[\w-]+)<\/pre>/.exec(created.body)?.[1];
     expect(key).toBeTruthy();
     const auth = { authorization: `Bearer ${key}` };
     const api = (method: "GET" | "POST" | "DELETE", url: string, payload?: object, headers: Record<string, string> = auth) =>

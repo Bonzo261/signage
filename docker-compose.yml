@@ -44,6 +44,8 @@ services:
       PLATFORM_ADMINS: ${PLATFORM_ADMINS:-}
       HOMEPAGE: ${HOMEPAGE:-true}
       CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       TZ_DISPLAY: Europe/Amsterdam
     volumes:
       - data:/data

@@ -1113,8 +1113,8 @@ const weer: TemplateDef = {
     const n = weather.now;
     const nowBlock = h(
       "div",
-      { display: "flex", alignItems: "center", flexShrink: 0, ...(t.portrait ? { marginBottom: 60 } : { flexBasis: "38%", marginRight: 60 }) },
-      icon(n.kind, n.night, t.portrait ? 260 : 280),
+      { display: "flex", alignItems: "center", flexShrink: 0, ...(t.portrait ? { marginBottom: 60 } : { flexBasis: "36%", marginRight: 50 }) },
+      icon(n.kind, n.night, t.portrait ? 260 : 300),
       h(
         "div",
         { display: "flex", flexDirection: "column", marginLeft: 36 },
@@ -1150,22 +1150,23 @@ const weer: TemplateDef = {
           ...items.map((x, i) =>
             h(
               "div",
-              { display: "flex", flexDirection: "column", alignItems: "center", flex: 1, padding: "8px 6px", borderLeft: i ? `2px solid ${t.line}` : "none" },
-              h("div", { display: "flex", fontSize: 38, fontWeight: 700, color: t.heading }, x.label),
-              icon(x.kind, x.night, 130),
-              h("div", { display: "flex", fontSize: 58, fontWeight: 700 }, x.main),
-              h("div", { display: "flex", fontSize: 32, color: t.muted, marginTop: 6 }, x.sub),
+              { display: "flex", flexDirection: "column", alignItems: "center", flex: 1, padding: "16px 6px", borderLeft: i ? `2px solid ${t.line}` : "none" },
+              h("div", { display: "flex", fontSize: 42, fontWeight: 700, color: t.heading }, x.label),
+              icon(x.kind, x.night, 170),
+              h("div", { display: "flex", fontSize: 68, fontWeight: 700 }, x.main),
+              h("div", { display: "flex", fontSize: 34, color: t.muted, marginTop: 8 }, x.sub),
             ),
           ),
         );
     const body = h(
       "div",
-      { display: "flex", flexDirection: t.portrait ? "column" : "row", alignItems: t.portrait ? "stretch" : "center" },
+      // Liggend: midden in de ruimte onder de titel.
+      { display: "flex", flexDirection: t.portrait ? "column" : "row", alignItems: t.portrait ? "stretch" : "center", ...(t.portrait ? {} : { flexGrow: 1 }) },
       nowBlock,
       list,
       t.portrait ? h("div", { display: "flex", fontSize: 26, color: t.muted, marginTop: 30 }, "Bron: MET Norway") : null,
     );
-    return page(t, brand, textBlock(t, { width: "100%", alignSelf: "flex-start" }, header, body));
+    return page(t, brand, textBlock(t, { width: "100%", alignSelf: t.portrait ? "flex-start" : "stretch" }, header, body));
   },
 };
 
