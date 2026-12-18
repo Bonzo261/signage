@@ -161,7 +161,7 @@ class Player:
         self.playing_urgent = False
         self.remove_first_when_advanced = False
         self.tv_on: bool | None = None
-        self.message: str | None = None
+        self.message: tuple[str, str] | None = None
         # Verzoeken van de instelpagina (andere thread); de hoofdlus voert ze uit.
         self.lock = threading.Lock()
         self.pending_url: str | None = None
@@ -274,7 +274,7 @@ class Player:
             self.mpv.configure_clock(False, "top-right")
             self.playing_version = None
             self.pairing_code = manifest["pairingCode"]
-            self.show(f"Koppelcode\n\n{manifest['pairingCode']}\n\nVoer deze code in bij Spelers in de beheeromgeving." + self.setup_hint())
+            self.show("Voer deze code in bij Spelers in de beheeromgeving van Dialoop." + self.setup_hint(), code=manifest["pairingCode"])
             return
         self.pairing_code = None
 
@@ -347,10 +347,10 @@ class Player:
 
     # ---------- Weergave ----------
 
-    def show(self, text: str) -> None:
-        if text != self.message:
-            self.mpv.show_message(text)
-            self.message = text
+    def show(self, text: str, code: str = "") -> None:
+        if (text, code) != self.message:
+            self.mpv.show_message(text, code)
+            self.message = (text, code)
 
     def clear_message(self) -> None:
         if self.message:

@@ -74,8 +74,8 @@ class FakeMpv:
     def get(self, prop, default=None):
         return self.props.get(prop, default)
 
-    def show_message(self, text):
-        self.messages.append(text)
+    def show_message(self, text, code=""):
+        self.messages.append(f"{code}\n{text}" if code else text)
 
     def clear_message(self):
         self.messages.append("")

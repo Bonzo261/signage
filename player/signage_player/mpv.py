@@ -37,11 +37,9 @@ class Mpv:
             "--no-input-default-bindings",
             "--no-terminal",
             "--cursor-autohide=always",
-            "--osd-font-size=48",
-            "--osd-align-x=center",
-            "--osd-align-y=center",
             f"--input-ipc-server={self.socket_path}",
             f"--script={self.script_dir / 'clock.lua'}",
+            f"--script={self.script_dir / 'screen.lua'}",
             *self.extra_args,
         ]
         log.info("mpv starten: %s", " ".join(args))
@@ -84,12 +82,12 @@ class Mpv:
         except RuntimeError:
             return default
 
-    def show_message(self, text: str) -> None:
-        # Lange duur: blijft staan tot er iets anders gebeurt.
-        self.command("show-text", text, 24 * 3600 * 1000)
+    def show_message(self, text: str, code: str = "") -> None:
+        """Meldingenscherm met logo (mpv/screen.lua); blijft staan tot er iets anders komt."""
+        self.command("script-message", "signage-screen", text, code)
 
     def clear_message(self) -> None:
-        self.command("show-text", "", 1)
+        self.command("script-message", "signage-screen", "", "")
 
     def set_pause(self, paused: bool) -> None:
         self.command("set_property", "pause", paused)
