@@ -10,7 +10,7 @@ import { normalizePairingCode } from "../pairing.js";
 import { todayIn } from "../playlist.js";
 import { MAX_VIDEO_BYTES, storeUpload } from "../media.js";
 import { mediaPath, previewPath } from "../storage.js";
-import { getTemplate, templates } from "../templates.js";
+import { getTemplate, pick, templates, type FieldDef, type FieldGroup } from "../templates.js";
 import { html, raw } from "../views.js";
 import { ADMIN_ONLY_PREFIXES, go, send, uuid } from "./common.js";
 import { previewRoutes } from "./preview.js";
@@ -25,6 +25,22 @@ declare module "fastify" {
 }
 
 const DAY_NAMES = ["ma", "di", "wo", "do", "vr", "za", "zo"];
+
+/** Verbergt opties die bij de huidige keuze niet van toepassing zijn (bijv. kleuren bij een foto als achtergrond). */
+const SHOW_IF_SCRIPT = `(() => {
+  const els = [...document.querySelectorAll("[data-show-field]")];
+  const update = () => {
+    for (const el of els) {
+      const src = document.getElementById(el.dataset.showField);
+      const visible = !!src && !src.closest(".field[hidden]") && el.dataset.showValues.split(",").includes(src.value);
+      el.hidden = !visible;
+    }
+  };
+  // Twee keer, voor opties die afhangen van een optie die zelf verborgen kan zijn.
+  const run = () => { update(); update(); };
+  document.addEventListener("change", run);
+  run();
+})();`;
 
 
 const optDate = z.preprocess((v) => (v === "" || v === undefined ? null : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable());
@@ -197,7 +213,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         (s, i) => html`<div class="card row slide ${s.enabled ? "" : "off"}">
           <a href="/slides/${s.id}"><img class="thumb" src="/slides/${s.id}/preview.png?v=${s.render_hash ?? "none"}" alt=""></a>
           <div class="grow"><a href="/slides/${s.id}"><strong>${s.label}</strong></a> ${slideState(s, today)}
-            <div class="muted">${getTemplate(s.template).label} · ${s.duration_s ?? (getTemplate(s.template).video ? (s.clip_duration_ms ? Math.round(s.clip_duration_ms / 1000) : "?") : pres.default_duration_s)} s
+            <div class="muted">${getTemplate(s.template).label} · ${s.duration_s ?? (getTemplate(s.template).video || (getTemplate(s.template).videoFrame && s.fields.video) ? (s.clip_duration_ms ? Math.round(s.clip_duration_ms / 1000) : "?") : pres.default_duration_s)} s
             ${s.show_from || s.show_until ? html` · tonen ${s.show_from ? html`vanaf ${s.show_from} ` : ""}${s.show_until ? html`t/m ${s.show_until}` : ""}` : ""}
             ${s.show_days?.length ? html` · alleen ${s.show_days.map((d: number) => DAY_NAMES[d - 1]).join(", ")}` : ""}
             ${s.show_time_from || s.show_time_until ? html` · ${s.show_time_from ?? "00:00"}-${s.show_time_until ?? "24:00"}` : ""}</div>
@@ -277,20 +293,28 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     if (!s) return reply.code(404).send("Niet gevonden");
     const def = getTemplate(s.template);
     const { rows: media } = await db.query("SELECT id, filename, mime FROM media WHERE org_id = $1 ORDER BY created_at DESC", [req.user!.orgId]);
-    const field = (f: (typeof def.fields)[number]) => {
+    const field = (f: FieldDef) => {
       const value = s.fields[f.name] ?? "";
       const id = `f_${f.name}`;
       const input =
         f.kind === "text"
           ? html`<input id="${id}" type="text" name="${id}" value="${value}" ${f.required ? raw("required") : ""}>`
-          : f.kind === "image" || f.kind === "video"
-            ? html`<select id="${id}" name="${id}"><option value="">Geen</option>${media
-                .filter((m) => m.mime.startsWith(`${f.kind}/`))
-                .map((m) => html`<option value="${m.id}" ${m.id === value ? raw("selected") : ""}>${m.filename}</option>`)}</select>
-                <div class="help">Nieuwe ${f.kind === "video" ? "video's" : "foto's"} upload je bij <a href="/media">Media</a>.</div>`
-            : html`<textarea id="${id}" name="${id}">${value}</textarea>`;
-      return html`<label for="${id}">${f.label}</label>${input}${f.help ? html`<div class="help">${f.help}</div>` : ""}`;
+          : f.kind === "select"
+            ? html`<select id="${id}" name="${id}">${f.options!.map(([v, l]) => html`<option value="${v}" ${v === pick(s.fields, f) ? raw("selected") : ""}>${l}</option>`)}</select>`
+            : f.kind === "color"
+              ? html`<input id="${id}" type="color" name="${id}" value="${/^#[0-9a-fA-F]{6}$/.test(value) ? value : f.default}" style="width:80px;height:40px;padding:2px">`
+              : f.kind === "image" || f.kind === "video"
+                ? html`<select id="${id}" name="${id}"><option value="">Geen</option>${media
+                    .filter((m) => m.mime.startsWith(`${f.kind}/`))
+                    .map((m) => html`<option value="${m.id}" ${m.id === value ? raw("selected") : ""}>${m.filename}</option>`)}</select>
+                    <div class="help">Nieuwe ${f.kind === "video" ? "video's" : "foto's"} upload je bij <a href="/media">Media</a>.</div>`
+                : html`<textarea id="${id}" name="${id}">${value}</textarea>`;
+      const cond = f.showIf ? raw(` data-show-field="f_${f.showIf.field}" data-show-values="${f.showIf.values.join(",")}"`) : "";
+      return html`<div class="field"${cond}><label for="${id}">${f.label}</label>${input}${f.help ? html`<div class="help">${f.help}</div>` : ""}</div>`;
     };
+    const group = (g: FieldGroup) => def.fields.filter((f) => (f.group ?? "inhoud") === g);
+    const section = (g: FieldGroup, title: string) =>
+      group(g).length ? html`<details class="opts" ${group(g).some((f) => s.fields[f.name]) ? raw("open") : ""}><summary>${title}</summary>${group(g).map(field)}</details>` : "";
     return send(
       reply,
       req,
@@ -300,7 +324,9 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         <form class="card grow" method="post" action="/slides/${s.id}">
           <label><input type="checkbox" name="enabled" value="1" ${s.enabled ? raw("checked") : ""}> Deze dia staat aan</label>
           <label for="label">Naam (alleen voor jezelf)</label><input id="label" type="text" name="label" value="${s.label}" required>
-          ${def.fields.map(field)}
+          ${group("inhoud").map(field)}
+          ${section("achtergrond", "Achtergrond")}
+          ${section("opmaak", "Kaders en opmaak")}
           <div class="row"><div class="grow"><label for="from">Tonen vanaf</label><input id="from" type="date" name="show_from" value="${s.show_from ?? ""}"></div>
             <div class="grow"><label for="until">Tonen tot en met</label><input id="until" type="date" name="show_until" value="${s.show_until ?? ""}"></div></div>
           <div class="help">Leeg laten = altijd tonen. Na de einddatum verdwijnt de dia vanzelf van het scherm.</div>
@@ -310,8 +336,9 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <div class="row"><div><label for="tf">Tonen vanaf (tijd)</label><input id="tf" type="time" name="show_time_from" value="${s.show_time_from ?? ""}"></div>
             <div><label for="tu">Tonen tot (tijd)</label><input id="tu" type="time" name="show_time_until" value="${s.show_time_until ?? ""}"></div></div>
           <div class="help">Geen dagen aangevinkt = elke dag. Tijden leeg = de hele dag. Bijvoorbeeld: Aquavitaal alleen op ma en vr van 08:00 tot 11:00.</div>
-          <label for="dur">Duur in seconden</label><input id="dur" type="number" name="duration_s" min="3" max="600" value="${s.duration_s ?? ""}" placeholder="${def.video ? "lengte van de video" : `${s.default_duration_s} (standaard)`}">
+          <label for="dur">Duur in seconden</label><input id="dur" type="number" name="duration_s" min="3" max="600" value="${s.duration_s ?? ""}" placeholder="${def.video ? "lengte van de video" : def.videoFrame && s.fields.video ? "lengte van de video" : `${s.default_duration_s} (standaard)`}">
           <p><button type="submit">Opslaan</button></p>
+          <script>${raw(SHOW_IF_SCRIPT)}</script>
         </form>
         <div class="card" style="width:420px"><strong>Voorbeeld</strong><img src="/slides/${s.id}/preview.png?v=${s.render_hash ?? "none"}" alt="" style="width:100%;margin-top:8px;border-radius:6px;background:#dde3ea">
           <div class="muted">${s.render_status === "done" ? "Actueel" : s.render_status === "error" ? html`Fout: ${s.render_error}` : "Wordt bijgewerkt na opslaan…"}</div></div>
@@ -352,6 +379,10 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         const own = await db.query("SELECT 1 FROM media WHERE id = $1 AND org_id = $2 AND mime LIKE $3", [value, req.user!.orgId, `${f.kind}/%`]);
         if (!own.rowCount) continue;
       }
+      if (f.kind === "select" && !f.options!.some(([o]) => o === value)) continue;
+      if (f.kind === "color" && !/^#[0-9a-fA-F]{6}$/.test(value)) continue;
+      // Standaardkeuzes niet opslaan, zodat een latere andere standaard ook voor deze dia geldt.
+      if (f.kind === "select" && value === f.options![0]![0]) continue;
       if (value) fields[f.name] = f.kind === "text" ? value.trim() : value.replace(/\r\n/g, "\n");
     }
     await db.query(

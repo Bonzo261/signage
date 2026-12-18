@@ -14,8 +14,12 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
 
 ## Hoe het werkt
 
-- **Dia's uit sjablonen.** De beheerder kiest een sjabloon (Informatie, Lijst of data, Foto, Mededeling, Video)
-  en vult alleen tekst, datums en foto's in. Kleuren en logo komen uit de huisstijl.
+- **Dia's uit sjablonen.** De beheerder kiest een sjabloon (Informatie, Lijst of data, Foto, Mededeling,
+  Kader met foto of video, Video) en vult tekst, datums en foto's in. Kleuren en logo komen uit de huisstijl.
+- **Eigen opmaak per dia.** Onder *Achtergrond* en *Kaders en opmaak* kies je per dia een eigen
+  achtergrond (huisstijlkleur, eigen kleur, kleurverloop of foto, eventueel donkerder of lichter gemaakt),
+  de tekstkleur, een wit of donker vlak achter de tekst, en de rand, hoeken en schaduw van kaders. De
+  streep links en de balk met logo onderin kunnen uit.
 - **Vooraf gerenderd.** De server maakt van elke dia een korte H.264-clip (1080p, 30 fps, met fade).
   De Pi Zero 2 W speelt die vloeiend af met hardware-decodering; er draait geen browser op de Pi.
 - **Aan/uit en datums.** Elke dia heeft een schakelaar en een optionele begin- en einddatum. Aan- of
@@ -25,7 +29,10 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   `TZ_DISPLAY` (standaard Europe/Amsterdam); de speler haalt elke 30 seconden de afspeellijst op. Zonder internet speelt de speler de
   laatst opgehaalde lijst door, dus dan wisselt een dia met een tijdvak niet vanzelf.
 - **Video als dia.** Upload een MP4, MOV of WebM (maximaal 200 MB). De server zet hem om naar een
-  1080p-clip zonder geluid, met zwarte randen als de verhouding geen 16:9 is. De dia duurt zo lang als
+  1080p-clip zonder geluid. Is de verhouding geen 16:9, dan vult de video standaard het scherm (randen
+  vallen weg); je kunt ook kiezen voor passend met een vage kopie erachter, met de hoofdkleur of met
+  zwarte balken. In het sjabloon *Kader met foto of video* speelt de video binnen een kader op de dia,
+  met dezelfde afgeronde hoeken, in de vorm breed, vierkant of staand. De dia duurt zo lang als
   de video (maximaal 10 minuten); stel je een langere duur in, dan wordt de video herhaald. Video's
   gaan niet mee in een export; na importeren staat zo'n dia uit tot je opnieuw een video kiest.
 - **Koppelen met een code.** Een nieuwe Pi toont een koppelcode op de tv. De beheerder voert die in bij
