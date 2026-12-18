@@ -1,7 +1,22 @@
 import type { Db } from "./db.js";
 import { activeSlides, localNow, type PlaylistSlide } from "./playlist.js";
+import { hasFooter, resolveFields, templates } from "./templates.js";
 
-export type PlaylistRow = PlaylistSlide & { label: string; clip_sha: string | null; clip_duration_ms: number | null };
+export type PlaylistRow = PlaylistSlide & {
+  label: string;
+  clip_sha: string | null;
+  clip_duration_ms: number | null;
+  /** De dia heeft de balk onderin; een klok "in de balk" komt daar dan in. */
+  footer: boolean;
+};
+
+type Row = PlaylistRow & { template: string; fields: Record<string, string>; slide_style: Record<string, string> | null };
+
+function withFooter(r: Row): PlaylistRow {
+  const def = templates[r.template];
+  const { template: _t, fields: _f, slide_style: _s, ...rest } = r;
+  return { ...rest, footer: def ? hasFooter(def, resolveFields(def, r.slide_style ?? {}, r.fields ?? {})) : false };
+}
 
 /**
  * De dia's die een presentatie nu toont. Staat er een spoedmelding aan, dan alleen die dia
@@ -16,12 +31,13 @@ export async function currentPlaylist(
   const { rows } = await db.query(
     `SELECT s.id, s.label, s.position, s.enabled, s.show_from, s.show_until, s.show_days, s.show_time_from, s.show_time_until,
             s.clip_sha, s.clip_duration_ms, (s.id = p.urgent_slide_id AND (p.urgent_until IS NULL OR p.urgent_until > now())) AS urgent,
-            p.urgent_until
-       FROM slides s JOIN presentations p ON p.id = s.presentation_id
+            p.urgent_until, s.template, s.fields, o.slide_style
+       FROM slides s JOIN presentations p ON p.id = s.presentation_id JOIN organizations o ON o.id = s.org_id
       WHERE s.presentation_id = $1 AND s.org_id = $2`,
     [presentationId, orgId],
   );
-  const urgent = (rows as Array<PlaylistRow & { urgent: boolean; urgent_until: Date | null }>).find((r) => r.urgent && r.clip_sha);
+  const all = (rows as Array<Row & { urgent: boolean; urgent_until: Date | null }>).map((r) => ({ ...withFooter(r), urgent: r.urgent, urgent_until: r.urgent_until }));
+  const urgent = all.find((r) => r.urgent && r.clip_sha);
   if (urgent) return { slides: [urgent], urgent: { label: urgent.label, until: urgent.urgent_until } };
-  return { slides: activeSlides(rows as PlaylistRow[], localNow(timezone)), urgent: null };
+  return { slides: activeSlides(all, localNow(timezone)), urgent: null };
 }

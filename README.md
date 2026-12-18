@@ -17,7 +17,7 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
 ## Hoe het werkt
 
 - **Dia's uit sjablonen.** De beheerder kiest een sjabloon (Informatie, Lijst of data, Foto, Mededeling,
-  Kader met foto of video, Video) en vult tekst, datums en foto's in. Kleuren en logo komen uit de huisstijl.
+  Kader met foto of video, Nieuws (RSS-feed), Video) en vult tekst, datums en foto's in. Kleuren en logo komen uit de huisstijl.
 - **Opmaak bij Huisstijl, afwijken per dia.** Bij *Huisstijl* stel je onder *Opmaak van dia's* de
   standaard voor alle dia's in, met een voorbeeld. In de editor staat elke opmaakkeuze op "Zoals bij
   Huisstijl"; kies je daar iets anders, dan wijkt alleen die dia af. Het voorbeeld naast de editor
@@ -41,9 +41,17 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   met dezelfde afgeronde hoeken, in de vorm breed, vierkant of staand. De dia duurt zo lang als
   de video (maximaal 10 minuten); stel je een langere duur in, dan wordt de video herhaald. Video's
   gaan niet mee in een export; na importeren staat zo'n dia uit tot je opnieuw een video kiest.
+- **Nieuws uit een RSS-feed.** Het sjabloon *Nieuws (RSS-feed)* toont de laatste berichten uit een
+  zelf in te vullen RSS- of Atom-feed (bijvoorbeeld `https://www.nu.nl/rss/Algemeen`, de NOS of de
+  eigen website): koppen onder elkaar, of het eerste bericht groot met foto. De server haalt de feed op
+  (niet de speler) en ververst de dia elk kwartier, half uur, uur of drie uur; alleen als er echt
+  nieuws is, krijgt de tv een nieuwe clip. Lukt ophalen niet, dan blijft de vorige versie staan met een
+  melding in beheer. Feeds op interne adressen (localhost, 10.x, 192.168.x enz.) worden geweigerd,
+  tenzij `FEED_ALLOW_PRIVATE=true` (voor een lokale installatie met een feed op het eigen netwerk).
 - **Koppelen met een code.** Een nieuwe Pi toont een koppelcode op de tv. De beheerder voert die in bij
   *Spelers*, geeft de speler een naam en kiest een presentatie.
-- **Klok en tv aan/uit.** Per speler een optionele klok (getekend door mpv over de video) en een schema
+- **Klok en tv aan/uit.** Per speler een optionele klok (getekend door mpv over de video; standaard midden
+  in de blauwe balk onderin, of in een hoek) en een schema
   waarmee de Pi de tv via HDMI-CEC aan en in standby zet.
 - **Spoedmelding.** Met één klik toont elk scherm met die presentatie alleen één dia, bijvoorbeeld
   "Bad vandaag gesloten", voor 1 uur, 3 uur, de rest van de dag of tot je hem stopt. De speler schakelt

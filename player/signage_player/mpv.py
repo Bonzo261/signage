@@ -92,8 +92,9 @@ class Mpv:
     def set_pause(self, paused: bool) -> None:
         self.command("set_property", "pause", paused)
 
-    def configure_clock(self, enabled: bool, position: str) -> None:
-        self.command("script-message", "signage-clock", "on" if enabled else "off", position)
+    def configure_clock(self, enabled: bool, position: str, footer_clips: list[str] | None = None) -> None:
+        """Klok aan/uit; bij position "footer" komt hij in de balk van de clips in footer_clips (sha's)."""
+        self.command("script-message", "signage-clock", "on" if enabled else "off", position, ",".join(footer_clips or []))
 
     def stop(self) -> None:
         self.command("stop")

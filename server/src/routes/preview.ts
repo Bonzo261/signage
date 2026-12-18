@@ -17,7 +17,7 @@ export async function previewRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const pres = await db.query("SELECT id, name FROM presentations WHERE id = $1 AND org_id = $2", [presentationId, req.user!.orgId]);
     if (!pres.rows[0]) return null;
     const list = await currentPlaylist(db, presentationId, req.user!.orgId, config.timezone);
-    const clips = list.slides.map((s) => ({ label: s.label, url: `/clips/${s.clip_sha}.mp4` }));
+    const clips = list.slides.map((s) => ({ label: s.label, url: `/clips/${s.clip_sha}.mp4`, footer: s.footer }));
     return { name: pres.rows[0].name as string, clips };
   }
 
@@ -30,12 +30,13 @@ export async function previewRoutes(app: FastifyInstance, { db }: { db: Db }) {
   app.get<{ Params: { id: string }; Querystring: { klok?: string } }>("/presentations/:id/play", async (req, reply) => {
     const list = await playlist(req, req.params.id);
     if (!list) return reply.code(404).send("Niet gevonden");
-    const positions = ["top-left", "top-right", "bottom-left", "bottom-right"];
+    const positions = ["footer", "top-left", "top-right", "bottom-left", "bottom-right"];
     const clock = positions.includes(req.query.klok ?? "") ? req.query.klok! : null;
     // JSON in een <script>: '<' escapen zodat een dia-naam het script niet kan afsluiten.
-    const data = JSON.stringify({ playlistUrl: `/presentations/${req.params.id}/playlist.json`, clips: list.clips }).replace(/</g, "\\u003c");
+    const data = JSON.stringify({ playlistUrl: `/presentations/${req.params.id}/playlist.json`, clips: list.clips, clock }).replace(/</g, "\\u003c");
+    // Maten in px van de dia (1920x1080); het script schaalt ze naar het beeld van de video.
     const clockCss = clock
-      ? `#clock{position:fixed;${clock.startsWith("top") ? "top" : "bottom"}:2.5vh;${clock.endsWith("left") ? "left" : "right"}:2vw;color:#fff;font:700 6vh system-ui,sans-serif;text-shadow:0 0 .4vh #000,0 0 .4vh #000,0 0 .4vh #000}`
+      ? `#clock{position:fixed;color:#fff;font-family:Inter,system-ui,sans-serif;font-weight:700;line-height:1;white-space:nowrap}#clock.edge{text-shadow:0 0 4px #000,0 0 4px #000,0 0 4px #000}`
       : "#clock{display:none}";
     return reply.type("text/html; charset=utf-8").send(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Voorbeeld: ${escapeHtml(list.name)}</title><style>
@@ -74,8 +75,28 @@ async function refresh() {
   } catch {}
 }
 setInterval(refresh, 30000);
-function tick() { const d = new Date(); document.getElementById("clock").textContent = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
-tick(); setInterval(tick, 5000);
+const clockEl = document.getElementById("clock");
+function tick() { const d = new Date(), d2 = (n) => String(n).padStart(2, "0"); clockEl.textContent = d2(d.getHours()) + ":" + d2(d.getMinutes()); }
+// Zelfde plek als op de tv (mpv/clock.lua): in de balk als de dia die heeft, anders in een hoek.
+function placeClock() {
+  if (!cfg.clock) return;
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080), ox = (innerWidth - 1920 * s) / 2, oy = (innerHeight - 1080 * s) / 2;
+  const inBar = cfg.clock === "footer" && clips[i] && clips[i].footer;
+  const pos = cfg.clock === "footer" ? (inBar ? "bar" : "bottom-right") : cfg.clock;
+  const st = clockEl.style;
+  st.left = st.right = st.top = st.bottom = st.transform = "";
+  clockEl.className = inBar ? "" : "edge";
+  if (pos === "bar") {
+    st.fontSize = 56 * s + "px"; st.left = ox + 960 * s + "px"; st.top = oy + 1020 * s + "px"; st.transform = "translate(-50%,-50%)";
+  } else {
+    st.fontSize = 64 * s + "px";
+    st[pos.startsWith("top") ? "top" : "bottom"] = oy + 32 * s + "px";
+    st[pos.endsWith("left") ? "left" : "right"] = ox + 40 * s + "px";
+  }
+}
+addEventListener("resize", placeClock);
+v.addEventListener("loadeddata", placeClock);
+tick(); placeClock(); setInterval(tick, 5000);
 let hideTimer; function wake() { bar.classList.remove("hide"); clearTimeout(hideTimer); hideTimer = setTimeout(() => bar.classList.add("hide"), 3000); }
 document.addEventListener("mousemove", wake); wake();
 document.getElementById("fs").onclick = () => document.documentElement.requestFullscreen?.();

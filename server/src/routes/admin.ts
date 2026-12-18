@@ -11,7 +11,8 @@ import { normalizePairingCode } from "../pairing.js";
 import { todayIn } from "../playlist.js";
 import { MAX_VIDEO_BYTES, storeUpload } from "../media.js";
 import { mediaPath, previewPath } from "../storage.js";
-import { STYLE_FIELDS, getTemplate, isStyleField, pick, resolveFields, templates, type FieldDef, type FieldGroup } from "../templates.js";
+import { STYLE_FIELDS, getTemplate, isStyleField, pick, resolveFields, templates, type FieldDef, type FieldGroup, type NewsData } from "../templates.js";
+import { loadNews } from "../news.js";
 import { html, raw } from "../views.js";
 import { renderSlidePng, videoFrame, type VideoFit } from "../render.js";
 import { dataUri, loadMedia } from "../worker.js";
@@ -91,7 +92,7 @@ function fieldInput(f: FieldDef, value: string, media: MediaOption[], inherit: s
   const id = `f_${f.name}`;
   const input =
     f.kind === "text"
-      ? html`<input id="${id}" type="text" name="${id}" value="${value}" ${f.required ? raw("required") : ""}>`
+      ? html`<input id="${id}" type="text" name="${id}" value="${value}" ${f.placeholder ? html`placeholder="${f.placeholder}"` : ""} ${f.required ? raw("required") : ""}>`
       : f.kind === "select"
         ? html`<select id="${id}" name="${id}">${inherit !== null ? html`<option value="" ${value ? "" : raw("selected")}>Zoals bij Huisstijl (${inherit})</option>` : ""}${f.options!.map(
             ([v, l]) => html`<option value="${v}" ${(inherit !== null ? v === value : v === pick({ [f.name]: value }, f)) ? raw("selected") : ""}>${l}</option>`,
@@ -269,7 +270,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       pres.name,
       html`<p><a href="/presentations">← Presentaties</a></p><h1>${pres.name}</h1>
       <p class="row"><a class="btn" href="/presentations/${pres.id}/play" target="_blank">Voorbeeld afspelen</a>
-        <a class="btn secondary" href="/presentations/${pres.id}/play?klok=top-right" target="_blank">Voorbeeld met klok</a>
+        <a class="btn secondary" href="/presentations/${pres.id}/play?klok=footer" target="_blank">Voorbeeld met klok</a>
         <a class="btn secondary" href="/presentations/${pres.id}/export.json">Exporteren</a></p>
       ${busy ? html`<p class="muted">Dia's worden gemaakt; deze pagina ververst vanzelf.</p>` : ""}
       ${urgent
@@ -286,7 +287,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
             ${s.show_from || s.show_until ? html` · tonen ${s.show_from ? html`vanaf ${s.show_from} ` : ""}${s.show_until ? html`t/m ${s.show_until}` : ""}` : ""}
             ${s.show_days?.length ? html` · alleen ${s.show_days.map((d: number) => DAY_NAMES[d - 1]).join(", ")}` : ""}
             ${s.show_time_from || s.show_time_until ? html` · ${s.show_time_from ?? "00:00"}-${s.show_time_until ?? "24:00"}` : ""}</div>
-            ${s.render_status === "error" ? html`<div class="help">${s.render_error}</div>` : ""}</div>
+            ${s.render_error ? html`<div class="help">${s.render_error}</div>` : ""}</div>
           <form class="inline" method="post" action="/slides/${s.id}/toggle"><button class="secondary" type="submit">${s.enabled ? "Uitzetten" : "Aanzetten"}</button></form>
           <form class="inline" method="post" action="/slides/${s.id}/move"><input type="hidden" name="dir" value="up"><button class="secondary" type="submit" ${i === 0 ? raw("disabled") : ""} aria-label="Omhoog">↑</button></form>
           <form class="inline" method="post" action="/slides/${s.id}/move"><input type="hidden" name="dir" value="down"><button class="secondary" type="submit" ${i === slides.length - 1 ? raw("disabled") : ""} aria-label="Omlaag">↓</button></form>
@@ -339,9 +340,9 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const body = z.object({ template: z.enum(Object.keys(templates) as [string, ...string[]]), label: z.string().trim().min(1).max(100) }).safeParse(req.body);
     if (!body.success) return go(reply, `/presentations/${pres.id}`, "Kies een soort dia en geef hem een naam.");
     const { rows } = await db.query(
-      `INSERT INTO slides (org_id, presentation_id, position, label, template, enabled)
-       VALUES ($1, $2, (SELECT coalesce(max(position) + 1, 0) FROM slides WHERE presentation_id = $2), $3, $4, false) RETURNING id`,
-      [req.user!.orgId, pres.id, body.data.label, body.data.template],
+      `INSERT INTO slides (org_id, presentation_id, position, label, template, fields, enabled)
+       VALUES ($1, $2, (SELECT coalesce(max(position) + 1, 0) FROM slides WHERE presentation_id = $2), $3, $4, $5, false) RETURNING id`,
+      [req.user!.orgId, pres.id, body.data.label, body.data.template, getTemplate(body.data.template).initial ?? {}],
     );
     return go(reply, `/slides/${rows[0].id}`, "Vul de dia in en zet hem aan.");
   });
@@ -396,7 +397,10 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       }
       images[videoField!.name] = `data:image/png;base64,${(await videoFrame(input, ms)).toString("base64")}`;
     }
-    return renderSlidePng(template, fields, images, brand);
+    // Nieuwsdia: het echte nieuws tonen, of op de dia waarom het ophalen niet lukt.
+    let news: NewsData | undefined;
+    if (def.feed) news = await loadNews(fields).catch((err) => ({ source: "", items: [], image: null, imageSha: null, error: String((err as Error).message ?? err) }));
+    return renderSlidePng(template, fields, images, brand, news);
   }
 
   const STYLE_SAMPLE = { title: "Voorbeeld", body: "Zo zien je dia's eruit met deze opmaak.\nPer dia kun je nog afwijken." };
@@ -466,7 +470,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <script>${raw(SHOW_IF_SCRIPT)}${raw(LIVE_SCRIPT)}</script>
         </form>
         <div class="card live-preview"><strong>Voorbeeld</strong><img id="live-img" src="/slides/${s.id}/preview.png?v=${s.render_hash ?? "none"}" alt="" style="width:100%;margin-top:8px;border-radius:6px;background:#dde3ea">
-          <div class="muted" id="live-note">${s.render_status === "done" ? "Zo staat de dia nu op de tv. Wijzigingen zie je hier direct." : s.render_status === "error" ? html`Fout: ${s.render_error}` : "De versie voor de tv wordt gemaakt…"}</div></div>
+          <div class="muted" id="live-note">${s.render_status === "done" ? (s.render_error ? html`Let op: ${s.render_error}` : getTemplate(s.template).feed ? "Zo staat de dia nu op de tv. Het nieuws ververst vanzelf." : "Zo staat de dia nu op de tv. Wijzigingen zie je hier direct.") : s.render_status === "error" ? html`Fout: ${s.render_error}` : "De versie voor de tv wordt gemaakt…"}</div></div>
       </div>
       <p class="row"><form class="inline" method="post" action="/slides/${s.id}/duplicate"><button class="secondary" type="submit">Dupliceren</button></form>
         <form class="inline" method="post" action="/slides/${s.id}/delete" onsubmit="return confirm('Dia verwijderen?')"><button class="danger" type="submit">Dia verwijderen</button></form></p>`,
@@ -772,7 +776,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const { rows: presentations } = await db.query("SELECT id, name FROM presentations WHERE org_id = $1 ORDER BY created_at", [orgId]);
     const presOptions = (selected: string | null) =>
       html`<option value="">Geen</option>${presentations.map((p) => html`<option value="${p.id}" ${p.id === selected ? raw("selected") : ""}>${p.name}</option>`)}`;
-    const positions = { "top-left": "Linksboven", "top-right": "Rechtsboven", "bottom-left": "Linksonder", "bottom-right": "Rechtsonder" };
+    const positions = { footer: "In de balk onderin", "top-left": "Linksboven", "top-right": "Rechtsboven", "bottom-left": "Linksonder", "bottom-right": "Rechtsonder" };
     return send(
       reply,
       req,
@@ -830,7 +834,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       .object({
         name: z.string().trim().min(1).max(100),
         presentation_id: z.preprocess((v) => (v === "" ? null : v), uuid.nullable()),
-        clock_position: z.enum(["top-left", "top-right", "bottom-left", "bottom-right"]),
+        clock_position: z.enum(["footer", "top-left", "top-right", "bottom-left", "bottom-right"]),
         on: time,
         off: time,
       })
