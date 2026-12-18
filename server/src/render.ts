@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { Resvg } from "@resvg/resvg-js";
 import satori from "satori";
 import { sha256 } from "./auth.js";
-import { HEIGHT, WIDTH, getTemplate, h, type Brand, type El, type FrameBox, type ResolvedImages, type SlideFields } from "./templates.js";
+import { HEIGHT, WIDTH, getTemplate, h, type Brand, type El, type FrameBox, type NewsData, type ResolvedImages, type SlideFields } from "./templates.js";
 
 const run = promisify(execFile);
 const require = createRequire(import.meta.url);
@@ -40,8 +40,8 @@ async function elToPng(el: El, width: number, height: number): Promise<Buffer> {
   return Buffer.from(new Resvg(svg, { fitTo: { mode: "width", value: width } }).render().asPng());
 }
 
-export async function renderSlidePng(template: string, fields: SlideFields, images: ResolvedImages, brand: Brand): Promise<Buffer> {
-  return elToPng(getTemplate(template).build(fields, images, brand), WIDTH, HEIGHT);
+export async function renderSlidePng(template: string, fields: SlideFields, images: ResolvedImages, brand: Brand, news?: NewsData): Promise<Buffer> {
+  return elToPng(getTemplate(template).build(fields, images, brand, news), WIDTH, HEIGHT);
 }
 
 /** Zwart vlak met een wit (afgerond) vlak erin: bepaalt welk deel van de video zichtbaar is. */
@@ -91,6 +91,8 @@ export function renderHash(input: {
   durationS: number;
   brand: { orgName: string; primary: string; accent: string; logoSha: string | null };
   imageShas: Record<string, string | null>;
+  /** Bij een nieuwsdia: wat er uit de feed op de dia komt. */
+  news?: { source: string; items: unknown[]; imageSha: string | null };
 }): string {
   return sha256(JSON.stringify({ v: RENDER_VERSION, ...input }));
 }

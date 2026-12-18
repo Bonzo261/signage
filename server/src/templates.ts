@@ -25,6 +25,8 @@ export type FieldDef = {
   group?: FieldGroup;
   /** Alleen tonen in de editor als een ander veld een van deze waarden heeft. */
   showIf?: { field: string; values: string[] };
+  /** Voorbeeldtekst in een leeg tekstveld. */
+  placeholder?: string;
 };
 
 export type Brand = {
@@ -40,6 +42,17 @@ export type SlideFields = Record<string, string>;
 /** Afbeeldingsvelden bevatten een media-id; bij het renderen wordt die vervangen door een data-URI. */
 export type ResolvedImages = Record<string, string | null>;
 
+/** Opgehaald nieuws voor de nieuwsdia (zie news.ts). */
+export type NewsData = {
+  source: string;
+  items: Array<{ title: string; time: string; summary: string }>;
+  /** Foto bij het eerste bericht als data-URI, of null. */
+  image: string | null;
+  imageSha: string | null;
+  /** Alleen in het voorbeeld in de editor: waarom het ophalen mislukte. */
+  error?: string;
+};
+
 export type TemplateDef = {
   id: string;
   label: string;
@@ -51,7 +64,11 @@ export type TemplateDef = {
   video?: boolean;
   /** Plek van het kader waarin een video speelt (alleen sjablonen met een optioneel videoveld). */
   videoFrame?: (fields: SlideFields) => FrameBox;
-  build: (fields: SlideFields, images: ResolvedImages, brand: Brand) => El;
+  /** De dia toont een RSS-feed: de server haalt die op en maakt de dia regelmatig opnieuw. */
+  feed?: boolean;
+  /** Velden waarmee een nieuwe dia van dit sjabloon begint. */
+  initial?: SlideFields;
+  build: (fields: SlideFields, images: ResolvedImages, brand: Brand, news?: NewsData) => El;
 };
 
 // Minimale JSX-vervanger voor satori.
@@ -754,7 +771,151 @@ const kader: TemplateDef = {
   },
 };
 
-export const templates: Record<string, TemplateDef> = { info, lijst, foto, mededeling, kader, video };
+// ---------- Nieuws uit een RSS-feed ----------
+
+const newsLayout: FieldDef = {
+  name: "layout",
+  label: "Indeling",
+  kind: "select",
+  options: [
+    ["lijst", "Koppen onder elkaar"],
+    ["uitgelicht", "Eerste bericht groot met foto, de rest ernaast"],
+  ],
+};
+const newsCount: FieldDef = {
+  name: "count",
+  label: "Aantal berichten",
+  kind: "select",
+  options: [
+    ["5", "5"],
+    ["3", "3"],
+    ["4", "4"],
+    ["6", "6"],
+    ["7", "7"],
+  ],
+};
+const newsTime: FieldDef = {
+  name: "show_time",
+  label: "Tijd bij elk bericht",
+  kind: "select",
+  options: [
+    ["ja", "Ja"],
+    ["nee", "Nee"],
+  ],
+};
+const newsRefresh: FieldDef = {
+  name: "refresh",
+  label: "Verversen",
+  kind: "select",
+  help: "Hoe vaak de server de feed opnieuw ophaalt. De tv krijgt de nieuwe versie alleen als er echt nieuws is.",
+  options: [
+    ["15", "Elk kwartier"],
+    ["30", "Elk half uur"],
+    ["60", "Elk uur"],
+    ["180", "Elke drie uur"],
+  ],
+};
+
+/**
+ * Grootste lettergrootte (stappen van 2 px) waarbij alle koppen in de hoogte passen. Schat per
+ * kop het aantal regels uit het aantal tekens (Inter is gemiddeld ~0,48 em breed).
+ */
+export function fitNewsSize(titles: string[], width: (size: number) => number, height: number, max: number, min: number): number {
+  for (let size = max; size > min; size -= 2) {
+    const perLine = Math.max(1, Math.floor(width(size) / (size * 0.48)));
+    const total = titles.reduce((sum, t) => sum + Math.ceil(t.length / perLine) * size * 1.25 + Math.round(size * 0.42) * 2 + 2, 0);
+    if (total <= height) return size;
+  }
+  return min;
+}
+
+const nieuws: TemplateDef = {
+  id: "nieuws",
+  label: "Nieuws (RSS-feed)",
+  description: "De laatste berichten uit een RSS-feed, bijvoorbeeld van een nieuwssite of je eigen website. Ververst vanzelf.",
+  feed: true,
+  initial: { title: "Laatste nieuws", feed_url: "https://www.nu.nl/rss/Algemeen" },
+  fields: [
+    {
+      name: "feed_url",
+      label: "Adres van de RSS-feed",
+      kind: "text",
+      required: true,
+      placeholder: "https://www.nu.nl/rss/Algemeen",
+      help: "Bijvoorbeeld https://www.nu.nl/rss/Algemeen of https://feeds.nos.nl/nosnieuwsalgemeen. Werkt met elke RSS- of Atom-feed.",
+    },
+    { name: "title", label: "Titel", kind: "text", placeholder: "Laatste nieuws" },
+    { name: "source", label: "Bron (optioneel)", kind: "text", help: "Staat klein naast de titel. Leeg = de naam uit de feed." },
+    newsCount,
+    newsLayout,
+    newsTime,
+    newsRefresh,
+    ...pageStyleFields,
+  ],
+  build(f, images, brand, news) {
+    const t = theme(f, images, brand, LIGHT_BG);
+    const layout = pick(f, newsLayout);
+    const header = h(
+      "div",
+      { display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 40 },
+      h("div", { display: "flex", fontSize: 84, fontWeight: 700, color: t.heading, lineHeight: 1.1 }, f.title || "Laatste nieuws"),
+      news?.source ? h("div", { display: "flex", fontSize: 34, color: t.muted, marginLeft: 40 }, news.source) : null,
+    );
+    if (!news || news.error || !news.items.length) {
+      return page(
+        t,
+        brand,
+        textBlock(t, { width: "100%", alignSelf: "flex-start" }, header, h("div", { display: "flex", fontSize: 46, color: t.muted }, news?.error ?? "Het nieuws wordt opgehaald…")),
+      );
+    }
+    const row = (item: NewsData["items"][number], size: number, last: boolean) =>
+      h(
+        "div",
+        { display: "flex", alignItems: "flex-start", padding: `${Math.round(size * 0.42)}px 0`, borderBottom: last ? "none" : `2px solid ${t.line}` },
+        item.time
+          ? h("div", { display: "flex", width: Math.round(size * 3.6), flexShrink: 0, fontSize: Math.round(size * 0.8), fontWeight: 700, color: t.heading, paddingTop: Math.round(size * 0.12) }, item.time)
+          : h("div", { display: "flex", width: Math.round(size * 0.5), height: Math.round(size * 0.5), flexShrink: 0, borderRadius: size, backgroundColor: brand.accent, marginRight: Math.round(size * 0.7), marginTop: Math.round(size * 0.35) }),
+        h("div", { display: "flex", flex: 1, fontSize: size, lineHeight: 1.25, color: t.ink }, item.title),
+      );
+
+    // Ruimte onder de titel, en breedte van de tekst naast de tijd.
+    const pageW = WIDTH - 200 - (t.sideBar ? 28 : 0) - (t.panel ? 128 : 0);
+    const listH = HEIGHT - 150 - (t.footer ? FOOTER_H : 0) - 132 - (t.panel ? 112 : 0);
+    const timeW = (size: number) => (news.items.some((i) => i.time) ? Math.round(size * 3.6) : Math.round(size * 1.2));
+
+    if (layout === "uitgelicht") {
+      const [top, ...rest] = news.items;
+      const colW = (pageW - 60) * 0.44;
+      const size = fitNewsSize(rest.map((i) => i.title), (s) => colW - timeW(s), listH, 40, 24);
+      const lead = h(
+        "div",
+        { display: "flex", flexDirection: "column", flexBasis: "56%", marginRight: 60 },
+        news.image ? framed(t, news.image, { width: "100%", height: 320, marginBottom: 28, flexShrink: 0 }) : null,
+        h("div", { display: "flex", fontSize: news.image ? 46 : 64, fontWeight: 700, lineHeight: 1.15, color: t.ink }, top!.title),
+        top!.time || top!.summary
+          ? h(
+              "div",
+              { display: "flex", alignItems: "flex-start", fontSize: 30, lineHeight: 1.35, color: t.muted, marginTop: 18 },
+              top!.time ? h("div", { display: "flex", flexShrink: 0, fontWeight: 700, color: t.heading, marginRight: 18 }, top!.time) : null,
+              top!.summary ? h("div", { display: "flex", flex: 1 }, top!.summary) : null,
+            )
+          : null,
+      );
+      const list = h("div", { display: "flex", flexDirection: "column", flexBasis: "44%" }, ...rest.map((it, i) => row(it, size, i === rest.length - 1)));
+      return page(t, brand, textBlock(t, { width: "100%", alignSelf: "flex-start" }, header, h("div", { display: "flex" }, lead, list)));
+    }
+
+    const n = news.items.length;
+    const size = fitNewsSize(news.items.map((i) => i.title), (s) => pageW - timeW(s), listH, 56, 28);
+    return page(
+      t,
+      brand,
+      textBlock(t, { width: "100%", alignSelf: "flex-start" }, header, h("div", { display: "flex", flexDirection: "column" }, ...news.items.map((it, i) => row(it, size, i === n - 1)))),
+    );
+  },
+};
+
+export const templates: Record<string, TemplateDef> = { info, lijst, foto, mededeling, kader, nieuws, video };
 
 export function getTemplate(id: string): TemplateDef {
   const t = templates[id];
