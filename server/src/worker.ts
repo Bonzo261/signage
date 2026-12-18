@@ -5,7 +5,8 @@ import { sha256 } from "./auth.js";
 import { createPool, type Db } from "./db.js";
 import { pngToClip, probeVideo, renderHash, renderSlidePng, videoFrame, videoInFrameClip, videoToClip, type VideoFit } from "./render.js";
 import { clipPath, ensureDirs, mediaPath, previewPath, writeAtomic } from "./storage.js";
-import { getTemplate, pick, resolveFields, type ResolvedImages } from "./templates.js";
+import { loadNews } from "./news.js";
+import { getTemplate, pick, resolveFields, templates, type NewsData, type ResolvedImages } from "./templates.js";
 
 type MediaRow = { id: string; stored_name: string; mime: string; sha256: string; duration_ms: number | null };
 
@@ -76,17 +77,34 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       imageShas[field.name] = m?.sha256 ?? null;
     }
     const brand = { orgName: org.name, primary: org.brand_primary, accent: org.brand_accent, logo: logo ? await dataUri(logo) : null };
+    const clipExists = slide.clip_sha && (await fs.stat(clipPath(slide.clip_sha)).catch(() => null));
+
+    // Nieuwsdia: de feed ophalen. Lukt dat niet, dan blijft de vorige versie op de tv staan.
+    let news: NewsData | undefined;
+    if (def.feed) {
+      try {
+        news = await loadNews(fields);
+      } catch (err) {
+        if (!clipExists) throw err;
+        await db.query(
+          "UPDATE slides SET render_status = 'done', render_error = $2, data_refreshed_at = now() WHERE id = $1 AND render_status = 'rendering'",
+          [slide.id, `Nieuws ophalen mislukt (${(err as Error).message}); de vorige versie blijft staan.`.slice(0, 500)],
+        );
+        return true;
+      }
+    }
+
     const hash = renderHash({
       template: slide.template,
       fields,
       durationS,
       brand: { orgName: brand.orgName, primary: brand.primary, accent: brand.accent, logoSha: logo?.sha256 ?? null },
       imageShas: video ? { ...imageShas, [videoField!.name]: video.sha256 } : imageShas,
+      news: news && { source: news.source, items: news.items, imageSha: news.imageSha },
     });
 
-    const clipExists = slide.clip_sha && (await fs.stat(clipPath(slide.clip_sha)).catch(() => null));
     if (hash === slide.render_hash && clipExists) {
-      await db.query("UPDATE slides SET render_status = 'done', render_error = NULL WHERE id = $1", [slide.id]);
+      await db.query("UPDATE slides SET render_status = 'done', render_error = NULL, data_refreshed_at = now() WHERE id = $1 AND render_status = 'rendering'", [slide.id]);
       return true;
     }
 
@@ -111,7 +129,7 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
         color: brand.primary,
       });
     } else {
-      const png = await renderSlidePng(slide.template, fields, images, brand);
+      const png = await renderSlidePng(slide.template, fields, images, brand, news);
       await writeAtomic(previewPath(slide.id), png);
       clip = await pngToClip(png, durationS, { kenBurns: def.kenBurns });
     }
@@ -120,7 +138,8 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
 
     // Alleen opslaan als de dia intussen niet opnieuw is gewijzigd (dan staat hij weer op 'pending').
     await db.query(
-      `UPDATE slides SET render_status = 'done', render_error = NULL, render_hash = $2, clip_sha = $3, clip_duration_ms = $4
+      `UPDATE slides SET render_status = 'done', render_error = NULL, render_hash = $2, clip_sha = $3, clip_duration_ms = $4,
+              data_refreshed_at = now()
         WHERE id = $1 AND render_status = 'rendering'`,
       [slide.id, hash, clipSha, Math.round(durationS * 1000)],
     );
@@ -134,9 +153,31 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
   return true;
 }
 
+/**
+ * Zet nieuwsdia's die aan staan en waarvan de feed langer geleden is opgehaald dan hun
+ * ververstijd weer in de rij, zodat de worker het nieuws opnieuw ophaalt. Alleen als er
+ * nieuwe berichten zijn, krijgt de dia een nieuwe clip (en downloadt de speler die).
+ */
+export async function queueFeedRefresh(db: Db, orgId?: string): Promise<number> {
+  const feedTemplates = Object.values(templates).filter((t) => t.feed).map((t) => t.id);
+  const res = await db.query(
+    `UPDATE slides SET render_status = 'pending'
+      WHERE template = ANY($1) AND enabled AND render_status IN ('done', 'error')
+        AND ($2::uuid IS NULL OR org_id = $2)
+        AND (data_refreshed_at IS NULL OR data_refreshed_at < now() - make_interval(mins => CASE WHEN fields->>'refresh' ~ '^[0-9]{1,4}$' THEN (fields->>'refresh')::int ELSE 15 END))`,
+    [feedTemplates, orgId ?? null],
+  );
+  return res.rowCount ?? 0;
+}
+
 export async function runWorker(db: Db, signal?: AbortSignal): Promise<void> {
   await ensureDirs();
+  let lastRefresh = 0;
   while (!signal?.aborted) {
+    if (Date.now() - lastRefresh > 60_000) {
+      lastRefresh = Date.now();
+      await queueFeedRefresh(db).catch((err) => console.error("Nieuws verversen mislukt:", err));
+    }
     const worked = await renderNext(db).catch((err) => {
       console.error("Worker-fout:", err);
       return false;
