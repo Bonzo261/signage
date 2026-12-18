@@ -95,6 +95,7 @@ eventueel een naam (die zie alleen jij) en klik op **Toevoegen**.
 | **Mededeling** | Grote tekst op een gekleurde achtergrond, voor korte en belangrijke berichten. |
 | **Kader met foto of video** | Tekst met een kader waarin een foto staat of een video speelt. |
 | **Video** | Een filmpje over het hele scherm, zonder geluid. |
+| **Nieuws (RSS-feed)** | De laatste berichten uit een RSS- of Atom-feed, bijvoorbeeld van een nieuwssite of je eigen website. Vul het adres van de feed in en kies hoe vaak hij ververst (elk kwartier tot elke drie uur). Alleen bij echt nieuws komt er een nieuwe versie op de tv. |
 
 Je komt dan in de editor. Vul de tekst in; rechts zie je meteen hoe de dia op de tv komt te staan, nog
 voordat je opslaat. Zet een vinkje bij **Deze dia staat aan** en klik op **Opslaan**. De server maakt er
@@ -253,7 +254,7 @@ de melding hier ook.
 Per speler kun je instellen:
 
 - **Naam** en **presentatie**: kies een andere presentatie en de tv schakelt binnen een halve minuut om.
-- **Klok tonen**: een klok in een hoek van het scherm.
+- **Klok tonen**: een klok midden in de balk onderin de dia's, of in een hoek van het scherm.
 - **Tv automatisch aan en uit**: de tijden en dagen waarop de tv aan moet staan. Daarbuiten zet de
   speler de tv in standby. Hiervoor moet HDMI-CEC aan staan in de tv.
 - **Ontkoppelen**: de speler toont dan weer een koppelcode, bijvoorbeeld als je hem aan een andere
