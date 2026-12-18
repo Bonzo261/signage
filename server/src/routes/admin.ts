@@ -3,7 +3,7 @@ import fs from "node:fs";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { BRAND, LOGO_MARK_SVG } from "../brand.js";
 import { z } from "zod";
-import { SESSION_COOKIE, createSession, deleteSession, getSessionUser, sha256, verifyPassword, type SessionUser } from "../auth.js";
+import { SESSION_COOKIE, createSession, deleteSession, getSessionUser, sha256, switchSessionOrg, verifyPassword, type SessionUser } from "../auth.js";
 import { config } from "../config.js";
 import type { Db } from "../db.js";
 import { createOrganization } from "../orgs.js";
@@ -131,6 +131,8 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     // Altijd een hash vergelijken, ook als de gebruiker niet bestaat, zodat de responstijd niets verraadt.
     const ok = await verifyPassword(body.data.password, rows[0]?.password_hash ?? "$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvali");
     if (!rows[0] || !ok) return go(reply, "/login", "E-mailadres of wachtwoord klopt niet.");
+    const member = await db.query("SELECT 1 FROM memberships WHERE user_id = $1", [rows[0].id]);
+    if (!member.rowCount) return go(reply, "/login", "Je account hoort niet (meer) bij een organisatie. Vraag een beheerder om je toe te voegen.");
     setSessionCookie(reply, await createSession(db, rows[0].id));
     return go(reply, "/presentations");
   });
@@ -172,6 +174,15 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   });
 
   app.get("/", async (_req, reply) => go(reply, "/presentations"));
+
+  // Bedrijfskiezer: wisselen tussen de organisaties waar je bij hoort.
+  app.post("/switch-org", async (req, reply) => {
+    const orgId = uuid.safeParse((req.body as Record<string, string>)?.org_id);
+    if (!orgId.success || !(await switchSessionOrg(db, req.cookies[SESSION_COOKIE], req.user!.id, orgId.data)))
+      return go(reply, "/presentations", "Je hebt geen toegang tot die organisatie.");
+    const org = req.user!.orgs.find((o) => o.id === orgId.data);
+    return go(reply, "/presentations", `Je werkt nu in ${org?.name ?? "de gekozen organisatie"}.`);
+  });
 
   // ---------- Presentaties ----------
 

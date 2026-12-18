@@ -48,9 +48,10 @@ export async function createOrganization(
     const org = await client.query("INSERT INTO organizations (name) VALUES ($1) RETURNING id", [input.orgName]);
     const orgId: string = org.rows[0].id;
     const user = await client.query(
-      "INSERT INTO users (org_id, email, name, password_hash, role) VALUES ($1, lower($2), $3, $4, 'admin') RETURNING id",
-      [orgId, input.email, input.userName, await hashPassword(input.password)],
+      "INSERT INTO users (email, name, password_hash) VALUES (lower($1), $2, $3) RETURNING id",
+      [input.email, input.userName, await hashPassword(input.password)],
     );
+    await client.query("INSERT INTO memberships (user_id, org_id, role) VALUES ($1, $2, 'admin')", [user.rows[0].id, orgId]);
     const pres = await client.query("INSERT INTO presentations (org_id, name) VALUES ($1, 'Hoofdscherm') RETURNING id", [orgId]);
     const presentationId: string = pres.rows[0].id;
     for (const [i, s] of STARTER_SLIDES.entries()) {

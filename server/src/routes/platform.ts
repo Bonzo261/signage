@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { hashPassword, randomToken } from "../auth.js";
+import { addMember, randomToken } from "../auth.js";
 import { config } from "../config.js";
 import type { Db } from "../db.js";
 import { createOrganization } from "../orgs.js";
@@ -29,11 +29,11 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
   async function page(created?: { org: string; email: string; password: string }) {
     const { rows: orgs } = await db.query(`
       SELECT o.id, o.name, o.created_at,
-             (SELECT count(*)::int FROM users u WHERE u.org_id = o.id) AS users,
+             (SELECT count(*)::int FROM memberships m WHERE m.org_id = o.id) AS users,
              (SELECT count(*)::int FROM players p WHERE p.org_id = o.id) AS players,
              (SELECT count(*)::int FROM players p WHERE p.org_id = o.id AND p.last_seen_at > now() - interval '2 minutes') AS online,
              (SELECT count(*)::int FROM slides s WHERE s.org_id = o.id AND s.enabled) AS slides_on,
-             (SELECT max(s.created_at) FROM sessions s JOIN users u ON u.id = s.user_id WHERE u.org_id = o.id) AS last_login
+             (SELECT max(s.created_at) FROM sessions s JOIN memberships m ON m.user_id = s.user_id WHERE m.org_id = o.id) AS last_login
         FROM organizations o ORDER BY o.created_at DESC`);
     const open = await signupOpen(db);
     const fmt = (d: Date | null) => (d ? new Date(d).toLocaleDateString("nl-NL", { timeZone: config.timezone }) : "nooit");
@@ -92,22 +92,32 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
 
   const ROLES = { editor: "Redacteur", admin: "Beheerder" } as const;
 
-  async function orgPage(orgId: string, created?: { email: string; password: string; role: keyof typeof ROLES }) {
+  async function orgPage(orgId: string, created?: { email: string; role: keyof typeof ROLES; password?: string }) {
     const { rows: orgs } = await db.query("SELECT id, name FROM organizations WHERE id = $1", [orgId]);
     const org = orgs[0];
     if (!org) return null;
-    const { rows: users } = await db.query("SELECT name, email, role FROM users WHERE org_id = $1 ORDER BY name", [orgId]);
+    const { rows: users } = await db.query(
+      `SELECT u.name, u.email, m.role,
+              (SELECT string_agg(o2.name, ', ' ORDER BY o2.name) FROM memberships m2 JOIN organizations o2 ON o2.id = m2.org_id
+                WHERE m2.user_id = u.id AND m2.org_id <> m.org_id) AS other_orgs
+         FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.org_id = $1 ORDER BY u.name`,
+      [orgId],
+    );
     return html`<p><a href="/platform">&larr; Platformbeheer</a></p>
       <h1>${org.name}: gebruikers</h1>
-      ${created
+      ${created?.password
         ? html`<div class="card"><strong>${ROLES[created.role]} aangemaakt: ${created.email}</strong>
             <p>Tijdelijk wachtwoord: <span class="code">${created.password}</span></p>
-            <p class="muted">Dit wachtwoord wordt maar één keer getoond. Na het inloggen ziet deze persoon alleen ${org.name}, en kan het wachtwoord wijzigen bij Account.</p></div>`
+            <p class="muted">Dit wachtwoord wordt maar één keer getoond. Na het inloggen kan deze persoon het wijzigen bij Account.</p></div>`
+        : created
+        ? html`<div class="card"><strong>${created.email} is als ${ROLES[created.role].toLowerCase()} toegevoegd aan ${org.name}.</strong>
+            <p class="muted">Deze persoon had al een account en logt in met het eigen wachtwoord. Bovenin kiest die tussen de organisaties.</p></div>`
         : ""}
-      <p class="muted">Iedere gebruiker hoort bij precies één organisatie en ziet alleen de dia's, media en schermen daarvan.
+      <p class="muted">Een gebruiker ziet alleen de dia's, media en schermen van de organisaties waar die bij hoort, en wisselt daartussen bovenin.
         Een <strong>redacteur</strong> kan dia's en media aanpassen; een <strong>beheerder</strong> ook spelers, huisstijl en gebruikers.</p>
       ${users.map(
-        (u) => html`<div class="card row"><div class="grow"><strong>${u.name}</strong> <span class="muted">${u.email}</span></div>
+        (u) => html`<div class="card row"><div class="grow"><strong>${u.name}</strong> <span class="muted">${u.email}</span>
+            ${u.other_orgs ? html`<div class="muted">Ook bij: ${u.other_orgs}</div>` : ""}</div>
           <span class="badge">${ROLES[u.role as keyof typeof ROLES] ?? u.role}</span></div>`,
       )}
       <h2>Gebruiker toevoegen aan ${org.name}</h2>
@@ -117,6 +127,7 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <div><label for="ur">Rol</label><select id="ur" name="role" style="width:auto">${Object.entries(ROLES).map(
             ([v, l]) => html`<option value="${v}" ${v === "editor" ? raw("selected") : ""}>${l}</option>`,
           )}</select></div></div>
+        <div class="help">Bestaat het e-mailadres al, dan krijgt dat account deze organisatie erbij.</div>
         <p><button type="submit">Toevoegen</button></p></form>`;
   }
 
@@ -137,18 +148,11 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
       .object({ name: z.string().trim().min(1).max(100), email: z.string().trim().email().max(200), role: z.enum(["admin", "editor"]) })
       .safeParse(req.body);
     if (!body.success) return go(reply, back, "Vul een naam en een geldig e-mailadres in.");
-    const exists = await db.query("SELECT 1 FROM users WHERE email = lower($1)", [body.data.email]);
-    if (exists.rowCount) return go(reply, back, "Er bestaat al een account met dit e-mailadres.");
-    const password = randomToken(9);
-    await db.query("INSERT INTO users (org_id, email, name, password_hash, role) VALUES ($1, lower($2), $3, $4, $5)", [
-      orgId,
-      body.data.email,
-      body.data.name,
-      await hashPassword(password),
-      body.data.role,
-    ]);
+    const result = await addMember(db, { orgId, ...body.data });
+    if (result.status === "already") return go(reply, back, "Deze persoon hoort al bij deze organisatie.");
+    const created = { email: body.data.email.toLowerCase(), role: body.data.role, password: result.status === "created" ? result.password : undefined };
     // Geen redirect: het wachtwoord mag niet in een URL belanden.
-    return send(reply, req, "Platformbeheer", (await orgPage(orgId, { email: body.data.email.toLowerCase(), password, role: body.data.role }))!);
+    return send(reply, req, "Platformbeheer", (await orgPage(orgId, created))!);
   });
 }
 

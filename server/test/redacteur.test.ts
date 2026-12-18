@@ -42,12 +42,12 @@ describe("redacteur voor één organisatie", () => {
     expect(res.statusCode).toBe(200);
     const password = /Tijdelijk wachtwoord: <span class="code">([^<]+)</.exec(res.body)?.[1];
     expect(password).toBeTruthy();
-    const { rows } = await db.query("SELECT org_id, role FROM users WHERE email = 'redacteur@eigen.nl'");
-    expect(rows[0]).toEqual({ org_id: eigen.org_id, role: "editor" });
+    const { rows } = await db.query("SELECT m.org_id, m.role FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = 'redacteur@eigen.nl'");
+    expect(rows).toEqual([{ org_id: eigen.org_id, role: "editor" }]);
 
-    // Dubbel e-mailadres wordt geweigerd.
+    // Nog een keer toevoegen aan dezelfde organisatie doet niets.
     const dubbel = await post(app, beheer, `/platform/orgs/${eigen.org_id}/users`, { name: "Nog een", email: "redacteur@eigen.nl", role: "editor" });
-    expect(decodeURIComponent(String(dubbel.headers.location))).toContain("bestaat al");
+    expect(decodeURIComponent(String(dubbel.headers.location))).toContain("hoort al bij");
 
     const red = (await login(app, "redacteur@eigen.nl", password!))!;
     expect(red).toBeTruthy();
@@ -67,5 +67,68 @@ describe("redacteur voor één organisatie", () => {
     // Een redacteur beheert geen gebruikers, spelers of het platform.
     expect((await get("/users")).statusCode).not.toBe(200);
     expect((await get("/platform")).statusCode).toBe(404);
+    // Zonder tweede organisatie geen bedrijfskiezer, en wisselen naar een vreemde organisatie lukt niet.
+    expect(lijst.body).not.toContain('action="/switch-org"');
+    const vreemd = await post(app, red, "/switch-org", { org_id: ander.org_id });
+    expect(decodeURIComponent(String(vreemd.headers.location))).toContain("geen toegang");
+    expect((await get(`/presentations/${ander.pres_id}`)).statusCode).toBe(404);
+  });
+
+  it("een redacteur kan aan meerdere bedrijven gekoppeld zijn en wisselt bovenin", async () => {
+    const beheer = (await login(app, "platform@beheer.nl", "geheim-wachtwoord"))!;
+    const eigen = await orgOf("Zwemschool Eigen");
+    const ander = await orgOf("Zwembad Ander");
+    const derde = await orgOf("Gewoon");
+
+    // Bestaand e-mailadres toevoegen aan een tweede bedrijf: geen nieuw wachtwoord, wel gekoppeld.
+    const res = await post(app, beheer, `/platform/orgs/${ander.org_id}/users`, { name: "Redacteur", email: "redacteur@eigen.nl", role: "editor" });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain("had al een account");
+    expect(res.body).not.toContain("Tijdelijk wachtwoord");
+    expect((await app.inject({ method: "GET", url: `/platform/orgs/${ander.org_id}`, headers: { cookie: beheer } })).body).toContain("Ook bij: Zwemschool Eigen");
+
+    const { rows } = await db.query("SELECT password_hash FROM users WHERE email = 'redacteur@eigen.nl'");
+    expect(rows).toHaveLength(1);
+
+    // Inloggen kan alleen nog met het bestaande wachtwoord; dat zetten we hier zelf.
+    const { hashPassword } = await import("../src/auth.js");
+    await db.query("UPDATE users SET password_hash = $1 WHERE email = 'redacteur@eigen.nl'", [await hashPassword("redacteur-wachtwoord")]);
+    const red = (await login(app, "redacteur@eigen.nl", "redacteur-wachtwoord"))!;
+    const get = (url: string) => app.inject({ method: "GET", url, headers: { cookie: red } });
+
+    // Start in de eerste organisatie; bedrijfskiezer met beide, niet met de derde.
+    let page = await get("/presentations");
+    expect(page.body).toContain('action="/switch-org"');
+    expect(page.body).toContain("Zwembad Ander");
+    expect(page.body).not.toContain(">Gewoon<");
+    expect((await get(`/presentations/${eigen.pres_id}`)).statusCode).toBe(200);
+    expect((await get(`/presentations/${ander.pres_id}`)).statusCode).toBe(404);
+
+    // Wisselen naar het tweede bedrijf: nu alleen dat bedrijf.
+    const sw = await post(app, red, "/switch-org", { org_id: ander.org_id });
+    expect(decodeURIComponent(String(sw.headers.location))).toContain("Zwembad Ander");
+    expect((await get(`/presentations/${ander.pres_id}`)).statusCode).toBe(200);
+    expect((await get(`/slides/${ander.slide_id}`)).statusCode).toBe(200);
+    expect((await get(`/presentations/${eigen.pres_id}`)).statusCode).toBe(404);
+    page = await get("/presentations");
+    expect(page.body).toContain(ander.pres_id);
+    expect(page.body).not.toContain(eigen.pres_id);
+
+    // Een derde bedrijf blijft dicht.
+    expect(decodeURIComponent(String((await post(app, red, "/switch-org", { org_id: derde.org_id })).headers.location))).toContain("geen toegang");
+    expect((await get(`/presentations/${derde.pres_id}`)).statusCode).toBe(404);
+
+    // De beheerder van Ander haalt de redacteur weg: account blijft, valt terug op Eigen.
+    const anderBeheer = (await login(app, "ander@test.nl", "geheim-wachtwoord"))!;
+    const { rows: u } = await db.query("SELECT id FROM users WHERE email = 'redacteur@eigen.nl'");
+    await post(app, anderBeheer, `/users/${u[0].id}/delete`, {});
+    expect((await get(`/presentations/${ander.pres_id}`)).statusCode).toBe(404);
+    expect((await get(`/presentations/${eigen.pres_id}`)).statusCode).toBe(200);
+    expect((await get("/presentations")).body).not.toContain('action="/switch-org"');
+
+    // Uit de laatste organisatie gehaald: account weg, inloggen lukt niet meer.
+    await db.query("DELETE FROM memberships WHERE user_id = $1", [u[0].id]);
+    expect((await get("/presentations")).statusCode).toBe(303);
+    expect(await login(app, "redacteur@eigen.nl", "redacteur-wachtwoord")).toBeNull();
   });
 });

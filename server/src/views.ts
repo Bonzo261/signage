@@ -46,6 +46,8 @@ header{display:flex;align-items:center;gap:20px;padding:10px 24px;background:#ff
 header .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--navy)}header .brand svg{width:30px;height:30px;display:block}
 header .brand span{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;font-size:22px;letter-spacing:-.01em}
 header .org{margin-right:auto;font-size:14px;font-weight:600;color:var(--muted);background:var(--soft);border-radius:999px;padding:4px 12px}
+header .org-pick{margin-right:auto;display:flex;gap:6px;align-items:center}header .org-pick select{width:auto;font-size:14px;font-weight:600;color:var(--navy);background:var(--soft);border-radius:999px;padding:4px 12px;margin:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 header nav{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
 header nav a{color:var(--ink);text-decoration:none;font-weight:600;padding:8px 10px;border-radius:8px;border-bottom:2px solid transparent}
 header nav a:hover{background:var(--soft);color:var(--navy)}header nav a[aria-current=page]{color:var(--navy);border-bottom-color:var(--coral);border-radius:8px 8px 0 0}
@@ -80,12 +82,21 @@ const NAV: { href: string; label: string; admin?: boolean }[] = [
 const navLink = (href: string, label: string, path: string) =>
   html`<a href="${href}"${path === href || path.startsWith(href + "/") ? raw(' aria-current="page"') : ""}>${label}</a>`;
 
+/** Naam van de organisatie, of een keuzelijst als de gebruiker bij meerdere hoort. */
+function orgPicker(user: SessionUser): Raw {
+  if (user.orgs.length < 2) return html`<span class="org">${user.orgName}</span>`;
+  return html`<form class="org-pick" method="post" action="/switch-org"><label class="sr" for="org-pick">Organisatie</label>
+    <select id="org-pick" name="org_id" onchange="this.form.submit()">${user.orgs.map(
+      (o) => html`<option value="${o.id}"${o.id === user.orgId ? raw(" selected") : ""}>${o.name}</option>`,
+    )}</select><noscript><button class="secondary" type="submit">Wissel</button></noscript></form>`;
+}
+
 export function layout(opts: { title: string; user?: SessionUser | null; body: Raw; flash?: string | null; refresh?: number; path?: string }): string {
   const path = opts.path ?? "";
   const brand = html`<a class="brand" href="/" aria-label="${BRAND.name}, naar de startpagina">${raw(LOGO_MARK_SVG)}<span>${BRAND.name}</span></a>`;
   const user = opts.user;
   const nav = user
-    ? html`<header>${brand}<span class="org">${user.orgName}</span><nav>${NAV.filter((n) => !n.admin || user.role === "admin").map((n) => navLink(n.href, n.label, path))}${user.platformAdmin ? navLink("/platform", "Platform", path) : ""}${navLink("/account", "Account", path)}
+    ? html`<header>${brand}${orgPicker(user)}<nav>${NAV.filter((n) => !n.admin || user.role === "admin").map((n) => navLink(n.href, n.label, path))}${user.platformAdmin ? navLink("/platform", "Platform", path) : ""}${navLink("/account", "Account", path)}
         <form class="inline" method="post" action="/logout"><button class="secondary" type="submit">Uitloggen</button></form></nav></header>`
     : html`<header>${brand}</header>`;
   return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
