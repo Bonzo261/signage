@@ -10,8 +10,10 @@ import { normalizePairingCode } from "../pairing.js";
 import { todayIn } from "../playlist.js";
 import { MAX_VIDEO_BYTES, storeUpload } from "../media.js";
 import { mediaPath, previewPath } from "../storage.js";
-import { getTemplate, pick, templates, type FieldDef, type FieldGroup } from "../templates.js";
+import { STYLE_FIELDS, getTemplate, isStyleField, pick, resolveFields, templates, type FieldDef, type FieldGroup } from "../templates.js";
 import { html, raw } from "../views.js";
+import { renderSlidePng } from "../render.js";
+import { dataUri, loadMedia } from "../worker.js";
 import { ADMIN_ONLY_PREFIXES, go, send, uuid } from "./common.js";
 import { previewRoutes } from "./preview.js";
 import { transferRoutes } from "./transfer.js";
@@ -47,6 +49,33 @@ const optDate = z.preprocess((v) => (v === "" || v === undefined ? null : v), z.
 const optInt = (min: number, max: number) => z.preprocess((v) => (v === "" || v === undefined ? null : Number(v)), z.number().int().min(min).max(max).nullable());
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+type MediaOption = { id: string; filename: string; mime: string };
+
+/**
+ * Invoerveld voor een dia- of opmaakveld. Met `inherit` (de omschrijving van de keuze bij
+ * Huisstijl) krijgt een keuzelijst bovenaan "Zoals bij Huisstijl", met lege waarde.
+ */
+function fieldInput(f: FieldDef, value: string, media: MediaOption[], inherit: string | null = null) {
+  const id = `f_${f.name}`;
+  const input =
+    f.kind === "text"
+      ? html`<input id="${id}" type="text" name="${id}" value="${value}" ${f.required ? raw("required") : ""}>`
+      : f.kind === "select"
+        ? html`<select id="${id}" name="${id}">${inherit !== null ? html`<option value="" ${value ? "" : raw("selected")}>Zoals bij Huisstijl (${inherit})</option>` : ""}${f.options!.map(
+            ([v, l]) => html`<option value="${v}" ${(inherit !== null ? v === value : v === pick({ [f.name]: value }, f)) ? raw("selected") : ""}>${l}</option>`,
+          )}</select>`
+        : f.kind === "color"
+          ? html`<input id="${id}" type="color" name="${id}" value="${/^#[0-9a-fA-F]{6}$/.test(value) ? value : f.default}" style="width:80px;height:40px;padding:2px">`
+          : f.kind === "image" || f.kind === "video"
+            ? html`<select id="${id}" name="${id}"><option value="">Geen</option>${media
+                .filter((m) => m.mime.startsWith(`${f.kind}/`))
+                .map((m) => html`<option value="${m.id}" ${m.id === value ? raw("selected") : ""}>${m.filename}</option>`)}</select>
+                <div class="help">Nieuwe ${f.kind === "video" ? "video's" : "foto's"} upload je bij <a href="/media">Media</a>.</div>`
+            : html`<textarea id="${id}" name="${id}">${value}</textarea>`;
+  const cond = f.showIf ? raw(` data-show-field="f_${f.showIf.field}" data-show-values="${f.showIf.values.join(",")}"`) : "";
+  return html`<div class="field"${cond}><label for="${id}">${f.label}</label>${input}${f.help ? html`<div class="help">${f.help}</div>` : ""}</div>`;
+}
 
 function slideState(s: { enabled: boolean; show_from: string | null; show_until: string | null; render_status: string }, today: string) {
   if (!s.enabled) return html`<span class="badge">Uit</span>`;
@@ -277,6 +306,29 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     return go(reply, `/slides/${rows[0].id}`, "Vul de dia in en zet hem aan.");
   });
 
+  /**
+   * Leest dia- of opmaakvelden uit een formulier. Ongeldige keuzes, kleuren en media van een
+   * andere organisatie worden overgeslagen. Bij een dia blijft een lege opmaakkeuze leeg
+   * (= zoals bij Huisstijl), en worden standaardkeuzes van gewone velden niet opgeslagen.
+   */
+  async function parseFields(defs: readonly FieldDef[], form: Record<string, string>, orgId: string, slide: boolean) {
+    const fields: Record<string, string> = {};
+    for (const f of defs) {
+      const value = String(form[`f_${f.name}`] ?? "").slice(0, 4000);
+      if ((f.kind === "image" || f.kind === "video") && value) {
+        if (!uuid.safeParse(value).success) continue;
+        const own = await db.query("SELECT 1 FROM media WHERE id = $1 AND org_id = $2 AND mime LIKE $3", [value, orgId, `${f.kind}/%`]);
+        if (!own.rowCount) continue;
+      }
+      if (f.kind === "select" && !f.options!.some(([o]) => o === value)) continue;
+      if (f.kind === "color" && !/^#[0-9a-fA-F]{6}$/.test(value)) continue;
+      // Standaardkeuzes van gewone velden niet opslaan, zodat een latere andere standaard ook voor deze dia geldt.
+      if (slide && f.kind === "select" && !isStyleField(f) && value === f.options![0]![0]) continue;
+      if (value) fields[f.name] = f.kind === "text" ? value.trim() : value.replace(/\r\n/g, "\n");
+    }
+    return fields;
+  }
+
   // ---------- Dia's ----------
 
   async function loadSlide(req: FastifyRequest, id: string) {
@@ -293,28 +345,17 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     if (!s) return reply.code(404).send("Niet gevonden");
     const def = getTemplate(s.template);
     const { rows: media } = await db.query("SELECT id, filename, mime FROM media WHERE org_id = $1 ORDER BY created_at DESC", [req.user!.orgId]);
-    const field = (f: FieldDef) => {
-      const value = s.fields[f.name] ?? "";
-      const id = `f_${f.name}`;
-      const input =
-        f.kind === "text"
-          ? html`<input id="${id}" type="text" name="${id}" value="${value}" ${f.required ? raw("required") : ""}>`
-          : f.kind === "select"
-            ? html`<select id="${id}" name="${id}">${f.options!.map(([v, l]) => html`<option value="${v}" ${v === pick(s.fields, f) ? raw("selected") : ""}>${l}</option>`)}</select>`
-            : f.kind === "color"
-              ? html`<input id="${id}" type="color" name="${id}" value="${/^#[0-9a-fA-F]{6}$/.test(value) ? value : f.default}" style="width:80px;height:40px;padding:2px">`
-              : f.kind === "image" || f.kind === "video"
-                ? html`<select id="${id}" name="${id}"><option value="">Geen</option>${media
-                    .filter((m) => m.mime.startsWith(`${f.kind}/`))
-                    .map((m) => html`<option value="${m.id}" ${m.id === value ? raw("selected") : ""}>${m.filename}</option>`)}</select>
-                    <div class="help">Nieuwe ${f.kind === "video" ? "video's" : "foto's"} upload je bij <a href="/media">Media</a>.</div>`
-                : html`<textarea id="${id}" name="${id}">${value}</textarea>`;
-      const cond = f.showIf ? raw(` data-show-field="f_${f.showIf.field}" data-show-values="${f.showIf.values.join(",")}"`) : "";
-      return html`<div class="field"${cond}><label for="${id}">${f.label}</label>${input}${f.help ? html`<div class="help">${f.help}</div>` : ""}</div>`;
-    };
+    const orgStyle = (await db.query("SELECT slide_style FROM organizations WHERE id = $1", [req.user!.orgId])).rows[0].slide_style as Record<string, string>;
+    // Opmaakkeuzes: leeg = zoals bij Huisstijl ingesteld.
+    const field = (f: FieldDef) =>
+      fieldInput(f, s.fields[f.name] ?? "", media, isStyleField(f) && f.kind === "select" ? (f.options!.find(([v]) => v === pick(orgStyle, f))?.[1] ?? "") : null);
     const group = (g: FieldGroup) => def.fields.filter((f) => (f.group ?? "inhoud") === g);
     const section = (g: FieldGroup, title: string) =>
-      group(g).length ? html`<details class="opts" ${group(g).some((f) => s.fields[f.name]) ? raw("open") : ""}><summary>${title}</summary>${group(g).map(field)}</details>` : "";
+      group(g).length
+        ? html`<details class="opts" ${group(g).some((f) => f.kind === "select" && s.fields[f.name]) ? raw("open") : ""}><summary>${title}</summary>
+            ${isStyleField(group(g)[0]!) ? html`<div class="help">Standaard volgt een dia de opmaak die bij <a href="/settings">Huisstijl</a> staat. Kies hier alleen iets als deze dia moet afwijken.</div>` : ""}
+            ${group(g).map(field)}</details>`
+        : "";
     return send(
       reply,
       req,
@@ -371,20 +412,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       .sort();
     if (parsed.data.show_from && parsed.data.show_until && parsed.data.show_from > parsed.data.show_until)
       return go(reply, `/slides/${s.id}`, "De einddatum ligt vóór de begindatum.");
-    const fields: Record<string, string> = {};
-    for (const f of def.fields) {
-      const value = String(form[`f_${f.name}`] ?? "").slice(0, 4000);
-      if ((f.kind === "image" || f.kind === "video") && value) {
-        if (!uuid.safeParse(value).success) continue;
-        const own = await db.query("SELECT 1 FROM media WHERE id = $1 AND org_id = $2 AND mime LIKE $3", [value, req.user!.orgId, `${f.kind}/%`]);
-        if (!own.rowCount) continue;
-      }
-      if (f.kind === "select" && !f.options!.some(([o]) => o === value)) continue;
-      if (f.kind === "color" && !/^#[0-9a-fA-F]{6}$/.test(value)) continue;
-      // Standaardkeuzes niet opslaan, zodat een latere andere standaard ook voor deze dia geldt.
-      if (f.kind === "select" && value === f.options![0]![0]) continue;
-      if (value) fields[f.name] = f.kind === "text" ? value.trim() : value.replace(/\r\n/g, "\n");
-    }
+    const fields = await parseFields(def.fields, form, req.user!.orgId, true);
     await db.query(
       `UPDATE slides SET label = $2, fields = $3, enabled = $4, show_from = $5, show_until = $6, duration_s = $7,
               show_days = $8, show_time_from = $9, show_time_until = $10, render_status = 'pending', updated_at = now() WHERE id = $1`,
@@ -543,7 +571,8 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const orgId = req.user!.orgId;
     const used = await db.query(
       `SELECT label FROM slides WHERE org_id = $1 AND EXISTS (SELECT 1 FROM jsonb_each_text(fields) WHERE value = $2)
-       UNION ALL SELECT 'logo in de huisstijl' FROM organizations WHERE id = $1 AND logo_media_id = $2::uuid`,
+       UNION ALL SELECT 'logo in de huisstijl' FROM organizations WHERE id = $1 AND logo_media_id = $2::uuid
+       UNION ALL SELECT 'achtergrond in de huisstijl' FROM organizations WHERE id = $1 AND slide_style->>'bg_image' = $2`,
       [orgId, req.params.id],
     );
     if (used.rowCount) return go(reply, "/media", `Wordt nog gebruikt in: ${used.rows.map((r) => r.label).join(", ")}.`);
@@ -557,7 +586,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   app.get("/settings", async (req, reply) => {
     const { rows } = await db.query("SELECT * FROM organizations WHERE id = $1", [req.user!.orgId]);
     const org = rows[0];
-    const { rows: media } = await db.query("SELECT id, filename FROM media WHERE org_id = $1 AND mime LIKE 'image/%' ORDER BY created_at DESC", [
+    const { rows: media } = await db.query("SELECT id, filename, mime FROM media WHERE org_id = $1 AND mime LIKE 'image/%' ORDER BY created_at DESC", [
       req.user!.orgId,
     ]);
     return send(
@@ -571,7 +600,20 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         <label for="logo">Logo</label><select id="logo" name="logo_media_id"><option value="">Geen logo (naam tonen)</option>
           ${media.map((m) => html`<option value="${m.id}" ${m.id === org.logo_media_id ? raw("selected") : ""}>${m.filename}</option>`)}</select>
         <div class="help">Upload het logo eerst bij <a href="/media">Media</a>. Een liggend logo met transparante achtergrond werkt het best.</div>
-        <p><button type="submit">Opslaan</button></p><p class="muted">Na opslaan worden alle dia's opnieuw gemaakt met de nieuwe huisstijl.</p></form>`,
+        <p><button type="submit">Opslaan</button></p><p class="muted">Na opslaan worden alle dia's opnieuw gemaakt met de nieuwe huisstijl.</p></form>
+      <h2>Opmaak van dia's</h2>
+      <div class="row" style="align-items:flex-start">
+        <form class="card grow" method="post" action="/settings/style">
+          <div class="help">Dit is de standaard voor alle dia's. Per dia kun je in de editor nog afwijken; staat een dia op "Zoals bij Huisstijl", dan volgt hij wat je hier kiest.</div>
+          <details class="opts" open><summary>Achtergrond</summary>${STYLE_FIELDS.filter((f) => f.group === "achtergrond").map((f) => fieldInput(f, org.slide_style[f.name] ?? "", media))}</details>
+          <details class="opts" open><summary>Kaders en opmaak</summary>${STYLE_FIELDS.filter((f) => f.group === "opmaak").map((f) => fieldInput(f, org.slide_style[f.name] ?? "", media))}</details>
+          <p><button type="submit">Opmaak opslaan</button></p>
+          <script>${raw(SHOW_IF_SCRIPT)}</script>
+        </form>
+        <div class="card" style="width:420px"><strong>Voorbeeld</strong>
+          <img src="/settings/style-preview.png?v=${sha256(JSON.stringify([org.slide_style, org.brand_primary, org.brand_accent, org.logo_media_id, org.name]))}" alt="" style="width:100%;margin-top:8px;border-radius:6px;background:#dde3ea">
+          <div class="muted">Een informatiedia met deze opmaak.</div></div>
+      </div>`,
     );
   });
 
@@ -594,6 +636,33 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     ]);
     await db.query("UPDATE slides SET render_status = 'pending', updated_at = now() WHERE org_id = $1", [orgId]);
     return go(reply, "/settings", "Opgeslagen. De dia's worden opnieuw gemaakt.");
+  });
+
+  app.post("/settings/style", async (req, reply) => {
+    const orgId = req.user!.orgId;
+    const style = await parseFields(STYLE_FIELDS, req.body as Record<string, string>, orgId, false);
+    await db.query("UPDATE organizations SET slide_style = $2 WHERE id = $1", [orgId, style]);
+    await db.query("UPDATE slides SET render_status = 'pending', updated_at = now() WHERE org_id = $1", [orgId]);
+    return go(reply, "/settings", "Opmaak opgeslagen. De dia's worden opnieuw gemaakt.");
+  });
+
+  app.get("/settings/style-preview.png", async (req, reply) => {
+    const { rows } = await db.query("SELECT * FROM organizations WHERE id = $1", [req.user!.orgId]);
+    const org = rows[0];
+    const logo = await loadMedia(db, org.id, org.logo_media_id);
+    const bg = await loadMedia(db, org.id, org.slide_style.bg_image);
+    const def = getTemplate("info");
+    const fields = resolveFields(def, org.slide_style, {
+      title: "Voorbeeld",
+      body: "Zo zien je dia's eruit met deze opmaak.\nPer dia kun je nog afwijken.",
+    });
+    const png = await renderSlidePng(def.id, fields, { bg_image: bg ? await dataUri(bg) : null }, {
+      orgName: org.name,
+      primary: org.brand_primary,
+      accent: org.brand_accent,
+      logo: logo ? await dataUri(logo) : null,
+    });
+    return reply.type("image/png").header("cache-control", "private, max-age=86400").send(png);
   });
 
   // ---------- Spelers ----------

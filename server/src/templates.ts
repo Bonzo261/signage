@@ -234,6 +234,32 @@ const styleFields: FieldDef[] = [bgMode, bgColor, bgColor2, bgDirection, bgImage
 /** Plus streep links en balk onderin, voor sjablonen met de standaard paginaopmaak. */
 const pageStyleFields: FieldDef[] = [...styleFields, sideBar, footerBar];
 
+/** Alle opmaakvelden; die stel je bij Huisstijl in als standaard voor alle dia's. */
+export const STYLE_FIELDS: readonly FieldDef[] = pageStyleFields;
+const STYLE_NAMES = new Set(STYLE_FIELDS.map((f) => f.name));
+export const isStyleField = (f: FieldDef) => STYLE_NAMES.has(f.name);
+
+/**
+ * De velden waarmee een dia wordt gemaakt: wat de dia zelf invult, en voor opmaakvelden die de
+ * dia niet zelf kiest de standaard uit de huisstijl. Een afhankelijk veld (bijv. de kleur bij
+ * "eigen kleur") komt van dezelfde plek als de keuze waar het bij hoort, zodat een oude kleur
+ * in de dia niet de kleur uit de huisstijl overschrijft.
+ */
+export function resolveFields(def: TemplateDef, orgStyle: SlideFields, slide: SlideFields): SlideFields {
+  const out: SlideFields = { ...slide };
+  const byName = new Map(def.fields.map((f) => [f.name, f]));
+  const fromSlide = (f: FieldDef): boolean => {
+    if (f.showIf && STYLE_NAMES.has(f.showIf.field) && byName.has(f.showIf.field)) return fromSlide(byName.get(f.showIf.field)!);
+    return slide[f.name] !== undefined && slide[f.name] !== "";
+  };
+  for (const f of def.fields) {
+    if (!STYLE_NAMES.has(f.name) || fromSlide(f)) continue;
+    if (orgStyle[f.name] !== undefined) out[f.name] = orgStyle[f.name]!;
+    else delete out[f.name];
+  }
+  return out;
+}
+
 type Theme = {
   /** Lagen voor de achtergrond (absoluut gepositioneerd over het hele scherm). */
   background: El[];

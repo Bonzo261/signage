@@ -23,7 +23,15 @@ export const exportSchema = z.object({
   format: z.literal(EXPORT_FORMAT),
   version: z.literal(1),
   presentation: z.object({ name: z.string().trim().min(1).max(100), default_duration_s: z.number().int().min(3).max(600) }),
-  brand: z.object({ primary: color, accent: color, logo: z.string().max(100).nullable() }).nullable(),
+  brand: z
+    .object({
+      primary: color,
+      accent: color,
+      logo: z.string().max(100).nullable(),
+      // Standaardopmaak van dia's; sinds de opmaakopties, ontbreekt in oudere bestanden.
+      style: z.record(z.string().max(100), z.string().max(200)).optional(),
+    })
+    .nullable(),
   slides: z
     .array(
       z.object({
@@ -49,7 +57,7 @@ export type PresentationExport = z.infer<typeof exportSchema>;
 export async function exportPresentation(db: Db, orgId: string, presentationId: string): Promise<PresentationExport | null> {
   const pres = (await db.query("SELECT name, default_duration_s FROM presentations WHERE id = $1 AND org_id = $2", [presentationId, orgId])).rows[0];
   if (!pres) return null;
-  const org = (await db.query("SELECT brand_primary, brand_accent, logo_media_id FROM organizations WHERE id = $1", [orgId])).rows[0];
+  const org = (await db.query("SELECT brand_primary, brand_accent, logo_media_id, slide_style FROM organizations WHERE id = $1", [orgId])).rows[0];
   const { rows: slides } = await db.query(
     "SELECT label, template, fields, enabled, show_from, show_until, duration_s, show_days, show_time_from, show_time_until FROM slides WHERE presentation_id = $1 ORDER BY position",
     [presentationId],
@@ -57,7 +65,7 @@ export async function exportPresentation(db: Db, orgId: string, presentationId: 
 
   // Alleen de afbeeldingen die in deze presentatie of als logo gebruikt worden. Video's gaan
   // niet mee (te groot voor een JSON-bestand); die kies je na het importeren opnieuw.
-  const mediaIds = new Set<string>(org.logo_media_id ? [org.logo_media_id] : []);
+  const mediaIds = new Set<string>([org.logo_media_id, org.slide_style.bg_image].filter(Boolean));
   for (const s of slides)
     for (const f of getTemplate(s.template).fields) if (f.kind === "image" && s.fields[f.name]) mediaIds.add(s.fields[f.name]);
   const media: PresentationExport["media"] = {};
@@ -69,7 +77,12 @@ export async function exportPresentation(db: Db, orgId: string, presentationId: 
     format: EXPORT_FORMAT,
     version: 1,
     presentation: { name: pres.name, default_duration_s: pres.default_duration_s },
-    brand: { primary: org.brand_primary, accent: org.brand_accent, logo: org.logo_media_id && media[org.logo_media_id] ? org.logo_media_id : null },
+    brand: {
+      primary: org.brand_primary,
+      accent: org.brand_accent,
+      logo: org.logo_media_id && media[org.logo_media_id] ? org.logo_media_id : null,
+      style: org.slide_style,
+    },
     slides,
     media,
   };
@@ -135,6 +148,14 @@ export async function importPresentation(db: Db, orgId: string, data: Presentati
     }
 
     if (opts.applyBrand && data.brand) {
+      // Opmaak overnemen; een achtergrondfoto alleen als die in het bestand zat.
+      const style: Record<string, string> = { ...(data.brand.style ?? {}) };
+      if (style.bg_image) {
+        const id = newIds.get(style.bg_image);
+        if (id) style.bg_image = id;
+        else delete style.bg_image;
+      }
+      if (data.brand.style) await client.query("UPDATE organizations SET slide_style = $2 WHERE id = $1", [orgId, style]);
       await client.query("UPDATE organizations SET brand_primary = $2, brand_accent = $3, logo_media_id = coalesce($4, logo_media_id) WHERE id = $1", [
         orgId,
         data.brand.primary.toLowerCase(),

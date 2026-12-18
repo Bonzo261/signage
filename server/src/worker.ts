@@ -5,14 +5,14 @@ import { sha256 } from "./auth.js";
 import { createPool, type Db } from "./db.js";
 import { pngToClip, probeVideo, renderHash, renderSlidePng, videoFrame, videoInFrameClip, videoToClip, type VideoFit } from "./render.js";
 import { clipPath, ensureDirs, mediaPath, previewPath, writeAtomic } from "./storage.js";
-import { getTemplate, pick, type ResolvedImages } from "./templates.js";
+import { getTemplate, pick, resolveFields, type ResolvedImages } from "./templates.js";
 
 type MediaRow = { id: string; stored_name: string; mime: string; sha256: string; duration_ms: number | null };
 
 /** Langste video-dia in seconden. */
 export const MAX_VIDEO_S = 600;
 
-async function loadMedia(db: Db, orgId: string, id: string | null | undefined, kind = "image"): Promise<MediaRow | null> {
+export async function loadMedia(db: Db, orgId: string, id: string | null | undefined, kind = "image"): Promise<MediaRow | null> {
   if (!id) return null;
   const { rows } = await db.query(
     "SELECT id, stored_name, mime, sha256, duration_ms FROM media WHERE id = $1 AND org_id = $2 AND mime LIKE $3",
@@ -21,7 +21,7 @@ async function loadMedia(db: Db, orgId: string, id: string | null | undefined, k
   return rows[0] ?? null;
 }
 
-async function dataUri(m: MediaRow): Promise<string> {
+export async function dataUri(m: MediaRow): Promise<string> {
   const buf = await fs.readFile(mediaPath(m.stored_name));
   return `data:${m.mime};base64,${buf.toString("base64")}`;
 }
@@ -52,11 +52,13 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
     ]);
     const org = orgRes.rows[0];
     const def = getTemplate(slide.template);
+    // Opmaak die de dia niet zelf kiest, komt uit de huisstijl.
+    const fields = resolveFields(def, org.slide_style ?? {}, slide.fields);
     let durationS: number = slide.duration_s ?? org.default_duration_s;
 
     // Dia met video (over het hele scherm of in een kader): standaard zo lang als die video.
     const videoField = def.fields.find((f) => f.kind === "video");
-    const video = videoField ? await loadMedia(db, slide.org_id, slide.fields[videoField.name], "video") : null;
+    const video = videoField ? await loadMedia(db, slide.org_id, fields[videoField.name], "video") : null;
     let videoMs = 0;
     if (video) {
       videoMs = video.duration_ms ?? (await probeVideo(mediaPath(video.stored_name)))?.durationMs ?? 0;
@@ -69,14 +71,14 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
     const images: ResolvedImages = {};
     const imageShas: Record<string, string | null> = {};
     for (const field of def.fields.filter((f) => f.kind === "image")) {
-      const m = await loadMedia(db, slide.org_id, slide.fields[field.name]);
+      const m = await loadMedia(db, slide.org_id, fields[field.name]);
       images[field.name] = m ? await dataUri(m) : null;
       imageShas[field.name] = m?.sha256 ?? null;
     }
     const brand = { orgName: org.name, primary: org.brand_primary, accent: org.brand_accent, logo: logo ? await dataUri(logo) : null };
     const hash = renderHash({
       template: slide.template,
-      fields: slide.fields,
+      fields,
       durationS,
       brand: { orgName: brand.orgName, primary: brand.primary, accent: brand.accent, logoSha: logo?.sha256 ?? null },
       imageShas: video ? { ...imageShas, [videoField!.name]: video.sha256 } : imageShas,
@@ -90,7 +92,7 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
 
     let clip: Buffer;
     const fitField = def.fields.find((f) => f.name === "fit" && f.kind === "select");
-    const fit = fitField ? pick(slide.fields, fitField) : "vullen";
+    const fit = fitField ? pick(fields, fitField) : "vullen";
     if (video && def.video) {
       const input = mediaPath(video.stored_name);
       const opts = { fit: fit as VideoFit, color: brand.primary };
@@ -102,14 +104,14 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       const input = mediaPath(video.stored_name);
       const frame = await videoFrame(input, videoMs);
       images[videoField!.name] = `data:image/png;base64,${frame.toString("base64")}`;
-      const png = await renderSlidePng(slide.template, slide.fields, images, brand);
+      const png = await renderSlidePng(slide.template, fields, images, brand);
       await writeAtomic(previewPath(slide.id), png);
-      clip = await videoInFrameClip(png, input, def.videoFrame(slide.fields), durationS, {
+      clip = await videoInFrameClip(png, input, def.videoFrame(fields), durationS, {
         fit: fit === "passend" ? "kleur" : "vullen",
         color: brand.primary,
       });
     } else {
-      const png = await renderSlidePng(slide.template, slide.fields, images, brand);
+      const png = await renderSlidePng(slide.template, fields, images, brand);
       await writeAtomic(previewPath(slide.id), png);
       clip = await pngToClip(png, durationS, { kenBurns: def.kenBurns });
     }
