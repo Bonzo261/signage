@@ -96,9 +96,9 @@ export function layout(opts: { title: string; user?: SessionUser | null; body: R
   const brand = html`<a class="brand" href="/" aria-label="${BRAND.name}, naar de startpagina">${raw(LOGO_MARK_SVG)}<span>${BRAND.name}</span></a>`;
   const user = opts.user;
   const nav = user
-    ? html`<header>${brand}${orgPicker(user)}<nav>${NAV.filter((n) => !n.admin || user.role === "admin").map((n) => navLink(n.href, n.label, path))}${user.platformAdmin ? navLink("/platform", "Platform", path) : ""}${navLink("/account", "Account", path)}
+    ? html`<header>${brand}${orgPicker(user)}<nav>${NAV.filter((n) => !n.admin || user.role === "admin").map((n) => navLink(n.href, n.label, path))}${user.platformAdmin ? navLink("/platform", "Platform", path) : ""}${navLink("/account", "Account", path)}${navLink("/handleiding", "Handleiding", path)}
         <form class="inline" method="post" action="/logout"><button class="secondary" type="submit">Uitloggen</button></form></nav></header>`
-    : html`<header>${brand}</header>`;
+    : html`<header>${brand}<nav style="margin-left:auto">${navLink("/handleiding", "Handleiding", path)}${path === "/login" ? "" : navLink("/login", "Inloggen", path)}</nav></header>`;
   return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${opts.refresh ? `<meta http-equiv="refresh" content="${opts.refresh}">` : ""}<title>${escapeHtml(opts.title)} · ${BRAND.name}</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="64x64"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#ffffff">

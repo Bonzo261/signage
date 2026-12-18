@@ -42,6 +42,8 @@ services:
       SECURE_COOKIES: "true"
       ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
       PLATFORM_ADMINS: ${PLATFORM_ADMINS:-}
+      HOMEPAGE: ${HOMEPAGE:-true}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
       TZ_DISPLAY: Europe/Amsterdam
     volumes:
       - data:/data

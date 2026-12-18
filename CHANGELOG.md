@@ -1,0 +1,85 @@
+# Wijzigingen
+
+Alle noemenswaardige wijzigingen in Dialoop staan hier, de nieuwste bovenaan. Versienummers volgen
+[semantic versioning](https://semver.org/lang/nl/). Een versie uitbrengen: zet het nummer in
+`server/package.json` en `player/signage_player/__init__.py`, vul dit bestand aan en push een git-tag
+(`git tag v0.2.0 && git push --tags`). GitHub Actions maakt dan de server-image `:0.2.0` en `:0.2`.
+
+## [0.2.0] - 2026-12-18
+
+### Nieuw
+
+- **Homepage** op de hoofdpagina voor bezoekers die niet zijn ingelogd: wat Dialoop is, hoe het werkt,
+  de functies, wat je nodig hebt, prijs en veelgestelde vragen. Ingelogd ga je meteen naar je
+  presentaties. (#16)
+- **Handleiding** op `/handleiding`, ook zonder inloggen te lezen, met schermafbeeldingen. In het menu
+  van de beheeromgeving staat een link. De bron is [docs/handleiding](docs/handleiding/README.md). (#16)
+- **Nieuwsdia**: het sjabloon *Nieuws (RSS-feed)* toont de laatste berichten uit een zelf in te vullen
+  RSS- of Atom-feed, als koppen onder elkaar of het eerste bericht groot met foto. De dia ververst
+  vanzelf; alleen bij echt nieuws komt er een nieuwe versie op de tv. Lukt ophalen niet, dan blijft de
+  vorige versie staan. (#17)
+- **Redacteur bij meerdere organisaties**: één account kan bij meer dan één organisatie horen, met een
+  bedrijfskiezer bovenin. Bij *Platform* voeg je iemand als redacteur of beheerder toe aan een
+  organisatie. (#15)
+- **Live voorbeeld**: de dia-editor en *Huisstijl* tonen het voorbeeld meteen terwijl je typt of iets
+  kiest, nog vóór je opslaat. (#14)
+
+### Gewijzigd
+
+- **Klok in de balk**: de klok op de tv staat standaard midden in de blauwe balk onderin de dia's
+  (ook voor bestaande spelers). Bij dia's zonder balk komt hij rechtsonder. Een hoek kiezen kan nog
+  steeds. (#18)
+
+### Bijwerken vanaf 0.1.x
+
+- De database wordt bij het starten automatisch bijgewerkt (migraties 006 tot en met 008).
+- **Let op:** op `/` staat nu de publieke homepage. Gebruik je de server alleen zelf, zet dan
+  `HOMEPAGE=false`; dan gaat `/` zoals voorheen naar het inlogscherm.
+- Nieuwe instellingen, allemaal optioneel:
+  - `HOMEPAGE` (standaard `true`): de homepage aan of uit.
+  - `CONTACT_EMAIL`: e-mailadres voor de knoppen *Vraag een demo aan* en *Contact* op de homepage.
+  - `FEED_ALLOW_PRIVATE` (standaard `false`): nieuwsfeeds op interne adressen toestaan, voor een server
+    in een lokaal netwerk.
+- De spelers werken zichzelf bij; je hoeft op de Pi niets te doen.
+
+## [0.1.5] - 2026-12-18
+
+### Nieuw
+
+- **Dialoop-huisstijl**: naam, logo (de D als lus), favicon en kleuren in de beheeromgeving en op de
+  instelpagina van de speler. (#12)
+- **Meldingen op de tv met het Dialoop-logo**, met de koppelcode groot in beeld. (#13)
+- **Opmaak van dia's bij Huisstijl**: stel de achtergrond, kaders en balken één keer in voor alle dia's;
+  per dia kun je afwijken. (#11)
+
+## [0.1.1] - 2026-12-18
+
+### Nieuw
+
+- **Dia's meer aanpasbaar**: eigen achtergrond (kleur, kleurverloop of foto), tekstkleur, een vlak achter
+  de tekst, rand, hoeken en schaduw van kaders. Nieuw sjabloon *Kader met foto of video*. Video vult
+  standaard het scherm in plaats van zwarte balken. (#10)
+- **Plesk**: compose-bestand, uitleg en de instelling `PUBLIC_URL`. (#8)
+
+### Opgelost
+
+- De server kan weer schrijven in de datamap van een nieuw Docker-volume. (#9)
+
+## [0.1.0] - 2026-12-17
+
+Eerste versie.
+
+- Beheerserver met dia's uit sjablonen, vooraf gerenderd naar video, en een speler voor de Raspberry Pi
+  met mpv. Koppelen met een code op de tv. (#1)
+- Voorbeeld afspelen in de browser, gebruikers met rollen (beheerder en redacteur), exporteren en
+  importeren. (#2)
+- Planning per dia (datums, weekdagen, tijden) en video als dia. (#3)
+- Instelpagina op de speler, hotspot zonder wifi en spelerstatus in de beheeromgeving. (#4)
+- Spoedmelding, dia dupliceren en platformbeheer voor meerdere organisaties. (#5)
+- Server-image in GitHub Container Registry; spelers installeren en bijwerken vanaf de eigen server. (#6)
+- Speler op meer hardware: Raspberry Pi 3, 4 en 5, Armbian en mini-pc's. (#7)
+
+[0.2.0]: https://github.com/Bonzo261/signage/compare/v0.1.5...v0.2.0
+[0.1.5]: https://github.com/Bonzo261/signage/compare/v0.1.1...v0.1.5
+[0.1.1]: https://github.com/Bonzo261/signage/compare/V0.1.0...v0.1.1
+[0.1.0]: https://github.com/Bonzo261/signage/releases/tag/V0.1.0

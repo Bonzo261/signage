@@ -44,6 +44,10 @@ services:
       # Zet na het aanmaken van je eigen organisatie op "false" (of sluit aanmelden bij Platform).
       ALLOW_SIGNUP: "true"
       PLATFORM_ADMINS: VERVANG@jouw-e-mailadres.nl
+      # Homepage op de hoofdpagina voor wie niet is ingelogd; "false" = meteen het inlogscherm.
+      HOMEPAGE: "true"
+      # E-mailadres voor de knoppen "Vraag een demo aan" en "Contact" op de homepage (leeg = geen knop).
+      CONTACT_EMAIL: ""
       TZ_DISPLAY: Europe/Amsterdam
     volumes:
       - signage-data:/data

@@ -8,6 +8,7 @@ import { brandRoutes } from "./brand.js";
 import { adminRoutes } from "./routes/admin.js";
 import { installRoutes } from "./routes/install.js";
 import { playerRoutes } from "./routes/player.js";
+import { siteRoutes } from "./routes/site.js";
 
 export async function buildApp(db: Db, opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 1024 * 1024 });
@@ -36,6 +37,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}): Promise
   await app.register(brandRoutes);
   await app.register(installRoutes);
   await app.register(playerRoutes, { db });
+  await app.register(siteRoutes, { db });
   await app.register(adminRoutes, { db });
   return app;
 }

@@ -204,8 +204,6 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     return go(reply, "/presentations", "Welkom! Je organisatie heeft vier basisdia's gekregen. Pas de tekst aan en zet ze aan.");
   });
 
-  app.get("/", async (_req, reply) => go(reply, "/presentations"));
-
   // Bedrijfskiezer: wisselen tussen de organisaties waar je bij hoort.
   app.post("/switch-org", async (req, reply) => {
     const orgId = uuid.safeParse((req.body as Record<string, string>)?.org_id);

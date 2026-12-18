@@ -27,6 +27,13 @@ export const config = {
   publicUrl: env("PUBLIC_URL", "").replace(/\/+$/, ""),
   /** Zet op true achter HTTPS, zodat de sessiecookie alleen via HTTPS gaat. */
   secureCookies: env("SECURE_COOKIES", "false") === "true",
+  /**
+   * Publieke homepage op / voor wie niet is ingelogd. Zet op false voor een server die je alleen zelf
+   * gebruikt: dan gaat / meteen naar het inlogscherm.
+   */
+  homepage: env("HOMEPAGE", "true") !== "false",
+  /** E-mailadres voor "Neem contact op" op de homepage. Leeg = geen contactknop. */
+  contactEmail: env("CONTACT_EMAIL", "").trim(),
   /** Hoe lang een koppelcode op de tv geldig is. */
   pairingCodeTtlMinutes: Number(env("PAIRING_CODE_TTL_MINUTES", "15")),
 };
@@ -36,5 +43,7 @@ export const paths = {
   clips: () => path.join(config.dataDir, "clips"),
   previews: () => path.join(config.dataDir, "previews"),
   /** Map met de spelersoftware (player/ in de repo), die de server aanbiedt via /install. */
+  /** Map met de handleiding (docs/handleiding in de repo), getoond op /handleiding. */
+  handleiding: () => path.resolve(process.env.HANDLEIDING_DIR ?? path.join(process.cwd(), "..", "docs", "handleiding")),
   player: () => path.resolve(process.env.PLAYER_DIR ?? path.join(process.cwd(), "..", "player")),
 };
