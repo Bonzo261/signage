@@ -32,7 +32,7 @@ class Cec:
     def _configure(self) -> None:
         if not self._configured:
             # Meld de Pi aan als afspeelapparaat, anders negeren veel tv's de commando's.
-            self._configured = self._run("--playback", "--osd-name", "Signage")
+            self._configured = self._run("--playback", "--osd-name", "Dialoop")
 
     def tv_on(self) -> bool:
         self._configure()
