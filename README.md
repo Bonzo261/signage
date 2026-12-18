@@ -20,7 +20,8 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   Kader met foto of video, Video) en vult tekst, datums en foto's in. Kleuren en logo komen uit de huisstijl.
 - **Opmaak bij Huisstijl, afwijken per dia.** Bij *Huisstijl* stel je onder *Opmaak van dia's* de
   standaard voor alle dia's in, met een voorbeeld. In de editor staat elke opmaakkeuze op "Zoals bij
-  Huisstijl"; kies je daar iets anders, dan wijkt alleen die dia af. Onder *Achtergrond* en *Kaders en
+  Huisstijl"; kies je daar iets anders, dan wijkt alleen die dia af. Het voorbeeld naast de editor
+  werkt direct bij terwijl je typt of iets kiest, nog vóór je opslaat. Onder *Achtergrond* en *Kaders en
   opmaak* kies je een eigen
   achtergrond (huisstijlkleur, eigen kleur, kleurverloop of foto, eventueel donkerder of lichter gemaakt),
   de tekstkleur, een wit of donker vlak achter de tekst, en de rand, hoeken en schaduw van kaders. De

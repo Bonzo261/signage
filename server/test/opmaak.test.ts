@@ -204,3 +204,40 @@ describe("video zonder zwarte balken", () => {
     expect(Math.min(...(await pixel(clip, 40, 300)))).toBeGreaterThan(200);
   });
 });
+
+describe("live voorbeeld", () => {
+  it("toont wijzigingen direct, zonder ze op te slaan", async () => {
+    const { cookie, presentationId, orgId, mediaId } = await setup("Live", "live@test.nl");
+    const slideId = await addSlide(cookie, presentationId, "info", "Live");
+    const page = await app.inject({ method: "GET", url: `/slides/${slideId}`, headers: { cookie } });
+    expect(page.body).toContain(`data-live-url="/slides/${slideId}/live-preview.png"`);
+    // Geen automatisch herladen meer: dat zou gooien wat je aan het typen bent.
+    expect(page.body).not.toContain('http-equiv="refresh"');
+
+    const res = await post(app, cookie, `/slides/${slideId}/live-preview.png`, { label: "Live", f_title: "Nog niet opgeslagen", f_bg: "kleur", f_bg_color: "#ff0000", f_footer: "nee" });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-type"]).toBe("image/png");
+    const file = path.join(tmpDir, "live.png");
+    await fs.writeFile(file, res.rawPayload);
+    expect(await pixelPng(file, 1800, 1040)).toEqual([255, 0, 0]);
+    const { rows } = await db.query("SELECT fields, render_status FROM slides WHERE id = $1", [slideId]);
+    expect(rows[0].fields).toEqual({});
+
+    // Ook voor een video-dia (een beeld uit de video) en voor de opmaak bij Huisstijl.
+    const videoSlide = await addSlide(cookie, presentationId, "kader", "Video");
+    const vid = await post(app, cookie, `/slides/${videoSlide}/live-preview.png`, { label: "Video", f_video: mediaId });
+    expect(vid.headers["content-type"]).toBe("image/png");
+    const style = await post(app, cookie, "/settings/live-preview.png", { f_bg: "kleur", f_bg_color: "#00ff00", f_footer: "nee" });
+    await fs.writeFile(file, style.rawPayload);
+    expect(await pixelPng(file, 1800, 1040)).toEqual([0, 255, 0]);
+    expect((await db.query("SELECT slide_style FROM organizations WHERE id = $1", [orgId])).rows[0].slide_style).toEqual({});
+  });
+
+  it("een dia van een andere organisatie geeft geen voorbeeld", async () => {
+    const a = await setup("LiveA", "livea@test.nl");
+    const b = await setup("LiveB", "liveb@test.nl");
+    const slideId = await addSlide(a.cookie, a.presentationId, "info", "Van A");
+    const res = await post(app, b.cookie, `/slides/${slideId}/live-preview.png`, { label: "x" });
+    expect(res.statusCode).toBe(404);
+  });
+});
