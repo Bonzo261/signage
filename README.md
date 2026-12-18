@@ -16,7 +16,10 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
 
 - **Dia's uit sjablonen.** De beheerder kiest een sjabloon (Informatie, Lijst of data, Foto, Mededeling,
   Kader met foto of video, Video) en vult tekst, datums en foto's in. Kleuren en logo komen uit de huisstijl.
-- **Eigen opmaak per dia.** Onder *Achtergrond* en *Kaders en opmaak* kies je per dia een eigen
+- **Opmaak bij Huisstijl, afwijken per dia.** Bij *Huisstijl* stel je onder *Opmaak van dia's* de
+  standaard voor alle dia's in, met een voorbeeld. In de editor staat elke opmaakkeuze op "Zoals bij
+  Huisstijl"; kies je daar iets anders, dan wijkt alleen die dia af. Onder *Achtergrond* en *Kaders en
+  opmaak* kies je een eigen
   achtergrond (huisstijlkleur, eigen kleur, kleurverloop of foto, eventueel donkerder of lichter gemaakt),
   de tekstkleur, een wit of donker vlak achter de tekst, en de rand, hoeken en schaduw van kaders. De
   streep links en de balk met logo onderin kunnen uit.

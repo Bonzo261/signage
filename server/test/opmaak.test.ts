@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../src/db.js";
 import { probeVideo, renderSlidePng } from "../src/render.js";
 import { clipPath, previewPath } from "../src/storage.js";
-import { luminance, templates } from "../src/templates.js";
+import { luminance, resolveFields, templates } from "../src/templates.js";
 import { renderNext } from "../src/worker.js";
 import { multipart, post, setupTestApp, signup } from "./helpers.js";
 
@@ -41,6 +41,12 @@ async function pixel(clip: string, x: number, y: number): Promise<number[]> {
     ["-loglevel", "error", "-ss", "1", "-i", clip, "-frames:v", "1", "-vf", `crop=8:8:${x}:${y},scale=1:1`, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
     { encoding: "buffer" },
   );
+  return [...(stdout as unknown as Buffer)];
+}
+
+/** Kleur van één pixel uit een PNG. */
+async function pixelPng(file: string, x: number, y: number): Promise<number[]> {
+  const { stdout } = await run("ffmpeg", ["-loglevel", "error", "-i", file, "-vf", `crop=1:1:${x}:${y}`, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { encoding: "buffer" });
   return [...(stdout as unknown as Buffer)];
 }
 
@@ -108,8 +114,50 @@ describe("opmaakopties", () => {
       f_panel: "geen",
     });
     const { rows } = await db.query("SELECT fields FROM slides WHERE id = $1", [slideId]);
-    // Standaardkeuze ("geen") en ongeldige waarden worden niet opgeslagen.
-    expect(rows[0].fields).toEqual({ title: "Betalen", bg: "verloop", bg_color: "#112233" });
+    // Ongeldige waarden worden niet opgeslagen; een gekozen opmaak wel, ook als het de standaard is.
+    expect(rows[0].fields).toEqual({ title: "Betalen", bg: "verloop", bg_color: "#112233", panel: "geen" });
+  });
+});
+
+describe("standaardopmaak bij Huisstijl", () => {
+  it("een dia volgt de huisstijl, behalve waar hij zelf iets kiest", () => {
+    const def = templates.info!;
+    const org = { bg: "verloop", bg_color: "#111111", bg_color2: "#222222", footer: "nee" };
+    // Oude kleur in de dia zonder eigen achtergrondkeuze: de kleuren komen uit de huisstijl.
+    expect(resolveFields(def, org, { title: "x", bg_color: "#999999" })).toEqual({ title: "x", bg: "verloop", bg_color: "#111111", bg_color2: "#222222", footer: "nee" });
+    // Eigen keuze in de dia, met eigen kleur.
+    expect(resolveFields(def, org, { bg: "kleur", bg_color: "#999999" })).toMatchObject({ bg: "kleur", bg_color: "#999999", footer: "nee" });
+    // Mededeling heeft geen balk onderin: die optie wordt niet overgenomen.
+    expect(resolveFields(templates.mededeling!, org, {})).not.toHaveProperty("footer");
+  });
+
+  it("opmaak bij Huisstijl geldt voor alle dia's die hem volgen", async () => {
+    const { cookie, presentationId, orgId } = await setup("Huisstijlopmaak", "huisstijl@test.nl");
+    const page = await app.inject({ method: "GET", url: "/settings", headers: { cookie } });
+    expect(page.body).toContain("Opmaak van dia");
+    const follows = await addSlide(cookie, presentationId, "info", "Volgt");
+    const own = await addSlide(cookie, presentationId, "info", "Eigen");
+    await post(app, cookie, `/slides/${follows}`, { label: "Volgt", f_title: "Volgt", f_bg: "", enabled: "1" });
+    await post(app, cookie, `/slides/${own}`, { label: "Eigen", f_title: "Eigen", f_bg: "kleur", f_bg_color: "#ff0000", enabled: "1" });
+
+    const res = await post(app, cookie, "/settings/style", { f_bg: "hoofdkleur", f_footer: "nee", f_side_bar: "nee", f_frame_corners: "fout" });
+    expect(decodeURIComponent(String(res.headers.location))).toContain("Opmaak opgeslagen");
+    const org = (await db.query("SELECT slide_style, brand_primary FROM organizations WHERE id = $1", [orgId])).rows[0];
+    expect(org.slide_style).toEqual({ bg: "hoofdkleur", footer: "nee", side_bar: "nee" });
+
+    // De editor laat zien wat de huisstijl kiest.
+    const form = await app.inject({ method: "GET", url: `/slides/${follows}`, headers: { cookie } });
+    expect(form.body).toContain("Zoals bij Huisstijl (Hoofdkleur van de huisstijl)");
+
+    await drain(orgId);
+    // Rechtsonder: geen balk meer, dus de achtergrond van de dia.
+    const primary = [1, 3, 5].map((i) => parseInt(org.brand_primary.slice(i, i + 2), 16));
+    const follow = await pixelPng(previewPath(follows), 1800, 1040);
+    follow.forEach((c, i) => expect(Math.abs(c - primary[i]!)).toBeLessThan(6));
+    expect(await pixelPng(previewPath(own), 1800, 1040)).toEqual([255, 0, 0]);
+
+    const preview = await app.inject({ method: "GET", url: "/settings/style-preview.png", headers: { cookie } });
+    expect(preview.headers["content-type"]).toBe("image/png");
   });
 });
 
