@@ -50,8 +50,8 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   meteen om en na afloop meteen terug.
 - **Dia dupliceren.** Maak een kopie (uitgezet) om een variant te maken.
 - **Platformbeheer.** Voor wie het systeem aan meerdere organisaties aanbiedt: overzicht van alle
-  organisaties (gebruikers, schermen online, laatst ingelogd), nieuwe organisaties aanmaken en zelf
-  aanmelden open of dicht zetten.
+  organisaties (gebruikers, schermen online, laatst ingelogd), nieuwe organisaties aanmaken, per
+  organisatie een redacteur of beheerder toevoegen en zelf aanmelden open of dicht zetten.
 - **Status per speler.** Bij *Spelers* zie je welke dia nu op de tv staat (met voorbeeldplaatje), of de
   tv aan staat, het adres van de speler en meldingen zoals een mislukte download.
 - **Automatisch bijwerken.** De spelersoftware zit in de server-image. Elke speler vergelijkt zijn versie
@@ -59,7 +59,8 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   als de nieuwe drie keer niet start.
 - **Offline.** De Pi bewaart de laatste afspeellijst en clips en speelt door zonder internet.
 - **Voorbeeld afspelen.** In de browser zie je een presentatie zoals hij op de tv draait, eventueel met klok.
-- **Gebruikers.** Een *beheerder* beheert alles; een *redacteur* past alleen dia's en media aan.
+- **Gebruikers.** Een *beheerder* beheert alles; een *redacteur* past alleen dia's en media aan. Elke
+  gebruiker hoort bij één organisatie en ziet nooit de dia's, media of schermen van een andere.
 - **Exporteren en importeren.** Een presentatie gaat als één JSON-bestand (met afbeeldingen en huisstijl)
   naar een andere organisatie of server.
 
