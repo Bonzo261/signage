@@ -174,7 +174,7 @@ details{background:#fff;border:1px solid var(--line);border-radius:12px;padding:
 .cta{background:var(--navy);color:#fff;text-align:center}.cta h2{color:#fff}.cta p{color:#c9cfe8;font-size:18px;margin:0 0 32px}
 .cta .btn.ghost{color:#fff!important;border-color:#fff}.cta .btn.ghost:hover{background:rgba(255,255,255,.1)}
 footer{padding:32px 0;color:var(--muted);font-size:14px}footer .wrap{display:flex;gap:24px;align-items:center;flex-wrap:wrap}footer nav{margin-left:auto;display:flex;gap:20px}
-@media (max-width:900px){.hero .wrap,.shot{grid-template-columns:1fr}.features{grid-template-columns:1fr 1fr}.steps,.need{grid-template-columns:1fr}.top nav a:not(.btn){display:none}.tv .pi{right:8px}section{padding:64px 0}}
+@media (max-width:900px){.hero .wrap,.shot{grid-template-columns:1fr}.features{grid-template-columns:1fr 1fr}.steps,.need{grid-template-columns:1fr}.top nav a:not(.btn):not(.login){display:none}.tv .pi{right:8px}section{padding:64px 0}}
 @media (max-width:520px){.features{grid-template-columns:1fr}}
 `;
 
@@ -190,7 +190,7 @@ function homepage(opts: { signup: boolean }): string {
 
   const body = html`
 <header class="top"><div class="wrap"><a class="logo" href="/">${raw(LOGO_MARK_SVG)}<span>${BRAND.name}</span></a>
-  <nav><a href="#zo-werkt-het">Zo werkt het</a><a href="#functies">Functies</a><a href="#prijs">Prijs</a><a href="/handleiding">Handleiding</a><a href="/login">Inloggen</a>${contact ? html`<a class="btn" href="${contact}">Contact</a>` : ""}</nav></div></header>
+  <nav><a href="#zo-werkt-het">Zo werkt het</a><a href="#functies">Functies</a><a href="#prijs">Prijs</a><a href="/handleiding">Handleiding</a><a class="login" href="/login">Inloggen</a>${contact ? html`<a class="btn" href="${contact}">Contact</a>` : ""}</nav></div></header>
 <main>
 <div class="hero"><div class="wrap">
   <div><h1>Je tv-scherm bijwerken <em>zonder USB-stick</em></h1>
