@@ -13,6 +13,10 @@ ExecStartPre=/opt/signage-player/rollback.sh
 ExecStart=/usr/bin/python3 -m signage_player.agent
 Restart=always
 RestartSec=5
+# Zelfherstel: de speler meldt elke paar seconden dat hij leeft. Blijft dat 5 minuten uit
+# (vastgelopen), dan herstart systemd hem.
+NotifyAccess=main
+WatchdogSec=300
 # mpv tekent rechtstreeks op het scherm (DRM), zonder bureaublad.
 Environment=PYTHONUNBUFFERED=1
 

@@ -18,7 +18,7 @@ export async function previewRoutes(app: FastifyInstance, { db }: { db: Db }) {
     if (!pres.rows[0]) return null;
     const list = await currentPlaylist(db, presentationId, req.user!.orgId, config.timezone);
     const clips = list.slides.map((s) => ({ label: s.label, url: `/clips/${s.clip_sha}.mp4`, footer: s.footer }));
-    return { name: pres.rows[0].name as string, clips };
+    return { name: pres.rows[0].name as string, clips, screen: list.orientation };
   }
 
   app.get<{ Params: { id: string } }>("/presentations/:id/playlist.json", async (req, reply) => {
@@ -33,14 +33,19 @@ export async function previewRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const positions = ["footer", "top-left", "top-right", "bottom-left", "bottom-right"];
     const clock = positions.includes(req.query.klok ?? "") ? req.query.klok! : null;
     // JSON in een <script>: '<' escapen zodat een dia-naam het script niet kan afsluiten.
-    const data = JSON.stringify({ playlistUrl: `/presentations/${req.params.id}/playlist.json`, clips: list.clips, clock }).replace(/</g, "\\u003c");
+    const data = JSON.stringify({ playlistUrl: `/presentations/${req.params.id}/playlist.json`, clips: list.clips, clock, screen: list.screen }).replace(/</g, "\\u003c");
+    // Staand scherm: de clips staan gedraaid in een liggend beeld; hier draaien we ze terug.
+    const turn = list.screen === "staand-rechtsom" ? 90 : list.screen === "staand-linksom" ? -90 : 0;
+    const videoCss = turn
+      ? `video{position:fixed;left:50%;top:50%;width:100vh;height:100vw;object-fit:contain;transform:translate(-50%,-50%) rotate(${turn}deg)}`
+      : "video{width:100vw;height:100vh;object-fit:contain;display:block}";
     // Maten in px van de dia (1920x1080); het script schaalt ze naar het beeld van de video.
     const clockCss = clock
       ? `#clock{position:fixed;color:#fff;font-family:Inter,system-ui,sans-serif;font-weight:700;line-height:1;white-space:nowrap}#clock.edge{text-shadow:0 0 4px #000,0 0 4px #000,0 0 4px #000}`
       : "#clock{display:none}";
     return reply.type("text/html; charset=utf-8").send(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Voorbeeld: ${escapeHtml(list.name)}</title><style>
-html,body{margin:0;height:100%;background:#000;overflow:hidden}video{width:100vw;height:100vh;object-fit:contain;display:block}
+html,body{margin:0;height:100%;background:#000;overflow:hidden}${videoCss}
 #bar{position:fixed;left:0;right:0;top:0;display:flex;gap:12px;align-items:center;padding:10px 16px;background:rgba(0,0,0,.6);color:#fff;font:15px system-ui,sans-serif;transition:opacity .3s}
 #bar a,#bar button{color:#fff;background:none;border:1px solid #fff;border-radius:6px;padding:4px 10px;font:inherit;cursor:pointer;text-decoration:none}
 #bar.hide{opacity:0}#empty{position:fixed;inset:0;display:none;align-items:center;justify-content:center;color:#fff;font:24px system-ui,sans-serif;text-align:center;padding:24px}
@@ -80,14 +85,15 @@ function tick() { const d = new Date(), d2 = (n) => String(n).padStart(2, "0"); 
 // Zelfde plek als op de tv (mpv/clock.lua): in de balk als de dia die heeft, anders in een hoek.
 function placeClock() {
   if (!cfg.clock) return;
-  const s = Math.min(innerWidth / 1920, innerHeight / 1080), ox = (innerWidth - 1920 * s) / 2, oy = (innerHeight - 1080 * s) / 2;
+  const W = cfg.screen === "liggend" ? 1920 : 1080, H = cfg.screen === "liggend" ? 1080 : 1920;
+  const s = Math.min(innerWidth / W, innerHeight / H), ox = (innerWidth - W * s) / 2, oy = (innerHeight - H * s) / 2;
   const inBar = cfg.clock === "footer" && clips[i] && clips[i].footer;
   const pos = cfg.clock === "footer" ? (inBar ? "bar" : "bottom-right") : cfg.clock;
   const st = clockEl.style;
   st.left = st.right = st.top = st.bottom = st.transform = "";
   clockEl.className = inBar ? "" : "edge";
   if (pos === "bar") {
-    st.fontSize = 56 * s + "px"; st.left = ox + 960 * s + "px"; st.top = oy + 1020 * s + "px"; st.transform = "translate(-50%,-50%)";
+    st.fontSize = 56 * s + "px"; st.left = ox + (cfg.screen === "liggend" ? W / 2 : W - 125) * s + "px"; st.top = oy + (H - 60) * s + "px"; st.transform = "translate(-50%,-50%)";
   } else {
     st.fontSize = 64 * s + "px";
     st[pos.startsWith("top") ? "top" : "bottom"] = oy + 32 * s + "px";

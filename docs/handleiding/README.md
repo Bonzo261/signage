@@ -16,13 +16,15 @@ nodig, behalve bij het [installeren van een speler](#een-speler-aansluiten).
 5. [De opmaak van een dia](#de-opmaak-van-een-dia)
 6. [Wanneer een dia te zien is](#wanneer-een-dia-te-zien-is)
 7. [Foto's en video's](#fotos-en-videos)
-8. [Spoedmelding](#spoedmelding)
-9. [Een speler aansluiten](#een-speler-aansluiten)
-10. [Spelers beheren](#spelers-beheren)
-11. [Gebruikers en rollen](#gebruikers-en-rollen)
-12. [Meerdere organisaties](#meerdere-organisaties)
-13. [Exporteren en importeren](#exporteren-en-importeren)
-14. [Problemen oplossen](#problemen-oplossen)
+8. [Een staand scherm](#een-staand-scherm)
+9. [Spoedmelding](#spoedmelding)
+10. [Een speler aansluiten](#een-speler-aansluiten)
+11. [Spelers beheren](#spelers-beheren)
+12. [Koppelingen met andere systemen](#koppelingen-met-andere-systemen)
+13. [Gebruikers en rollen](#gebruikers-en-rollen)
+14. [Meerdere organisaties](#meerdere-organisaties)
+15. [Exporteren en importeren](#exporteren-en-importeren)
+16. [Problemen oplossen](#problemen-oplossen)
 
 ## Inloggen
 
@@ -80,6 +82,19 @@ voorbeeld. Klik op **Opmaak opslaan** als het naar wens is.
 
 ![Huisstijl en de opmaak van dia's](img/huisstijl.png)
 
+### Lettertypen
+
+Onderaan **Opmaak van dia's** kies je bij **Lettertypen** een lettertype voor de koppen en een voor de
+gewone tekst. Er zijn elf lettertypen meegeleverd, zoals Montserrat, Lato en Playfair Display. Heeft je
+organisatie een eigen lettertype, upload dan het bestand (TTF, OTF of WOFF; geen WOFF2) bij **Media** en
+kies *Eigen lettertype*. Upload eventueel ook de vette variant; anders gebruikt Dialoop het normale
+lettertype ook voor vette tekst. Controleer of de licentie van het lettertype gebruik op schermen toestaat.
+
+Het lettertype geldt voor alle dia's: redacteuren kunnen per dia geen ander lettertype kiezen. Zo blijft
+alles in de huisstijl.
+
+![Lettertypen bij Huisstijl](img/huisstijl-lettertypen.png)
+
 ## Dia's maken
 
 Open een presentatie bij **Presentaties** en scrol naar **Dia toevoegen**. Kies het soort dia, geef hem
@@ -96,6 +111,7 @@ eventueel een naam (die zie alleen jij) en klik op **Toevoegen**.
 | **Kader met foto of video** | Tekst met een kader waarin een foto staat of een video speelt. |
 | **Video** | Een filmpje over het hele scherm, zonder geluid. |
 | **Nieuws (RSS-feed)** | De laatste berichten uit een RSS- of Atom-feed, bijvoorbeeld van een nieuwssite of je eigen website. Vul het adres van de feed in en kies hoe vaak hij ververst (elk kwartier tot elke drie uur). Alleen bij echt nieuws komt er een nieuwe versie op de tv. |
+| **Weer** | Het weer van nu en de verwachting voor de komende dagen of uren. Vul een plaats in Nederland in (of coördinaten, zoals `51.68, 5.13`). De dia ververst vanzelf, standaard elk uur. De verwachting komt van MET Norway, het Noorse weerinstituut. |
 
 Je komt dan in de editor. Vul de tekst in; rechts zie je meteen hoe de dia op de tv komt te staan, nog
 voordat je opslaat. Zet een vinkje bij **Deze dia staat aan** en klik op **Opslaan**. De server maakt er
@@ -167,6 +183,19 @@ Upload foto's en video's bij **Media** en kies ze daarna in een dia.
 - In het soort dia **Kader met foto of video** speelt de video in een kader naast of onder de tekst.
 - Een foto of video die nog ergens gebruikt wordt, in een dia of in de huisstijl, kun je niet verwijderen.
   Dialoop zegt dan waar hij nog in staat.
+
+## Een staand scherm
+
+Hangt een tv staand (portrait), bijvoorbeeld naast een deur? Open de presentatie voor die tv en kies onderaan
+bij **Instellingen**, **Scherm**, aan welke kant de tv gedraaid is: *rechtsom* of *linksom*. Kijk
+daarvoor naar de achterkant: waar zitten de aansluitingen nu? Klopt het niet, dan staat alles op z'n kop;
+kies dan de andere.
+
+Alle dia's van die presentatie worden dan staand opgemaakt: foto's komen boven de tekst en lijsten onder
+elkaar. De speler hoeft niets in te stellen, ook de klok draait mee. Zet dia's voor een liggende tv in een
+eigen presentatie.
+
+![Een staande dia in de editor](img/staand-scherm.png)
 
 ## Spoedmelding
 
@@ -261,7 +290,56 @@ Per speler kun je instellen:
   organisatie geeft.
 
 De speler werkt zichzelf bij als er een nieuwe versie van Dialoop is, en start elke nacht om 04:00
-opnieuw op. Valt het internet weg, dan speelt hij de laatst opgehaalde dia's gewoon door.
+opnieuw op. Valt het internet weg, dan speelt hij de laatst opgehaalde dia's gewoon door. Loopt het
+afspelen vast, dan start de speler het zelf opnieuw.
+
+### Op afstand
+
+Klik bij een speler op **Op afstand** voor deze knoppen. De speler voert de opdracht binnen een halve
+minuut uit; daarna staat er *Laatste opdracht* met het resultaat.
+
+- **Schermafbeelding maken**: laat zien wat er nu echt op de tv staat, met klok en eventuele meldingen.
+- **Tv nu aan** en **Tv nu uit**: zet de tv meteen aan of in standby, bijvoorbeeld voor een avond met
+  ouders. Dat geldt tot het volgende moment in het schema: zet je de tv 's avonds aan, dan gaat hij de
+  volgende keer dat het schema hem uitzet weer gewoon uit.
+- **Clips opnieuw downloaden**: wist de dia's op de speler en haalt ze opnieuw op. Handig als een dia
+  er vreemd uitziet.
+- **Speler herstarten**: start de software op de speler opnieuw; het scherm is een paar seconden zwart.
+- **Apparaat opnieuw opstarten**: start het hele kastje opnieuw op; het scherm is ongeveer een minuut zwart.
+  Werkt dit niet bij een oudere speler, installeer de speler dan opnieuw.
+
+![Op afstand, met een schermafbeelding](img/spelers-op-afstand.png)
+
+### Mail bij storing
+
+Onderaan **Spelers**, bij **Melding bij storing**, vul je een of meer e-mailadressen in. Heeft een scherm
+langer dan de gekozen tijd (bijvoorbeeld 15 minuten) niets van zich laten horen, dan krijg je een mail. Is
+het weer online, dan krijg je er nog een. Buiten het tv-schema van een speler, bijvoorbeeld 's nachts,
+komt er geen melding. Met **Testmail sturen** controleer je of de mail aankomt. Hiervoor moet op de server
+een mailserver zijn ingesteld; staat er een melding dat dat niet zo is, vraag dan degene die de server
+beheert.
+
+![Melding bij storing](img/melding-storing.png)
+
+## Koppelingen met andere systemen
+
+Wil je dat een ander systeem zelf een spoedmelding op de schermen zet, zoals een kassasysteem, een
+roosterprogramma of een ontruimingsalarm? Ga dan naar **Koppelingen** (alleen voor beheerders) en maak een
+**API-sleutel** aan. Kopieer hem meteen; hij wordt maar één keer getoond. Geef de sleutel aan de leverancier
+of beheerder van dat systeem, samen met de uitleg op die pagina.
+
+Dat systeem kan dan:
+
+- een **eigen tekst** op alle schermen zetten, eventueel voor een aantal minuten. Dialoop maakt er een rode
+  mededeling van; dat duurt een paar seconden;
+- een **dia die je al gemaakt hebt** tonen. Dat is het snelst; maak voor een ontruiming dus vooraf een dia
+  en laat hem uit staan;
+- de spoedmelding weer **stoppen**.
+
+De schermen schakelen binnen een halve minuut om. Wordt een sleutel niet meer gebruikt, klik dan op
+**Intrekken**.
+
+![Koppelingen](img/koppelingen.png)
 
 ## Gebruikers en rollen
 
@@ -328,4 +406,7 @@ video in kiest.
 | Geen beeld | Controleer de HDMI-kabel en de ingang van de tv. Zit de stroom op de speler? |
 | De tv gaat niet vanzelf aan of uit | Staat HDMI-CEC aan in de tv? Staat het schema aan bij **Spelers**? |
 | Speler staat op *Offline* | Haal de stroom er tien seconden af en sluit hem weer aan. Controleer daarna de wifi. |
-| Ik kan niet bij Spelers, Huisstijl of Gebruikers | Je bent redacteur. Vraag een beheerder om je rol te wijzigen. |
+| Ik kan niet bij Spelers, Huisstijl, Gebruikers of Koppelingen | Je bent redacteur. Vraag een beheerder om je rol te wijzigen. |
+| De weerdia toont *Plaats niet gevonden* | Vul een plaatsnaam in Nederland in, of coördinaten zoals `51.68, 5.13`. |
+| Op een staande tv staat alles op z'n kop | Kies bij de presentatie, onder **Scherm**, de andere draairichting. |
+| Wat staat er nu echt op de tv? | Klik bij **Spelers** op **Op afstand** en dan op **Schermafbeelding maken**. |

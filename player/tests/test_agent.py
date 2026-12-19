@@ -19,6 +19,8 @@ class FakeServer(BaseHTTPRequestHandler):
     paired = False
     known_secret = "geheim"
     statuses = []
+    command = None
+    screenshots = []
 
     def log_message(self, *args):
         pass
@@ -31,6 +33,12 @@ class FakeServer(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
+        if self.path == "/api/player/screenshot":
+            length = int(self.headers.get("content-length") or 0)
+            FakeServer.screenshots.append((self.headers.get("content-type"), self.rfile.read(length)))
+            self.send_response(204)
+            self.end_headers()
+            return
         if self.path == "/api/player/status":
             length = int(self.headers.get("content-length") or 0)
             FakeServer.statuses.append(json.loads(self.rfile.read(length)))
@@ -55,6 +63,7 @@ class FakeServer(BaseHTTPRequestHandler):
                     "clips": [{"id": "s1", "sha256": CLIP_SHA, "durationMs": 3000, "url": f"/api/player/clips/{CLIP_SHA}.mp4", "footer": True}],
                     "clock": {"enabled": True, "position": "footer"},
                     "schedule": {"on": "07:00", "off": "21:00", "days": [1, 2, 3, 4, 5, 6, 7]},
+                    "command": FakeServer.command,
                 },
             )
         self.send_response(200)
@@ -68,8 +77,16 @@ class FakeMpv:
         self.messages = []
         self.props = {"idle-active": True, "playlist-pos": 0}
 
-    def command(self, *args):
+    def command(self, *args, timeout=3.0):
         self.calls.append(args)
+        if args[0] == "screenshot-to-file":
+            Path(args[1]).write_bytes(b"\xff\xd8jpeg")
+
+    def kill(self):
+        self.calls.append(("kill",))
+
+    def start(self):
+        self.calls.append(("start",))
 
     def get(self, prop, default=None):
         return self.props.get(prop, default)
@@ -86,8 +103,9 @@ class FakeMpv:
     def set_pause(self, paused):
         self.calls.append(("pause", paused))
 
-    def configure_clock(self, enabled, position, footer_clips=None):
-        self.calls.append(("clock", enabled, position, tuple(footer_clips or ())))
+    def configure_clock(self, enabled, position, footer_clips=None, screen="liggend"):
+        call = ("clock", enabled, position, tuple(footer_clips or ()))
+        self.calls.append(call if screen == "liggend" else (*call, screen))
 
 
 class FakeCec:
@@ -101,10 +119,14 @@ class FakeCec:
         self.calls.append("standby")
 
 
-class AgentTest(unittest.TestCase):
+class PlayerTestBase(unittest.TestCase):
+    """Nep-server, nep-mpv en nep-CEC voor elke test."""
+
     def setUp(self):
         FakeServer.paired = False
         FakeServer.statuses = []
+        FakeServer.command = None
+        FakeServer.screenshots = []
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), FakeServer)
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         self.tmp = tempfile.TemporaryDirectory()
@@ -117,6 +139,8 @@ class AgentTest(unittest.TestCase):
         self.httpd.server_close()
         self.tmp.cleanup()
 
+
+class AgentTest(PlayerTestBase):
     def test_toont_koppelcode_en_speelt_na_koppelen(self):
         player = Player(self.config, self.mpv, self.cec)
         player.poll()
@@ -203,3 +227,80 @@ class AgentTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CommandTest(PlayerTestBase):
+    """Opdrachten van de beheerder via het manifest."""
+
+    def poll_with(self, command):
+        FakeServer.paired = True
+        FakeServer.command = command
+        player = getattr(self, "player", None) or Player(self.config, self.mpv, self.cec)
+        self.player = player
+        player.poll()
+        return player
+
+    def test_schermafbeelding_wordt_geupload_en_gemeld(self):
+        self.poll_with({"id": "c1", "type": "screenshot"})
+        self.assertEqual(FakeServer.screenshots, [("image/jpeg", b"\xff\xd8jpeg")])
+        self.assertEqual(FakeServer.statuses[-1]["commandDone"], {"id": "c1", "ok": True, "message": None})
+        # Dezelfde opdracht in het volgende manifest wordt niet nog eens uitgevoerd.
+        self.player.poll()
+        self.assertEqual(len(FakeServer.screenshots), 1)
+        self.assertIsNone(FakeServer.statuses[-1]["commandDone"])
+
+    def test_clips_opnieuw_downloaden(self):
+        player = self.poll_with(None)
+        clip = Path(self.tmp.name) / "clips" / f"{CLIP_SHA}.mp4"
+        clip.write_bytes(b"kapot")
+        FakeServer.command = {"id": "c2", "type": "clear-cache"}
+        player.poll()
+        self.assertEqual(clip.read_bytes(), CLIP)
+        self.assertTrue(FakeServer.statuses[-1]["commandDone"]["ok"])
+
+    def test_tv_met_de_hand_uit_tot_het_schema_omslaat(self):
+        player = self.poll_with(None)
+        player.apply_schedule(datetime(2026, 12, 17, 10, 0))
+        self.assertEqual(self.cec.calls, ["on"])
+        player.tv_override = (False, True)
+        player.apply_schedule(datetime(2026, 12, 17, 11, 0))
+        self.assertEqual(self.cec.calls, ["on", "standby"])
+        # 's Avonds gaat hij volgens schema uit; de volgende ochtend weer gewoon aan.
+        player.apply_schedule(datetime(2026, 12, 17, 22, 0))
+        self.assertIsNone(player.tv_override)
+        player.apply_schedule(datetime(2026, 12, 18, 8, 0))
+        self.assertEqual(self.cec.calls, ["on", "standby", "on"])
+
+    def test_herstarten_meldt_eerst_en_stopt_dan(self):
+        FakeServer.paired = True
+        FakeServer.command = {"id": "c3", "type": "restart"}
+        player = Player(self.config, self.mpv, self.cec)
+        with self.assertRaises(SystemExit):
+            player.poll()
+        self.assertEqual(FakeServer.statuses[-1]["commandDone"]["id"], "c3")
+        # Na de herstart wordt dezelfde opdracht niet opnieuw uitgevoerd.
+        again = Player(self.config, FakeMpv(), FakeCec())
+        again.poll()
+        self.assertEqual(again.state["last_command"], "c3")
+
+    def test_opnieuw_opstarten_zonder_rechten_mislukt_netjes(self):
+        from unittest import mock
+
+        with mock.patch.object(Player, "may_reboot", return_value=False):
+            self.poll_with({"id": "c4", "type": "reboot"})
+        done = FakeServer.statuses[-1]["commandDone"]
+        self.assertEqual((done["id"], done["ok"]), ("c4", False))
+        self.assertIn("install.sh", done["message"])
+
+    def test_vastgelopen_beeld_start_mpv_opnieuw(self):
+        from unittest import mock
+
+        player = self.poll_with(None)
+        player.tv_on = True
+        self.mpv.props.update({"idle-active": False, "pause": False, "time-pos": 3.2})
+        with mock.patch("signage_player.agent.time.monotonic", side_effect=[1000.0, 1000.0, 1100.0]):
+            player.check_playback()  # eerste meting
+            player.check_playback()  # staat stil, timer start
+            player.check_playback()  # 100 s later nog steeds stil
+        self.assertIn(("kill",), self.mpv.calls)
+        self.assertIn(("start",), self.mpv.calls)

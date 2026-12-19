@@ -5,6 +5,7 @@ import { z } from "zod";
 import { sha256 } from "../auth.js";
 import type { Db } from "../db.js";
 import { detectImageType, mediaPath, writeAtomic } from "../storage.js";
+import { BUILTIN_FONTS } from "../fonts.js";
 import { getTemplate, templates } from "../templates.js";
 import { go, uuid } from "./common.js";
 
@@ -22,7 +23,12 @@ const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().default(nu
 export const exportSchema = z.object({
   format: z.literal(EXPORT_FORMAT),
   version: z.literal(1),
-  presentation: z.object({ name: z.string().trim().min(1).max(100), default_duration_s: z.number().int().min(3).max(600) }),
+  presentation: z.object({
+    name: z.string().trim().min(1).max(100),
+    default_duration_s: z.number().int().min(3).max(600),
+    // Liggend of staand scherm; ontbreekt in oudere bestanden.
+    orientation: z.enum(["liggend", "staand-rechtsom", "staand-linksom"]).default("liggend"),
+  }),
   brand: z
     .object({
       primary: color,
@@ -30,6 +36,8 @@ export const exportSchema = z.object({
       logo: z.string().max(100).nullable(),
       // Standaardopmaak van dia's; sinds de opmaakopties, ontbreekt in oudere bestanden.
       style: z.record(z.string().max(100), z.string().max(200)).optional(),
+      // Meegeleverde lettertypen (een eigen lettertype gaat niet mee); ontbreekt in oudere bestanden.
+      fonts: z.object({ heading: z.enum(Object.keys(BUILTIN_FONTS) as [string, ...string[]]), body: z.enum(Object.keys(BUILTIN_FONTS) as [string, ...string[]]) }).optional(),
     })
     .nullable(),
   slides: z
@@ -55,9 +63,10 @@ export const exportSchema = z.object({
 export type PresentationExport = z.infer<typeof exportSchema>;
 
 export async function exportPresentation(db: Db, orgId: string, presentationId: string): Promise<PresentationExport | null> {
-  const pres = (await db.query("SELECT name, default_duration_s FROM presentations WHERE id = $1 AND org_id = $2", [presentationId, orgId])).rows[0];
+  const pres = (await db.query("SELECT name, default_duration_s, orientation FROM presentations WHERE id = $1 AND org_id = $2", [presentationId, orgId])).rows[0];
   if (!pres) return null;
-  const org = (await db.query("SELECT brand_primary, brand_accent, logo_media_id, slide_style FROM organizations WHERE id = $1", [orgId])).rows[0];
+  const org = (await db.query("SELECT brand_primary, brand_accent, logo_media_id, slide_style, font_heading, font_body FROM organizations WHERE id = $1", [orgId])).rows[0];
+  const builtin = (f: string) => (BUILTIN_FONTS[f] ? f : "inter");
   const { rows: slides } = await db.query(
     "SELECT label, template, fields, enabled, show_from, show_until, duration_s, show_days, show_time_from, show_time_until FROM slides WHERE presentation_id = $1 ORDER BY position",
     [presentationId],
@@ -76,12 +85,13 @@ export async function exportPresentation(db: Db, orgId: string, presentationId: 
   return {
     format: EXPORT_FORMAT,
     version: 1,
-    presentation: { name: pres.name, default_duration_s: pres.default_duration_s },
+    presentation: { name: pres.name, default_duration_s: pres.default_duration_s, orientation: pres.orientation },
     brand: {
       primary: org.brand_primary,
       accent: org.brand_accent,
       logo: org.logo_media_id && media[org.logo_media_id] ? org.logo_media_id : null,
       style: org.slide_style,
+      fonts: { heading: builtin(org.font_heading), body: builtin(org.font_body) },
     },
     slides,
     media,
@@ -118,10 +128,11 @@ export async function importPresentation(db: Db, orgId: string, data: Presentati
     }
 
     const name = data.presentation.name;
-    const { rows } = await client.query("INSERT INTO presentations (org_id, name, default_duration_s) VALUES ($1, $2, $3) RETURNING id", [
+    const { rows } = await client.query("INSERT INTO presentations (org_id, name, default_duration_s, orientation) VALUES ($1, $2, $3, $4) RETURNING id", [
       orgId,
       name,
       data.presentation.default_duration_s,
+      data.presentation.orientation,
     ]);
     const presentationId: string = rows[0].id;
     for (const [i, s] of data.slides.entries()) {
@@ -156,6 +167,9 @@ export async function importPresentation(db: Db, orgId: string, data: Presentati
         else delete style.bg_image;
       }
       if (data.brand.style) await client.query("UPDATE organizations SET slide_style = $2 WHERE id = $1", [orgId, style]);
+      if (data.brand.fonts) {
+        await client.query("UPDATE organizations SET font_heading = $2, font_body = $3 WHERE id = $1", [orgId, data.brand.fonts.heading, data.brand.fonts.body]);
+      }
       await client.query("UPDATE organizations SET brand_primary = $2, brand_accent = $3, logo_media_id = coalesce($4, logo_media_id) WHERE id = $1", [
         orgId,
         data.brand.primary.toLowerCase(),

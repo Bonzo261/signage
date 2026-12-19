@@ -34,12 +34,20 @@ export const config = {
   homepage: env("HOMEPAGE", "true") !== "false",
   /** E-mailadres voor "Neem contact op" op de homepage. Leeg = geen contactknop. */
   contactEmail: env("CONTACT_EMAIL", "").trim(),
+  /**
+   * Uitgaande mail (voor de melding "scherm offline"), bijv. smtps://gebruiker:wachtwoord@smtp.voorbeeld.nl:465
+   * of smtp://smtp.voorbeeld.nl:587. Leeg = geen mail.
+   */
+  smtpUrl: env("SMTP_URL", "").trim(),
+  /** Afzender van die mail, bijv. "Dialoop <meldingen@voorbeeld.nl>". */
+  mailFrom: env("MAIL_FROM", "").trim(),
   /** Hoe lang een koppelcode op de tv geldig is. */
   pairingCodeTtlMinutes: Number(env("PAIRING_CODE_TTL_MINUTES", "15")),
 };
 
 export const paths = {
   media: () => path.join(config.dataDir, "media"),
+  screenshots: () => path.join(config.dataDir, "screenshots"),
   clips: () => path.join(config.dataDir, "clips"),
   previews: () => path.join(config.dataDir, "previews"),
   /** Map met de spelersoftware (player/ in de repo), die de server aanbiedt via /install. */

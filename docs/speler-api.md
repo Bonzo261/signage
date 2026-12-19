@@ -39,6 +39,8 @@ Gekoppeld:
   "clips": [{"id": "…", "sha256": "…", "durationMs": 10000, "url": "/api/player/clips/<sha256>.mp4", "footer": true}],
   "clock": {"enabled": true, "position": "footer"},
   "schedule": {"on": "07:00", "off": "21:30", "days": [1, 2, 3, 4, 5, 6, 7]},
+  "screen": "liggend",
+  "command": null,
   "agent": {"version": "…", "sha256": "…", "url": "/install/player.tar.gz"}
 }
 ```
@@ -51,6 +53,13 @@ Gekoppeld:
 - `clock`: toon een klok als `enabled`. `position` is een hoek (`top-left`, `top-right`, `bottom-left`,
   `bottom-right`) of `footer`: midden in de blauwe balk onderin de dia (1920x1080: balk van y 960 tot 1080),
   wit zonder rand. Dat geldt voor clips met `"footer": true`; op een clip zonder balk staat de klok rechtsonder.
+- `screen`: `liggend`, `staand-rechtsom` (tv een kwartslag rechtsom gedraaid) of `staand-linksom`. De clips
+  zijn altijd 1920x1080; bij een staand scherm staat de staande dia (1080x1920) er al gedraaid in, zodat de
+  speler niets hoeft te draaien. Wat de speler zelf over het beeld tekent (zoals de klok) draait hij mee:
+  bij `staand-rechtsom` wordt punt (x, y) op de staande dia punt (y, 1080 - x) op het scherm, tekst 90°
+  linksom; bij `staand-linksom` punt (1920 - y, x), tekst 90° rechtsom. De klok in de balk staat bij een
+  staand scherm rechts in de balk (x 955, y 1860 op de staande dia).
+- `command`: een opdracht van de beheerder, of `null`. Zie hieronder.
 - `agent` is de spelersoftware voor Linux. Andere spelers negeren dit veld.
 - `401`: de server kent het geheim niet meer (bijvoorbeeld ontkoppeld). Meld opnieuw aan.
 
@@ -69,8 +78,25 @@ Verwijder clips die niet meer in het manifest staan.
 ```
 POST /api/player/status
 {"clipSha": "<sha256 van wat nu speelt>", "tvOn": true, "cached": 4, "total": 4,
- "addresses": ["192.168.1.40"], "setupPort": 8080, "uptimeS": 3600, "diskFreeMb": 9000, "error": null}
+ "addresses": ["192.168.1.40"], "setupPort": 8080, "uptimeS": 3600, "diskFreeMb": 9000, "error": null,
+ "commandDone": null}
 → 204
 ```
 
 Alle velden zijn optioneel. De beheeromgeving toont dit bij **Spelers**.
+
+## 5. Opdrachten op afstand
+
+Staat er in het manifest een `command`, bijvoorbeeld `{"id": "…", "type": "screenshot"}`, voer die dan één
+keer uit (onthoud het `id`, ook na een herstart) en meld het resultaat in de volgende status:
+`"commandDone": {"id": "…", "ok": true, "message": null}`. Daarna is `command` weer `null`.
+
+| `type` | Wat de speler doet |
+| --- | --- |
+| `screenshot` | Schermafbeelding van wat er nu op de tv staat (JPEG, hoogstens 3 MB) naar `POST /api/player/screenshot`, met `Content-Type: image/jpeg` |
+| `tv-on`, `tv-off` | Tv nu aan of in standby, tot het schema de volgende keer omslaat |
+| `clear-cache` | Alle clips wissen en opnieuw downloaden |
+| `restart` | Eerst `commandDone` melden, dan de spelersoftware opnieuw starten |
+| `reboot` | Eerst `commandDone` melden, dan het apparaat opnieuw opstarten; kan dat niet, `ok: false` met een `message` |
+
+Een onbekend type meld je met `ok: false`.

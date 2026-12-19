@@ -3,10 +3,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { sha256 } from "./auth.js";
 import { createPool, type Db } from "./db.js";
-import { pngToClip, probeVideo, renderHash, renderSlidePng, videoFrame, videoInFrameClip, videoToClip, type VideoFit } from "./render.js";
+import { resolveFonts, type BrandFonts } from "./fonts.js";
+import { pngToClip, probeVideo, renderHash, renderSlidePng, videoFrame, videoInFrameClip, videoToClip, type ClipShape, type Rotation, type VideoFit } from "./render.js";
 import { clipPath, ensureDirs, mediaPath, previewPath, writeAtomic } from "./storage.js";
 import { loadNews } from "./news.js";
-import { getTemplate, pick, resolveFields, templates, type NewsData, type ResolvedImages } from "./templates.js";
+import { HEIGHT, WIDTH, getTemplate, pick, resolveFields, templates, type Brand, type LiveData, type ResolvedImages, type SlideFields, type TemplateDef } from "./templates.js";
+import { checkPlayers } from "./monitor.js";
+import { loadWeather } from "./weather.js";
 
 type MediaRow = { id: string; stored_name: string; mime: string; sha256: string; duration_ms: number | null };
 
@@ -25,6 +28,66 @@ export async function loadMedia(db: Db, orgId: string, id: string | null | undef
 export async function dataUri(m: MediaRow): Promise<string> {
   const buf = await fs.readFile(mediaPath(m.stored_name));
   return `data:${m.mime};base64,${buf.toString("base64")}`;
+}
+
+export type Orientation = "liggend" | "staand-rechtsom" | "staand-linksom";
+
+/** Clipvorm bij een stand: staand = 1080x1920 opmaken en gedraaid in een liggende clip zetten. */
+export function clipShape(orientation: Orientation | string | null | undefined): ClipShape {
+  const rotation: Rotation = orientation === "staand-rechtsom" ? "rechtsom" : orientation === "staand-linksom" ? "linksom" : null;
+  return rotation ? { w: HEIGHT, h: WIDTH, rotation } : { w: WIDTH, h: HEIGHT, rotation: null };
+}
+
+type OrgRow = {
+  id: string;
+  name: string;
+  brand_primary: string;
+  brand_accent: string;
+  logo_media_id: string | null;
+  font_heading: string;
+  font_body: string;
+  font_regular_media_id: string | null;
+  font_bold_media_id: string | null;
+};
+
+/**
+ * Huisstijl om een dia mee te maken: kleuren, logo, lettertypen en of het scherm staand is.
+ * `logoSha` en `fonts.key` gaan in de render-hash.
+ */
+export async function loadBrand(db: Db, org: OrgRow, orientation?: string | null): Promise<{ brand: Brand; fonts: BrandFonts; logoSha: string | null }> {
+  const logo = await loadMedia(db, org.id, org.logo_media_id);
+  const fontFile = async (id: string | null) => {
+    const m = await loadMedia(db, org.id, id, "font");
+    return m ? { data: await fs.readFile(mediaPath(m.stored_name)), sha: m.sha256 } : null;
+  };
+  const fonts = await resolveFonts(org.font_heading, org.font_body, {
+    regular: await fontFile(org.font_regular_media_id),
+    bold: await fontFile(org.font_bold_media_id),
+  });
+  const brand: Brand = {
+    orgName: org.name,
+    primary: org.brand_primary,
+    accent: org.brand_accent,
+    logo: logo ? await dataUri(logo) : null,
+    fonts: { heading: fonts.heading, body: fonts.body },
+    portrait: clipShape(orientation).rotation !== null,
+  };
+  return { brand, fonts, logoSha: logo?.sha256 ?? null };
+}
+
+/** Haalt het nieuws of weer van een dia op. Gooit een fout als dat niet lukt. */
+export async function loadLive(def: TemplateDef, fields: SlideFields): Promise<LiveData | undefined> {
+  if (def.feed === "news") return { news: await loadNews(fields) };
+  if (def.feed === "weather") return { weather: await loadWeather(fields) };
+  return undefined;
+}
+
+/** Wat er in de render-hash komt van het opgehaalde nieuws of weer. */
+function liveHash(live: LiveData | undefined) {
+  return {
+    news: live?.news && { source: live.news.source, items: live.news.items, imageSha: live.news.imageSha },
+    weather: live?.weather,
+  };
 }
 
 /**
@@ -47,7 +110,7 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
   if (!slide) return false;
 
   try {
-    const orgRes = await db.query("SELECT o.*, p.default_duration_s FROM organizations o JOIN presentations p ON p.id = $2 WHERE o.id = $1", [
+    const orgRes = await db.query("SELECT o.*, p.default_duration_s, p.orientation FROM organizations o JOIN presentations p ON p.id = $2 WHERE o.id = $1", [
       slide.org_id,
       slide.presentation_id,
     ]);
@@ -68,7 +131,8 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       durationS = Math.min(Math.max(1, Math.round(wanted * 10) / 10), MAX_VIDEO_S);
     }
 
-    const logo = await loadMedia(db, slide.org_id, org.logo_media_id);
+    const { brand, fonts, logoSha } = await loadBrand(db, org, org.orientation);
+    const shape = clipShape(org.orientation);
     const images: ResolvedImages = {};
     const imageShas: Record<string, string | null> = {};
     for (const field of def.fields.filter((f) => f.kind === "image")) {
@@ -76,19 +140,19 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       images[field.name] = m ? await dataUri(m) : null;
       imageShas[field.name] = m?.sha256 ?? null;
     }
-    const brand = { orgName: org.name, primary: org.brand_primary, accent: org.brand_accent, logo: logo ? await dataUri(logo) : null };
     const clipExists = slide.clip_sha && (await fs.stat(clipPath(slide.clip_sha)).catch(() => null));
 
-    // Nieuwsdia: de feed ophalen. Lukt dat niet, dan blijft de vorige versie op de tv staan.
-    let news: NewsData | undefined;
+    // Nieuws- of weerdia: de gegevens ophalen. Lukt dat niet, dan blijft de vorige versie op de tv staan.
+    let live: LiveData | undefined;
     if (def.feed) {
       try {
-        news = await loadNews(fields);
+        live = await loadLive(def, fields);
       } catch (err) {
         if (!clipExists) throw err;
+        const what = def.feed === "weather" ? "Weer" : "Nieuws";
         await db.query(
           "UPDATE slides SET render_status = 'done', render_error = $2, data_refreshed_at = now() WHERE id = $1 AND render_status = 'rendering'",
-          [slide.id, `Nieuws ophalen mislukt (${(err as Error).message}); de vorige versie blijft staan.`.slice(0, 500)],
+          [slide.id, `${what} ophalen mislukt (${(err as Error).message}); de vorige versie blijft staan.`.slice(0, 500)],
         );
         return true;
       }
@@ -98,9 +162,11 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       template: slide.template,
       fields,
       durationS,
-      brand: { orgName: brand.orgName, primary: brand.primary, accent: brand.accent, logoSha: logo?.sha256 ?? null },
+      brand: { orgName: brand.orgName, primary: brand.primary, accent: brand.accent, logoSha },
       imageShas: video ? { ...imageShas, [videoField!.name]: video.sha256 } : imageShas,
-      news: news && { source: news.source, items: news.items, imageSha: news.imageSha },
+      ...liveHash(live),
+      fonts: fonts.key,
+      orientation: org.orientation,
     });
 
     if (hash === slide.render_hash && clipExists) {
@@ -114,24 +180,25 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
     if (video && def.video) {
       const input = mediaPath(video.stored_name);
       const opts = { fit: fit as VideoFit, color: brand.primary };
-      await writeAtomic(previewPath(slide.id), await videoFrame(input, videoMs, opts));
-      clip = await videoToClip(input, durationS, opts);
+      await writeAtomic(previewPath(slide.id), await videoFrame(input, videoMs, { ...opts, portrait: brand.portrait }));
+      clip = await videoToClip(input, durationS, { ...opts, shape });
     } else if (video && def.videoFrame) {
       // Video in een kader: de dia met een beeld uit de video als voorbeeld, en de video speelt
       // in de clip precies binnen de rand van het kader.
       const input = mediaPath(video.stored_name);
       const frame = await videoFrame(input, videoMs);
       images[videoField!.name] = `data:image/png;base64,${frame.toString("base64")}`;
-      const png = await renderSlidePng(slide.template, fields, images, brand);
+      const png = await renderSlidePng(slide.template, fields, images, brand, undefined, fonts.files);
       await writeAtomic(previewPath(slide.id), png);
-      clip = await videoInFrameClip(png, input, def.videoFrame(fields), durationS, {
+      clip = await videoInFrameClip(png, input, def.videoFrame(fields, brand.portrait), durationS, {
         fit: fit === "passend" ? "kleur" : "vullen",
         color: brand.primary,
+        shape,
       });
     } else {
-      const png = await renderSlidePng(slide.template, fields, images, brand, news);
+      const png = await renderSlidePng(slide.template, fields, images, brand, live, fonts.files);
       await writeAtomic(previewPath(slide.id), png);
-      clip = await pngToClip(png, durationS, { kenBurns: def.kenBurns });
+      clip = await pngToClip(png, durationS, { kenBurns: def.kenBurns, shape });
     }
     const clipSha = sha256(clip);
     await writeAtomic(clipPath(clipSha), clip);
@@ -159,13 +226,20 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
  * nieuwe berichten zijn, krijgt de dia een nieuwe clip (en downloadt de speler die).
  */
 export async function queueFeedRefresh(db: Db, orgId?: string): Promise<number> {
-  const feedTemplates = Object.values(templates).filter((t) => t.feed).map((t) => t.id);
+  // Per sjabloon de standaard ververstijd (de eerste keuze), voor dia's die de standaard niet opslaan.
+  const defaults: Record<string, number> = {};
+  for (const t of Object.values(templates)) {
+    if (!t.feed) continue;
+    const refresh = t.fields.find((f) => f.name === "refresh");
+    defaults[t.id] = Number(refresh?.options?.[0]?.[0] ?? 15);
+  }
   const res = await db.query(
     `UPDATE slides SET render_status = 'pending'
       WHERE template = ANY($1) AND enabled AND render_status IN ('done', 'error')
         AND ($2::uuid IS NULL OR org_id = $2)
-        AND (data_refreshed_at IS NULL OR data_refreshed_at < now() - make_interval(mins => CASE WHEN fields->>'refresh' ~ '^[0-9]{1,4}$' THEN (fields->>'refresh')::int ELSE 15 END))`,
-    [feedTemplates, orgId ?? null],
+        AND (data_refreshed_at IS NULL OR data_refreshed_at < now() - make_interval(mins =>
+              CASE WHEN fields->>'refresh' ~ '^[0-9]{1,4}$' THEN (fields->>'refresh')::int ELSE ($3::jsonb->>template)::int END))`,
+    [Object.keys(defaults), orgId ?? null, JSON.stringify(defaults)],
   );
   return res.rowCount ?? 0;
 }
@@ -176,7 +250,9 @@ export async function runWorker(db: Db, signal?: AbortSignal): Promise<void> {
   while (!signal?.aborted) {
     if (Date.now() - lastRefresh > 60_000) {
       lastRefresh = Date.now();
-      await queueFeedRefresh(db).catch((err) => console.error("Nieuws verversen mislukt:", err));
+      await queueFeedRefresh(db).catch((err) => console.error("Nieuws en weer verversen mislukt:", err));
+      // Mail als een scherm offline is (of weer online).
+      await checkPlayers(db).catch((err) => console.error("Schermen controleren mislukt:", err));
     }
     const worked = await renderNext(db).catch((err) => {
       console.error("Worker-fout:", err);
