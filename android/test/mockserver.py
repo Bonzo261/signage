@@ -1,0 +1,159 @@
+"""
+Nepserver voor de rooktest van de Android-speler in een emulator (.github/workflows/android.yml).
+
+Doet wat de echte server doet volgens docs/speler-api.md, met een vast verloop:
+1. De eerste twee manifesten: nog niet gekoppeld (koppelcode ABC234).
+2. Daarna gekoppeld: twee clips uit --clips (de tweede met een live webpagina), klok in de balk.
+3. Zodra de speler meldt dat er een clip speelt: opdracht "screenshot".
+Alles wat de speler stuurt, komt in --out (status.jsonl, screenshot.jpg, requests.log).
+"""
+
+import argparse
+import hashlib
+import json
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+WEB_PAGE = b"""<!doctype html><html><head><meta charset="utf-8"><title>Live</title>
+<style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;flex-direction:column;
+background:#0057a3;color:#fff;font:bold 96px sans-serif}small{font-size:40px;font-weight:normal}</style></head>
+<body>Live webpagina<small id="t"></small>
+<script>setInterval(function(){document.getElementById('t').textContent=new Date().toLocaleTimeString()},500)</script>
+</body></html>"""
+
+
+class State:
+    def __init__(self, clips: list[Path], out: Path, base: str):
+        self.clips = {hashlib.sha256(p.read_bytes()).hexdigest(): p for p in clips}
+        self.order = list(self.clips)
+        self.out = out
+        self.base = base
+        self.manifest_calls = 0
+        self.playing_seen = False
+        self.capabilities = set()
+
+
+def handler(state: State):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):
+            line = f"{time.strftime('%H:%M:%S')} {self.command} {self.path} caps={self.headers.get('x-player-capabilities')} agent={self.headers.get('x-agent-version')}"
+            with (state.out / "requests.log").open("a") as f:
+                f.write(line + "\n")
+            print(line, flush=True)
+
+        def send_json(self, data, status=200):
+            body = json.dumps(data).encode()
+            self.send_response(status)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def authorized(self):
+            if self.headers.get("authorization") != "Bearer geheim":
+                self.send_json({"error": "unauthorized"}, 401)
+                return False
+            return True
+
+        def read_body(self) -> bytes:
+            return self.rfile.read(int(self.headers.get("content-length") or 0))
+
+        def do_GET(self):
+            caps = self.headers.get("x-player-capabilities")
+            if caps:
+                state.capabilities.add(caps)
+            if self.path == "/web.html":
+                self.send_response(200)
+                self.send_header("content-type", "text/html; charset=utf-8")
+                self.send_header("content-length", str(len(WEB_PAGE)))
+                self.end_headers()
+                self.wfile.write(WEB_PAGE)
+                return
+            if not self.authorized():
+                return
+            if self.path == "/api/player/manifest":
+                state.manifest_calls += 1
+                if state.manifest_calls <= 2:
+                    self.send_json({"state": "pending", "pairingCode": "ABC234", "agent": {}})
+                    return
+                first, second = state.order[0], state.order[1]
+                manifest = {
+                    "state": "active",
+                    "name": "Emulator",
+                    "timezone": "Europe/Amsterdam",
+                    "version": "v1",
+                    "urgent": False,
+                    "clips": [
+                        {"id": "1", "sha256": first, "durationMs": 8000, "url": f"/api/player/clips/{first}.mp4", "footer": True},
+                        {"id": "2", "sha256": second, "durationMs": 8000, "url": f"/api/player/clips/{second}.mp4", "footer": False,
+                         "web": {"url": f"{state.base}/web.html", "zoom": 1}},
+                    ],
+                    "clock": {"enabled": True, "position": "footer"},
+                    "schedule": None,
+                    "screen": "liggend",
+                    "command": {"id": "shot1", "type": "screenshot"} if state.playing_seen else None,
+                    "agent": {"version": "x", "sha256": "x", "url": "/install/player.tar.gz"},
+                }
+                self.send_json(manifest)
+                return
+            if self.path.startswith("/api/player/clips/"):
+                sha = self.path.rsplit("/", 1)[-1].removesuffix(".mp4")
+                path = state.clips.get(sha)
+                if not path:
+                    self.send_json({"error": "not found"}, 404)
+                    return
+                data = path.read_bytes()
+                self.send_response(200)
+                self.send_header("content-type", "video/mp4")
+                self.send_header("content-length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            self.send_json({"error": "not found"}, 404)
+
+        def do_POST(self):
+            body = self.read_body()
+            if self.path == "/api/player/register":
+                self.send_json({"playerId": "emulator", "secret": "geheim", "pairingCode": "ABC234"})
+                return
+            if not self.authorized():
+                return
+            if self.path == "/api/player/status":
+                status = json.loads(body or b"{}")
+                if status.get("clipSha"):
+                    state.playing_seen = True
+                with (state.out / "status.jsonl").open("a") as f:
+                    f.write(json.dumps(status) + "\n")
+                print("status:", json.dumps(status), flush=True)
+                self.send_response(204)
+                self.end_headers()
+                return
+            if self.path == "/api/player/screenshot":
+                (state.out / "screenshot.jpg").write_bytes(body)
+                print(f"schermafbeelding ontvangen: {len(body)} bytes", flush=True)
+                self.send_response(204)
+                self.end_headers()
+                return
+            self.send_json({"error": "not found"}, 404)
+
+    return H
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--port", type=int, default=8000)
+    p.add_argument("--clips", nargs=2, type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--base", default="http://10.0.2.2:8000", help="adres van deze server gezien vanuit de emulator")
+    args = p.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    state = State(args.clips, args.out, args.base)
+    print(f"Nepserver op poort {args.port}, clips {state.order}", flush=True)
+    sys.stdout.flush()
+    ThreadingHTTPServer(("0.0.0.0", args.port), handler(state)).serve_forever()
+
+
+if __name__ == "__main__":
+    main()
