@@ -9,6 +9,11 @@ Alle noemenswaardige wijzigingen in Dialoop staan hier, de nieuwste bovenaan. Ve
 
 ### Nieuw
 
+- **Android-speler**: een app voor Android-tablets, smart displays en Android TV / Google TV (tegel in het
+  tv-menu), met dezelfde speler-API als de Pi. Speelt de clips af, toont live webpagina's met de ingebouwde
+  browser, de klok en de koppelcode, volgt het schema en voert opdrachten op afstand uit. Start vanzelf als
+  startscherm, met "weergeven over andere apps" of in kioskmodus. De APK wordt gebouwd door GitHub Actions.
+  Zie [docs/android-speler.md](docs/android-speler.md).
 - **Lettertypen bij Huisstijl**: een lettertype voor koppen en een voor tekst, uit elf meegeleverde of
   een eigen lettertype (TTF, OTF of WOFF) dat je bij Media uploadt. Redacteuren kunnen per dia geen ander
   lettertype kiezen.
