@@ -46,37 +46,54 @@ export async function createSession(db: Db, userId: string): Promise<string> {
 
 export async function getSessionUser(db: Db, token: string | undefined): Promise<SessionUser | null> {
   if (!token) return null;
-  // De organisatie van de sessie, of anders de eerste waar de gebruiker (nog) bij hoort.
-  const { rows } = await db.query(
-    `SELECT u.id, u.email, u.name, m.org_id, m.role, o.name AS org_name, s.org_id AS session_org
+  const { rows: users } = await db.query(
+    `SELECT u.id, u.email, u.name, s.org_id AS session_org
        FROM sessions s JOIN users u ON u.id = s.user_id
-       JOIN memberships m ON m.user_id = u.id JOIN organizations o ON o.id = m.org_id
-      WHERE s.token_hash = $1 AND s.expires_at > now()
-      ORDER BY (m.org_id = s.org_id) IS TRUE DESC, m.created_at, o.name`,
+      WHERE s.token_hash = $1 AND s.expires_at > now()`,
     [sha256(token)],
   );
-  const r = rows[0];
-  if (!r) return null;
-  if (r.session_org !== r.org_id) await db.query("UPDATE sessions SET org_id = $2 WHERE token_hash = $1", [sha256(token), r.org_id]);
+  const u = users[0];
+  if (!u) return null;
+  const platformAdmin = isPlatformAdmin(u.email);
+  // Een platformbeheerder kan in elke organisatie werken, als beheerder, ook zonder er lid van te zijn.
+  // Anderen alleen in de organisaties waar ze bij horen.
+  const { rows } = await db.query(
+    platformAdmin
+      ? `SELECT o.id AS org_id, o.name AS org_name, 'admin' AS role, m.created_at AS member_since
+           FROM organizations o LEFT JOIN memberships m ON m.org_id = o.id AND m.user_id = $1`
+      : `SELECT m.org_id, o.name AS org_name, m.role, m.created_at AS member_since
+           FROM memberships m JOIN organizations o ON o.id = m.org_id WHERE m.user_id = $1`,
+    [u.id],
+  );
+  if (!rows.length) return null;
+  // De organisatie van de sessie, of anders de eerste waar de gebruiker bij hoort (dan de eerste op naam).
+  const r =
+    rows.find((x) => x.org_id === u.session_org) ??
+    [...rows].sort((a, b) => (a.member_since && b.member_since ? a.member_since - b.member_since : a.member_since ? -1 : b.member_since ? 1 : a.org_name.localeCompare(b.org_name, "nl")))[0];
+  if (u.session_org !== r.org_id) await db.query("UPDATE sessions SET org_id = $2 WHERE token_hash = $1", [sha256(token), r.org_id]);
   return {
-    id: r.id,
+    id: u.id,
     orgId: r.org_id,
-    email: r.email,
-    name: r.name,
+    email: u.email,
+    name: u.name,
     role: r.role,
     orgName: r.org_name,
     orgs: rows.map((x) => ({ id: x.org_id, name: x.org_name })).sort((a, b) => a.name.localeCompare(b.name, "nl")),
-    platformAdmin: config.platformAdmins.includes(r.email),
+    platformAdmin,
   };
 }
 
-/** Zet de organisatie waarmee deze sessie werkt; alleen als de gebruiker er lid van is. */
-export async function switchSessionOrg(db: Db, token: string | undefined, userId: string, orgId: string): Promise<boolean> {
+export function isPlatformAdmin(email: string): boolean {
+  return config.platformAdmins.includes(email.toLowerCase());
+}
+
+/** Zet de organisatie waarmee deze sessie werkt: een eigen organisatie, of elke voor een platformbeheerder. */
+export async function switchSessionOrg(db: Db, token: string | undefined, user: SessionUser, orgId: string): Promise<boolean> {
   if (!token) return false;
   const { rowCount } = await db.query(
     `UPDATE sessions SET org_id = $3 WHERE token_hash = $1 AND user_id = $2
-        AND EXISTS (SELECT 1 FROM memberships WHERE user_id = $2 AND org_id = $3)`,
-    [sha256(token), userId, orgId],
+        AND ${user.platformAdmin ? "EXISTS (SELECT 1 FROM organizations WHERE id = $3)" : "EXISTS (SELECT 1 FROM memberships WHERE user_id = $2 AND org_id = $3)"}`,
+    [sha256(token), user.id, orgId],
   );
   return rowCount === 1;
 }
