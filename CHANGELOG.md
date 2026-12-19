@@ -6,6 +6,17 @@ Alle noemenswaardige wijzigingen in Dialoop staan hier, de nieuwste bovenaan. Ve
 (`git tag v0.2.5 && git push --tags`), of maak een release op GitHub. GitHub Actions maakt dan de
 server-image `:0.2.5` en `:0.2`, en zet bij een release de Android-APK erbij.
 
+## [Nog niet uitgebracht]
+
+### Gewijzigd
+
+- **Kleiner menu bovenin, per rol**: een redacteur ziet Presentaties en Media, een beheerder ook Spelers en
+  Instellingen. Huisstijl, Gebruikers en Koppelingen zijn tabbladen onder Instellingen. Account,
+  Handleiding, Uitloggen en (voor de platformbeheerder) Platformbeheer staan in een menu onder je naam
+  rechtsboven. Platformbeheer heeft de tabbladen Organisaties en Instellingen.
+- **Organisatie aanmaken met een bestaand e-mailadres**: in platformbeheer krijgt een bestaand account de
+  nieuwe organisatie erbij als beheerder, in plaats van een foutmelding.
+
 ## [0.2.5] - 2026-12-19
 
 **Let op:** de Raspberry Pi-speler (live webpagina's, watchdogs, opnieuw opstarten) en de Android-speler
