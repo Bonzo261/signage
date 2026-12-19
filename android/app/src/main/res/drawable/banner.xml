@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tegel in het Android TV-menu (320x180). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path android:fillColor="#FFFFFF" android:pathData="M0,0H320V180H0Z" />
+    <group android:translateX="112" android:translateY="42" android:scaleX="1.5" android:scaleY="1.5">
+        <path android:pathData="M14,24V52H31A19,19 0,0 0,31 12H25" android:strokeColor="#1B2A6B" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:fillColor="#FF6B4A" android:strokeColor="#FF6B4A" android:strokeWidth="2" android:strokeLineJoin="round" android:pathData="M13.5,12L23.5,6V18Z" />
+        <path android:fillColor="#FF6B4A" android:strokeColor="#FF6B4A" android:strokeWidth="3" android:strokeLineJoin="round" android:pathData="M27,24.5L40,32L27,39.5Z" />
+    </group>
+</vector>

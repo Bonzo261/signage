@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dialoop-logo (docs/brand/dialoop-logo.svg) op een witte achtergrond. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <path android:fillColor="#FFFFFF" android:pathData="M12,0H52A12,12 0,0 1,64 12V52A12,12 0,0 1,52 64H12A12,12 0,0 1,0 52V12A12,12 0,0 1,12 0Z" />
+    <group android:pivotX="32" android:pivotY="32" android:scaleX="0.8" android:scaleY="0.8">
+        <path android:pathData="M14,24V52H31A19,19 0,0 0,31 12H25" android:strokeColor="#1B2A6B" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:fillColor="#FF6B4A" android:strokeColor="#FF6B4A" android:strokeWidth="2" android:strokeLineJoin="round" android:pathData="M13.5,12L23.5,6V18Z" />
+        <path android:fillColor="#FF6B4A" android:strokeColor="#FF6B4A" android:strokeWidth="3" android:strokeLineJoin="round" android:pathData="M27,24.5L40,32L27,39.5Z" />
+    </group>
+</vector>
