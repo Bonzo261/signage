@@ -27,8 +27,10 @@ maakt dan de server-image `:0.3.0` en `:0.3`, en zet bij een release de Android-
 - **Organisatie aanmaken met een bestaand e-mailadres**: in platformbeheer krijgt een bestaand account de
   nieuwe organisatie erbij als beheerder, in plaats van een foutmelding. (#27)
 - **Voorbeeldbestanden**: `.env.example` en het Plesk-compose-bestand vragen niet meer om `CONTACT_EMAIL`,
-  `SMTP_URL` en `MAIL_FROM`; die vul je in bij Platform > Instellingen. De variabelen blijven werken als
-  terugval. (#26)
+  `SMTP_URL` en `MAIL_FROM`; die vul je in bij Platformbeheer > Instellingen. De variabelen blijven
+  werken als terugval. (#26)
+- **Handleiding bijgewerkt**: nieuw hoofdstuk over de Android-speler (installeren, koppelen, automatisch
+  starten) en schermafbeeldingen met het nieuwe menu. (#28)
 
 ### Bijwerken vanaf 0.2.5
 
