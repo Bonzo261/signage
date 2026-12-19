@@ -43,7 +43,7 @@ services:
       ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
       PLATFORM_ADMINS: ${PLATFORM_ADMINS:-}
       HOMEPAGE: ${HOMEPAGE:-true}
-      # Contact, prijs en mailserver: bij Platform > Instellingen. Deze drie zijn alleen nog een terugval.
+      # Contact, prijs en mailserver: bij Platformbeheer > Instellingen. Deze drie zijn alleen nog een terugval.
       CONTACT_EMAIL: ${CONTACT_EMAIL:-}
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-}
