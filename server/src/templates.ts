@@ -4,10 +4,13 @@
  * sjabloon en vult de velden in; kleuren en logo komen uit de huisstijl.
  */
 
+import { formatPrice } from "./menu.js";
+
 export const WIDTH = 1920;
 export const HEIGHT = 1080;
 
-export type FieldKind = "text" | "textarea" | "lines" | "image" | "video" | "select" | "color";
+/** "categories": vinkjes voor de categorieën van de menukaart (komma-gescheiden id's). */
+export type FieldKind = "text" | "textarea" | "lines" | "image" | "video" | "select" | "color" | "categories";
 
 export type FieldGroup = "inhoud" | "achtergrond" | "opmaak";
 
@@ -81,11 +84,22 @@ export type AgendaData = {
   error?: string;
 };
 
+/** De menukaart van de organisatie (zie menu.ts), alleen de categorieën die de dia toont. */
+export type MenuData = {
+  categories: Array<{
+    name: string;
+    note: string;
+    /** Koppen boven de prijzen, bijvoorbeeld ["Klein", "Groot"]. */
+    priceLabels: string[];
+    items: Array<{ name: string; description: string; prices: number[]; badge: string; soldOut: boolean }>;
+  }>;
+};
+
 /** Momentopname van een webpagina (zie webpage.ts), op schermformaat. */
 export type WebData = { png: Buffer; sha: string };
 
-/** Gegevens van buiten die een dia toont: nieuws, weer, agenda of een momentopname van een webpagina. */
-export type LiveData = { news?: NewsData; weather?: WeatherData; agenda?: AgendaData; web?: WebData; webError?: string };
+/** Gegevens die een dia niet zelf bevat: nieuws, weer, agenda, een momentopname van een webpagina of de menukaart. */
+export type LiveData = { news?: NewsData; weather?: WeatherData; agenda?: AgendaData; web?: WebData; webError?: string; menu?: MenuData };
 
 export type TemplateDef = {
   id: string;
@@ -98,8 +112,12 @@ export type TemplateDef = {
   video?: boolean;
   /** Plek van het kader waarin een video speelt (alleen sjablonen met een optioneel videoveld). */
   videoFrame?: (fields: SlideFields, portrait?: boolean) => FrameBox;
-  /** De dia toont gegevens van buiten (een RSS-feed of het weer): de server haalt die op en maakt de dia regelmatig opnieuw. */
-  feed?: "news" | "weather" | "agenda" | "web";
+  /**
+   * De dia toont gegevens van buiten (een RSS-feed of het weer): de server haalt die op en maakt
+   * de dia regelmatig opnieuw. "menu": de menukaart van de organisatie; die dia wordt opnieuw
+   * gemaakt zodra de menukaart verandert.
+   */
+  feed?: "news" | "weather" | "agenda" | "web" | "menu";
   /** Velden waarmee een nieuwe dia van dit sjabloon begint. */
   initial?: SlideFields;
   build: (fields: SlideFields, images: ResolvedImages, brand: Brand, data?: LiveData) => El;
@@ -1310,6 +1328,294 @@ const agenda: TemplateDef = {
   },
 };
 
+// ---------- Menukaart ----------
+
+const menuCategoriesField: FieldDef = {
+  name: "categories",
+  label: "Categorieën op deze dia",
+  kind: "categories",
+  help: "Niets aangevinkt = de hele menukaart. Wil je per scherm of per tijdstip een ander menu, maak dan meerdere menudia's met elk hun eigen categorieën.",
+};
+const menuColumns: FieldDef = {
+  name: "columns",
+  label: "Kolommen",
+  kind: "select",
+  help: "Automatisch kiest het aantal kolommen waarbij de tekst zo groot mogelijk is.",
+  options: [
+    ["auto", "Automatisch"],
+    ["1", "1 kolom"],
+    ["2", "2 kolommen"],
+    ["3", "3 kolommen"],
+  ],
+};
+const menuSoldOut: FieldDef = {
+  name: "sold_out",
+  label: "Uitverkochte producten",
+  kind: "select",
+  options: [
+    ["doorstrepen", "Doorgestreept met \"Uitverkocht\""],
+    ["verbergen", "Niet tonen"],
+  ],
+};
+const menuDescriptions: FieldDef = {
+  name: "show_desc",
+  label: "Omschrijving onder de producten",
+  kind: "select",
+  options: [
+    ["ja", "Tonen"],
+    ["nee", "Niet tonen"],
+  ],
+};
+const menuEuro: FieldDef = {
+  name: "euro",
+  label: "Prijzen",
+  kind: "select",
+  options: [
+    ["ja", "Met euroteken (€ 4,50)"],
+    ["nee", "Zonder euroteken (4,50)"],
+  ],
+};
+
+/** Ruwe schatting van de breedte van een tekst in pixels (Inter: ongeveer een halve letterhoogte per teken). */
+const textW = (text: string, size: number, bold = false) => text.length * size * (bold ? 0.55 : 0.5);
+const linesFor = (text: string, size: number, width: number, bold = false) => Math.max(1, Math.ceil(textW(text, size, bold) / Math.max(1, width)));
+
+type MenuCat = MenuData["categories"][number];
+type MenuItem = MenuCat["items"][number];
+/** Een stuk van een kolom: de kop van een categorie, of een product. */
+type MenuUnit = { head: true; cat: MenuCat } | { head: false; cat: MenuCat; item: MenuItem };
+
+/** Maten van de menudia bij letterhoogte `s` (van de productnamen). */
+function menuMetrics(s: number, euro: boolean) {
+  const head = Math.round(s * 1.15);
+  const small = Math.round(s * 0.62);
+  return { s, head, small, euro, padY: Math.round(s * 0.28), gap: Math.round(s * 0.95) };
+}
+
+/** Aantal prijskolommen in een categorie: het aantal koppen, of het grootste aantal prijzen van een product. */
+const priceCount = (cat: MenuCat) => Math.max(1, cat.priceLabels.length, ...cat.items.map((i) => i.prices.length));
+
+/** Breedte van één prijskolom in deze categorie: de langste prijs (of kop) plus wat ruimte ervoor. */
+function priceColW(cat: MenuCat, m: ReturnType<typeof menuMetrics>): number {
+  const longest = Math.max(4, ...cat.items.flatMap((i) => i.prices.map((p) => formatPrice(p, m.euro).length)));
+  const label = Math.max(0, ...cat.priceLabels.map((l) => textW(l, m.small, true)));
+  return Math.ceil(Math.max(longest * 0.56 * m.s, label) + m.s * 0.6);
+}
+
+/** Breedte van de prijzen naast een product in deze categorie. */
+const pricesWidth = (cat: MenuCat, m: ReturnType<typeof menuMetrics>) => priceColW(cat, m) * priceCount(cat);
+
+function unitHeight(u: MenuUnit, first: boolean, colW: number, m: ReturnType<typeof menuMetrics>, desc: boolean): number {
+  if (u.head) {
+    let hgt = m.head * 1.2 + 10 + 4 + 12;
+    if (u.cat.note) hgt += linesFor(u.cat.note, m.small, colW) * m.small * 1.3 + 8;
+    return Math.ceil(hgt + (first ? 0 : m.gap));
+  }
+  const textWidth = colW - pricesWidth(u.cat, m) - 8;
+  const extra = (u.item.badge ? u.item.badge.length + 4 : 0) + (u.item.soldOut ? 15 : 0);
+  let hgt = linesFor(u.item.name + " ".repeat(extra), m.s, textWidth, true) * m.s * 1.2 + 2 * m.padY + 2;
+  if (desc && u.item.description) hgt += linesFor(u.item.description, m.small, textWidth) * m.small * 1.3 + 2;
+  return Math.ceil(hgt);
+}
+
+/**
+ * Verdeelt de categorieën over kolommen van hoogstens `cap` pixels hoog, op volgorde. Een
+ * categorie die nog in een lege kolom past, wordt niet gesplitst; een kop staat nooit los
+ * onderaan een kolom.
+ */
+function fillColumns(cats: MenuCat[], cap: number, colW: number, m: ReturnType<typeof menuMetrics>, desc: boolean): MenuUnit[][] {
+  const cols: MenuUnit[][] = [[]];
+  let used = 0;
+  const add = (u: MenuUnit) => {
+    let hgt = unitHeight(u, used === 0, colW, m, desc);
+    if (used > 0 && used + hgt > cap) {
+      cols.push([]);
+      used = 0;
+      hgt = unitHeight(u, true, colW, m, desc);
+    }
+    cols[cols.length - 1]!.push(u);
+    used += hgt;
+  };
+  for (const cat of cats) {
+    const units: MenuUnit[] = [{ head: true, cat }, ...cat.items.map((item) => ({ head: false as const, cat, item }))];
+    const whole = units.reduce((n, u, i) => n + unitHeight(u, i === 0, colW, m, desc), 0);
+    const headAndFirst = units.slice(0, 2).reduce((n, u, i) => n + unitHeight(u, i === 0 && used === 0, colW, m, desc), used ? m.gap : 0);
+    if (used > 0 && (used + whole + m.gap > cap && whole <= cap || used + headAndFirst > cap)) {
+      cols.push([]);
+      used = 0;
+    }
+    for (const u of units) add(u);
+  }
+  return cols.filter((c) => c.length);
+}
+
+/** Kiest letterhoogte, aantal kolommen en de verdeling zodat de menukaart zo groot mogelijk past. */
+export function layoutMenu(
+  cats: MenuCat[],
+  area: { w: number; h: number; gapX: number },
+  opts: { columns: string; maxCols: number; euro: boolean; desc: boolean },
+): { m: ReturnType<typeof menuMetrics>; n: number; colW: number; cols: MenuUnit[][]; overflow: boolean } {
+  const choices = opts.columns === "auto" ? Array.from({ length: opts.maxCols }, (_, i) => i + 1) : [Math.min(Number(opts.columns), opts.maxCols)];
+  const colWidth = (n: number) => (area.w - (n - 1) * area.gapX) / n;
+  let best: { s: number; n: number } | null = null;
+  for (const n of choices) {
+    for (let s = 60; s >= 22; s -= 2) {
+      const m = menuMetrics(s, opts.euro);
+      // Naast de prijzen moet ruimte blijven voor een productnaam van zo'n tien tekens.
+      const roomy = cats.every((c) => colWidth(n) - pricesWidth(c, m) >= s * 6);
+      if (roomy && fillColumns(cats, area.h, colWidth(n), m, opts.desc).length <= n) {
+        // Een kolom meer alleen als de letters dan duidelijk groter worden.
+        if (!best || s >= best.s + 4) best = { s, n };
+        break;
+      }
+    }
+  }
+  if (!best) {
+    const n = choices[choices.length - 1]!;
+    const m = menuMetrics(22, opts.euro);
+    const cols = fillColumns(cats, area.h, colWidth(n), m, opts.desc);
+    return { m, n, colW: colWidth(n), cols: cols.slice(0, n), overflow: cols.length > n };
+  }
+  // Kolommen even hoog maken: de kleinste hoogte waarbij het nog in evenveel kolommen past.
+  const m = menuMetrics(best.s, opts.euro);
+  const colW = colWidth(best.n);
+  let lo = 0;
+  let hi = area.h;
+  while (hi - lo > 4) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (fillColumns(cats, mid, colW, m, opts.desc).length <= best.n) hi = mid;
+    else lo = mid;
+  }
+  return { m, n: best.n, colW, cols: fillColumns(cats, hi, colW, m, opts.desc), overflow: false };
+}
+
+const menu: TemplateDef = {
+  id: "menu",
+  label: "Menukaart",
+  description: "Producten en prijzen uit de menukaart van je zaak, bijvoorbeeld boven de toonbank. Een prijs of \"uitverkocht\" aanpassen doe je één keer bij Menukaart; alle schermen volgen.",
+  feed: "menu",
+  initial: { title: "" },
+  fields: [
+    menuCategoriesField,
+    { name: "title", label: "Titel (optioneel)", kind: "text", placeholder: "Bijvoorbeeld Lunch" },
+    { name: "image", label: "Foto (optioneel)", kind: "image", help: "Bijvoorbeeld van een product of een actie. Liggend komt hij rechts, staand bovenaan." },
+    menuColumns,
+    menuSoldOut,
+    menuDescriptions,
+    menuEuro,
+    ...pageStyleFields,
+  ],
+  build(f, images, brand, data) {
+    const t = theme(f, images, brand, LIGHT_BG);
+    const image = images.image;
+    const euro = pick(f, menuEuro) === "ja";
+    const desc = pick(f, menuDescriptions) === "ja";
+    const hideSoldOut = pick(f, menuSoldOut) === "verbergen";
+    const cats = (data?.menu?.categories ?? [])
+      .map((c) => ({ ...c, items: hideSoldOut ? c.items.filter((i) => !i.soldOut) : c.items }))
+      .filter((c) => c.items.length);
+
+    const titleSize = t.portrait ? 80 : 84;
+    const header = f.title
+      ? h("div", { display: "flex", fontFamily: t.headFont, fontSize: titleSize, fontWeight: 700, color: t.heading, lineHeight: 1.1, marginBottom: 40 }, f.title)
+      : null;
+    const note = (text: string) => h("div", { display: "flex", fontSize: 46, color: t.muted }, text);
+    if (!cats.length) {
+      const text = !data?.menu
+        ? "De menukaart wordt geladen…"
+        : data.menu.categories.some((c) => c.items.length)
+          ? "Alle producten op deze dia zijn uitverkocht."
+          : "Nog geen producten. Vul de menukaart in bij Menukaart in het menu bovenin.";
+      return page(t, brand, textBlock(t, { width: "100%", alignSelf: "flex-start" }, header ?? title("Menukaart", t, titleSize), note(text)));
+    }
+
+    // Ruimte voor de kolommen: het scherm min marges, titel, balk onderin, vlak en foto.
+    const photoW = image && !t.portrait ? Math.round((t.w - 2 * t.padX) * 0.32) : 0;
+    const photoH = image && t.portrait ? 480 : 0;
+    const area = {
+      w: t.w - 2 * t.padX - (t.sideBar ? 28 : 0) - (t.panel ? 128 : 0) - (photoW ? photoW + 60 : 0),
+      h: t.h - (t.portrait ? 110 : 90) - 60 - (t.footer ? FOOTER_H : 0) - (t.panel ? 112 : 0) - (header ? titleSize * 1.1 + 40 : 0) - (photoH ? photoH + 50 : 0),
+      gapX: t.portrait ? 50 : 70,
+    };
+    const { m, n, colW, cols, overflow } = layoutMenu(cats, area, { columns: pick(f, menuColumns), maxCols: t.portrait || photoW ? 2 : 3, euro, desc });
+
+    const badgeInk = luminance(brand.accent) < 0.4 ? "#ffffff" : INK;
+    const pill = (text: string, bg: string, ink: string) =>
+      h(
+        "div",
+        { display: "flex", fontSize: Math.round(m.s * 0.5), fontWeight: 700, color: ink, backgroundColor: bg, borderRadius: 999, padding: `${Math.round(m.s * 0.08)}px ${Math.round(m.s * 0.3)}px`, marginLeft: Math.round(m.s * 0.3), textTransform: "uppercase", letterSpacing: 1, whiteSpace: "nowrap" },
+        text,
+      );
+    const unit = (u: MenuUnit, i: number, col: MenuUnit[]) => {
+      const pw = priceColW(u.cat, m);
+      if (u.head) {
+        const nPrices = priceCount(u.cat);
+        return h(
+          "div",
+          { display: "flex", flexDirection: "column", marginTop: i ? m.gap : 0, marginBottom: 12 },
+          h(
+            "div",
+            { display: "flex", alignItems: "flex-end", paddingBottom: 10, borderBottom: `4px solid ${brand.accent}` },
+            h("div", { display: "flex", flex: 1, fontFamily: t.headFont, fontSize: m.head, fontWeight: 700, color: t.heading, lineHeight: 1.2 }, u.cat.name),
+            ...(u.cat.priceLabels.length
+              ? Array.from({ length: nPrices }, (_, k) =>
+                  h("div", { display: "flex", justifyContent: "flex-end", width: pw, flexShrink: 0, fontSize: m.small, fontWeight: 700, color: t.muted, paddingBottom: 4 }, u.cat.priceLabels[k] ?? ""),
+                )
+              : []),
+          ),
+          u.cat.note ? h("div", { display: "flex", fontSize: m.small, color: t.muted, lineHeight: 1.3, marginTop: 8 }, u.cat.note) : null,
+        );
+      }
+      const it = u.item;
+      const nPrices = priceCount(u.cat);
+      const last = !col[i + 1] || col[i + 1]!.head;
+      const off: Style = it.soldOut ? { textDecoration: "line-through", opacity: 0.5 } : {};
+      return h(
+        "div",
+        { display: "flex", alignItems: "flex-start", padding: `${m.padY}px 0`, borderBottom: last ? "none" : `2px solid ${t.line}` },
+        h(
+          "div",
+          { display: "flex", flexDirection: "column", flex: 1 },
+          h(
+            "div",
+            { display: "flex", alignItems: "center", flexWrap: "wrap" },
+            h("div", { display: "flex", fontSize: m.s, fontWeight: 700, lineHeight: 1.2, color: t.ink, ...off }, it.name),
+            it.badge && !it.soldOut ? pill(it.badge, brand.accent, badgeInk) : null,
+            it.soldOut ? pill("Uitverkocht", "#c62828", "#ffffff") : null,
+          ),
+          desc && it.description ? h("div", { display: "flex", fontSize: m.small, lineHeight: 1.3, color: t.muted, marginTop: 2, ...off }, it.description) : null,
+        ),
+        // Prijzen rechts, onder de koppen (klein/groot) als de categorie die heeft.
+        ...Array.from({ length: nPrices }, (_, k) => {
+          // Eén prijs bij meerdere koppen: in de laatste kolom.
+          const p = it.prices.length === 1 && nPrices > 1 ? (k === nPrices - 1 ? it.prices[0] : undefined) : it.prices[k];
+          return h(
+            "div",
+            { display: "flex", justifyContent: "flex-end", width: pw, flexShrink: 0, fontSize: m.s, fontWeight: 700, lineHeight: 1.2, color: t.heading, whiteSpace: "nowrap", ...off },
+            p === undefined ? "" : formatPrice(p, euro),
+          );
+        }),
+      );
+    };
+    const columns = h(
+      "div",
+      { display: "flex", width: area.w, flexGrow: 1 },
+      ...Array.from({ length: n }, (_, c) =>
+        h("div", { display: "flex", flexDirection: "column", width: colW, flexShrink: 0, marginLeft: c ? area.gapX : 0 }, ...(cols[c] ?? []).map((u, i, col) => unit(u, i, col))),
+      ),
+    );
+    const body = textBlock(
+      t,
+      { flexGrow: 1, alignSelf: "stretch" },
+      header,
+      columns,
+      overflow ? h("div", { display: "flex", fontSize: 26, color: t.muted, marginTop: 12 }, "Niet alles past op deze dia: kies minder categorieën of maak een tweede menudia.") : null,
+    );
+    if (t.portrait) return page(t, brand, image ? framed(t, image, { width: "100%", height: photoH, flexShrink: 0, marginBottom: 50 }) : null, body);
+    return page(t, brand, body, image ? framed(t, image, { width: photoW, flexShrink: 0, marginLeft: 60 }) : null);
+  },
+};
+
 // ---------- Live webpagina ----------
 
 const webZoom: FieldDef = {
@@ -1406,7 +1712,7 @@ const WEB_ICON = `data:image/svg+xml;base64,${Buffer.from(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19"/><path d="M12 2.5c2.6 2.6 4 6 4 9.5s-1.4 6.9-4 9.5c-2.6-2.6-4-6-4-9.5s1.4-6.9 4-9.5z"/></svg>`,
 ).toString("base64")}`;
 
-export const templates: Record<string, TemplateDef> = { info, lijst, foto, mededeling, kader, nieuws, weer, agenda, webpagina, video };
+export const templates: Record<string, TemplateDef> = { info, lijst, foto, mededeling, kader, menu, nieuws, weer, agenda, webpagina, video };
 
 export function getTemplate(id: string): TemplateDef {
   const t = templates[id];

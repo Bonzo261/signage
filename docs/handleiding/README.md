@@ -17,15 +17,16 @@ nodig, behalve bij het [installeren van een speler](#een-speler-aansluiten).
 6. [Wanneer een dia te zien is](#wanneer-een-dia-te-zien-is)
 7. [Foto's en video's](#fotos-en-videos)
 8. [Agenda en webpagina's](#agenda-en-webpaginas)
-9. [Een staand scherm](#een-staand-scherm)
-10. [Spoedmelding](#spoedmelding)
-11. [Een speler aansluiten](#een-speler-aansluiten)
-12. [Spelers beheren](#spelers-beheren)
-13. [Koppelingen met andere systemen](#koppelingen-met-andere-systemen)
-14. [Gebruikers en rollen](#gebruikers-en-rollen)
-15. [Meerdere organisaties](#meerdere-organisaties)
-16. [Exporteren en importeren](#exporteren-en-importeren)
-17. [Problemen oplossen](#problemen-oplossen)
+9. [Menukaart voor horeca](#menukaart-voor-horeca)
+10. [Een staand scherm](#een-staand-scherm)
+11. [Spoedmelding](#spoedmelding)
+12. [Een speler aansluiten](#een-speler-aansluiten)
+13. [Spelers beheren](#spelers-beheren)
+14. [Koppelingen met andere systemen](#koppelingen-met-andere-systemen)
+15. [Gebruikers en rollen](#gebruikers-en-rollen)
+16. [Meerdere organisaties](#meerdere-organisaties)
+17. [Exporteren en importeren](#exporteren-en-importeren)
+18. [Problemen oplossen](#problemen-oplossen)
 
 ## Inloggen
 
@@ -117,6 +118,7 @@ eventueel een naam (die zie alleen jij) en klik op **Toevoegen**.
 | **Nieuws (RSS-feed)** | De laatste berichten uit een RSS- of Atom-feed, bijvoorbeeld van een nieuwssite of je eigen website. Vul het adres van de feed in en kies hoe vaak hij ververst (elk kwartier tot elke drie uur). Alleen bij echt nieuws komt er een nieuwe versie op de tv. |
 | **Agenda** | De afspraken van vandaag of de komende dagen uit een agenda van Google, Outlook/Microsoft 365 of Apple, bijvoorbeeld van een vergaderruimte. Zie [Agenda en webpagina's](#agenda-en-webpaginas). |
 | **Live webpagina** | Een webpagina over het hele scherm, zoals een dashboard of je eigen website. Zie [Agenda en webpagina's](#agenda-en-webpaginas). |
+| **Menukaart** | Producten en prijzen uit de menukaart van je zaak, bijvoorbeeld op schermen boven de toonbank. Zie [Menukaart voor horeca](#menukaart-voor-horeca). |
 | **Weer** | Het weer van nu en de verwachting voor de komende dagen of uren. Vul een plaats in Nederland in (of coördinaten, zoals `51.68, 5.13`). De dia ververst vanzelf, standaard elk uur. De verwachting komt van MET Norway, het Noorse weerinstituut. |
 
 Je komt dan in de editor. Vul de tekst in; rechts zie je meteen hoe de dia op de tv komt te staan, nog
@@ -228,6 +230,64 @@ Overgeslagen op Kantine (geen browser)*. Bij **Spelers** staat het ook bij elk s
 ![Een webpagina-dia in de presentatie, met per scherm wat het toont](img/webpagina-presentatie.png)
 
 Op een staand scherm tonen alle spelers de momentopname, ook spelers met een browser.
+
+## Menukaart voor horeca
+
+Heb je een cafetaria, broodjeszaak, snackbar of lunchroom? Dan zet je met Dialoop je menukaart met prijzen
+op de schermen boven de toonbank, met reclamedia's ertussendoor.
+
+### De menukaart invullen
+
+Je zaak heeft **één menukaart** die alle schermen gebruiken. Pas je een prijs aan, dan verandert hij binnen
+een minuut op elk scherm. Je vindt hem bij **Menukaart** in het menu bovenin. Die knop verschijnt zodra je
+zaak een menukaart of een menudia heeft; de eerste keer kom je er via de menudia (zie hieronder) of via
+`/menu`. Is de menukaart nog leeg, dan kun je beginnen met een voorbeeld van een cafetaria en dat aanpassen.
+
+![De menukaart: categorieën met producten en prijzen](img/menukaart.png)
+
+- **Categorieën**, zoals Friet, Snacks of Broodjes. Een categorie kan een regel onder de naam hebben,
+  bijvoorbeeld *Ook als menu met friet en drinken*, en **koppen boven de prijzen**, zoals `Klein / Groot`.
+- **Producten** met een naam, een korte omschrijving en een **label** zoals *Nieuw*, *Vega* of *Pittig*.
+- **Prijs**: schrijf `4,50`. Heeft een product meer maten, zet de prijzen dan achter elkaar met een schuine
+  streep: `2,75 / 3,75`. Ze komen onder de koppen van de categorie.
+- Met **Toevoegen** onderaan een categorie voeg je een product toe; met **Opslaan** bewaar je wat je hebt
+  getypt. Ook de andere knoppen bewaren eerst wat je hebt getypt.
+- Met de pijltjes zet je een product of categorie hoger of lager, met ✕ verwijder je een product.
+
+**Uitverkocht?** Klik bij het product op **Leverbaar**; de knop wordt rood en zegt *Uitverkocht*. Op de
+schermen staat het product dan doorgestreept met *Uitverkocht* erbij (of het verdwijnt, als je dat bij de
+dia kiest). Klik nog eens om het weer leverbaar te maken. Met **Alles weer leverbaar** bovenaan zet je aan
+het begin van de dag alles in één keer terug. Dit werkt ook op je telefoon.
+
+![Een product op uitverkocht](img/menukaart-uitverkocht.png)
+
+Met **Zichtbaar** / **Verborgen** haal je een product van de schermen zonder het te verwijderen,
+bijvoorbeeld een seizoensproduct.
+
+Zowel beheerders als redacteuren kunnen de menukaart aanpassen.
+
+### Een menudia maken
+
+Voeg bij een presentatie een dia van de soort **Menukaart** toe. Kies welke **categorieën** op de dia
+komen; niets aangevinkt is de hele menukaart. Dialoop verdeelt de producten zelf over één tot drie kolommen
+met de tekst zo groot mogelijk. Je kunt ook een titel, een foto (liggend rechts, staand bovenaan) en het
+aantal kolommen kiezen, en of uitverkochte producten doorgestreept of helemaal niet getoond worden. Kleuren
+en lettertypen komen uit je huisstijl. Een menudia werkt ook op een [staand scherm](#een-staand-scherm).
+
+![Een menudia in de editor](img/dia-menukaart-editor.png)
+
+![Een menudia op de tv](img/dia-menukaart.png)
+
+Tips:
+
+- **Meerdere schermen boven de toonbank**: geef elk scherm een eigen presentatie met een menudia met
+  andere categorieën, bijvoorbeeld *Friet en snacks* links en *Broodjes en dranken* rechts.
+- **Menu per tijdstip**: maak meerdere menudia's en gebruik [Wanneer een dia te zien is](#wanneer-een-dia-te-zien-is).
+  Bijvoorbeeld een dia *Ontbijt* van 07:00 tot 11:00 en een dia *Lunch* van 11:00 tot 16:00.
+- **Reclame ertussendoor**: zet gewone dia's (foto, video, mededeling) in dezelfde presentatie. Wil je dat
+  het menu langer in beeld blijft, geef de menudia dan een langere **duur**.
+- **Kassasysteem**: een kassa kan via de [API](#koppelingen-met-andere-systemen) zelf een product op
+  uitverkocht zetten of een prijs aanpassen.
 
 ## Een staand scherm
 
@@ -419,6 +479,10 @@ Dat systeem kan dan:
 
 De schermen schakelen binnen een halve minuut om. Wordt een sleutel niet meer gebruikt, klik dan op
 **Intrekken**.
+
+Heb je een [menukaart](#menukaart-voor-horeca), dan kan dat systeem met dezelfde sleutel ook de producten
+opvragen, een product op **uitverkocht** zetten of een **prijs** aanpassen. De voorbeelden staan op de
+pagina Koppelingen.
 
 ![Koppelingen](img/koppelingen.png)
 

@@ -13,6 +13,7 @@ import { autoBilling } from "./billing.js";
 import { loadWeather } from "./weather.js";
 import { loadAgenda } from "./agenda.js";
 import { snapshot, waitOf, zoomOf } from "./webpage.js";
+import { loadMenu } from "./menu.js";
 
 type MediaRow = { id: string; stored_name: string; mime: string; sha256: string; duration_ms: number | null };
 
@@ -79,11 +80,12 @@ export async function loadBrand(db: Db, org: OrgRow, orientation?: string | null
 }
 
 /**
- * Haalt het nieuws, weer of de agenda van een dia op, of maakt een momentopname van de webpagina
- * (alleen met `shape`: in het voorbeeld in de editor niet, dat zou te lang duren). Gooit een fout
- * als dat niet lukt.
+ * Haalt het nieuws, weer of de agenda van een dia op, maakt een momentopname van de webpagina
+ * (alleen met `shape`: in het voorbeeld in de editor niet, dat zou te lang duren), of leest de
+ * menukaart van de organisatie. Gooit een fout als dat niet lukt.
  */
-export async function loadLive(def: TemplateDef, fields: SlideFields, shape?: ClipShape): Promise<LiveData | undefined> {
+export async function loadLive(def: TemplateDef, fields: SlideFields, shape?: ClipShape, ctx?: { db: Db; orgId: string }): Promise<LiveData | undefined> {
+  if (def.feed === "menu") return ctx ? { menu: await loadMenu(ctx.db, ctx.orgId, fields.categories) } : undefined;
   if (def.feed === "news") return { news: await loadNews(fields) };
   if (def.feed === "weather") return { weather: await loadWeather(fields) };
   if (def.feed === "agenda") return { agenda: await loadAgenda(fields) };
@@ -98,10 +100,11 @@ function liveHash(live: LiveData | undefined) {
     weather: live?.weather,
     agenda: live?.agenda,
     web: live?.web?.sha,
+    menu: live?.menu,
   };
 }
 
-const FEED_NAMES: Record<NonNullable<TemplateDef["feed"]>, string> = { news: "Nieuws ophalen", weather: "Weer ophalen", agenda: "Agenda ophalen", web: "Momentopname maken" };
+const FEED_NAMES: Record<NonNullable<TemplateDef["feed"]>, string> = { news: "Nieuws ophalen", weather: "Weer ophalen", agenda: "Agenda ophalen", web: "Momentopname maken", menu: "Menukaart lezen" };
 
 /**
  * Pakt één dia die gerenderd moet worden. Geeft false als er niets te doen is.
@@ -160,7 +163,7 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
     let placeholder = false;
     if (def.feed) {
       try {
-        live = await loadLive(def, fields, shape);
+        live = await loadLive(def, fields, shape, { db, orgId: slide.org_id });
       } catch (err) {
         const reason = `${FEED_NAMES[def.feed]} mislukt (${(err as Error).message})`;
         if (clipExists && !slide.clip_placeholder) {
@@ -255,7 +258,8 @@ export async function queueFeedRefresh(db: Db, orgId?: string): Promise<number> 
   // Per sjabloon de standaard ververstijd (de eerste keuze), voor dia's die de standaard niet opslaan.
   const defaults: Record<string, number> = {};
   for (const t of Object.values(templates)) {
-    if (!t.feed) continue;
+    // De menudia ververst niet op tijd: hij wordt opnieuw gemaakt als de menukaart verandert.
+    if (!t.feed || t.feed === "menu") continue;
     const refresh = t.fields.find((f) => f.name === "refresh");
     defaults[t.id] = Number(refresh?.options?.[0]?.[0] ?? 15);
   }

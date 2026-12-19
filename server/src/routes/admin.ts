@@ -19,6 +19,8 @@ import { html, raw } from "../views.js";
 import { renderSlidePng, videoFrame, type VideoFit } from "../render.js";
 import { CUSTOM_FONT, FONT_CHOICES } from "../fonts.js";
 import { dataUri, loadBrand, loadLive, loadMedia } from "../worker.js";
+import { menuCategories } from "../menu.js";
+import { menuRoutes } from "./menu.js";
 import { ADMIN_ONLY_PREFIXES, go, send, uuid } from "./common.js";
 import { previewRoutes } from "./preview.js";
 import { transferRoutes } from "./transfer.js";
@@ -113,8 +115,17 @@ type MediaOption = { id: string; filename: string; mime: string };
  * Invoerveld voor een dia- of opmaakveld. Met `inherit` (de omschrijving van de keuze bij
  * Huisstijl) krijgt een keuzelijst bovenaan "Zoals bij Huisstijl", met lege waarde.
  */
-function fieldInput(f: FieldDef, value: string, media: MediaOption[], inherit: string | null = null) {
+function fieldInput(f: FieldDef, value: string, media: MediaOption[], inherit: string | null = null, cats: Array<{ id: string; name: string; items: number }> = []) {
   const id = `f_${f.name}`;
+  if (f.kind === "categories") {
+    const on = new Set(value.split(","));
+    return html`<fieldset class="field cats"><legend>${f.label}</legend>${cats.length
+      ? cats.map(
+          (c) => html`<label><input type="checkbox" name="${id}" value="${c.id}" ${on.has(c.id) ? raw("checked") : ""}> ${c.name} <span class="muted">(${c.items})</span></label>`,
+        )
+      : html`<p class="muted">De menukaart is nog leeg.</p>`}
+      <div class="help">${f.help} Producten en prijzen wijzig je bij <a href="/menu">Menukaart</a>.</div></fieldset>`;
+  }
   const input =
     f.kind === "text"
       ? html`<input id="${id}" type="text" name="${id}" value="${value}" ${f.placeholder ? html`placeholder="${f.placeholder}"` : ""} ${f.required ? raw("required") : ""}>`
@@ -162,6 +173,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   await transferRoutes(app, { db });
   await platformRoutes(app, { db });
   await integrationRoutes(app, { db });
+  await menuRoutes(app, { db });
 
   const setSessionCookie = (reply: FastifyReply, token: string) =>
     reply.setCookie(SESSION_COOKIE, token, { path: "/", httpOnly: true, sameSite: "lax", secure: config.secureCookies, maxAge: 30 * 86400 });
@@ -427,6 +439,15 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       }
       if (f.kind === "select" && !f.options!.some(([o]) => o === value)) continue;
       if (f.kind === "color" && !/^#[0-9a-fA-F]{6}$/.test(value)) continue;
+      if (f.kind === "categories") {
+        // Vinkjes komen als lijst binnen; alleen categorieën van deze organisatie bewaren, in de volgorde van de menukaart.
+        const ids = ([] as unknown[]).concat(form[`f_${f.name}`] ?? []).map(String).filter((v) => uuid.safeParse(v).success);
+        const { rows } = ids.length
+          ? await db.query("SELECT id FROM menu_categories WHERE org_id = $1 AND id = ANY($2::uuid[]) ORDER BY position, created_at", [orgId, ids])
+          : { rows: [] };
+        if (rows.length) fields[f.name] = rows.map((r) => r.id).join(",");
+        continue;
+      }
       // Standaardkeuzes van gewone velden niet opslaan, zodat een latere andere standaard ook voor deze dia geldt.
       if (slide && f.kind === "select" && !isStyleField(f) && value === f.options![0]![0]) continue;
       if (value) fields[f.name] = f.kind === "text" ? value.trim() : value.replace(/\r\n/g, "\n");
@@ -468,9 +489,11 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     // Nieuws- of weerdia: de echte gegevens tonen, of op de dia waarom het ophalen niet lukt.
     let live: LiveData | undefined;
     if (def.feed) {
-      live = await loadLive(def, fields).catch((err) => {
+      live = await loadLive(def, fields, undefined, { db, orgId }).catch((err) => {
         const error = String((err as Error).message ?? err);
-        return def.feed === "weather"
+        return def.feed === "menu"
+          ? { menu: { categories: [] } }
+          : def.feed === "weather"
           ? { weather: { place: "", now: { temp: 0, kind: "", night: false, label: "", wind: 0, rain: 0 }, hours: [], days: [], error } }
           : def.feed === "agenda"
             ? { agenda: { days: [], more: 0, error } }
@@ -523,8 +546,9 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const { rows: media } = await db.query("SELECT id, filename, mime FROM media WHERE org_id = $1 ORDER BY created_at DESC", [req.user!.orgId]);
     const orgStyle = (await db.query("SELECT slide_style FROM organizations WHERE id = $1", [req.user!.orgId])).rows[0].slide_style as Record<string, string>;
     // Opmaakkeuzes: leeg = zoals bij Huisstijl ingesteld.
+    const cats = def.feed === "menu" ? await menuCategories(db, req.user!.orgId) : [];
     const field = (f: FieldDef) =>
-      fieldInput(f, s.fields[f.name] ?? "", media, isStyleField(f) && f.kind === "select" ? (f.options!.find(([v]) => v === pick(orgStyle, f))?.[1] ?? "") : null);
+      fieldInput(f, s.fields[f.name] ?? "", media, isStyleField(f) && f.kind === "select" ? (f.options!.find(([v]) => v === pick(orgStyle, f))?.[1] ?? "") : null, cats);
     const group = (g: FieldGroup) => def.fields.filter((f) => (f.group ?? "inhoud") === g);
     const section = (g: FieldGroup, title: string) =>
       group(g).length
@@ -558,7 +582,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <script>${raw(SHOW_IF_SCRIPT)}${raw(LIVE_SCRIPT)}</script>
         </form>
         <div class="card live-preview"><strong>Voorbeeld</strong><img id="live-img" src="/slides/${s.id}/preview.png?v=${s.render_hash ?? "none"}" alt="" style="width:100%;margin-top:8px;border-radius:6px;background:#dde3ea">
-          <div class="muted" id="live-note">${s.render_status === "done" ? (s.render_error ? html`Let op: ${s.render_error}` : getTemplate(s.template).feed ? `Zo staat de dia nu op de tv. ${{ weather: "Het weer", agenda: "De agenda", web: "De momentopname", news: "Het nieuws" }[getTemplate(s.template).feed!]} ververst vanzelf.` : "Zo staat de dia nu op de tv. Wijzigingen zie je hier direct.") : s.render_status === "error" ? html`Fout: ${s.render_error}` : "De versie voor de tv wordt gemaakt…"}</div></div>
+          <div class="muted" id="live-note">${s.render_status === "done" ? (s.render_error ? html`Let op: ${s.render_error}` : getTemplate(s.template).feed ? `Zo staat de dia nu op de tv. ${{ weather: "Het weer", agenda: "De agenda", web: "De momentopname", news: "Het nieuws", menu: "De menukaart" }[getTemplate(s.template).feed!]} ${getTemplate(s.template).feed === "menu" ? "wordt bijgewerkt zodra je hem wijzigt" : "ververst vanzelf"}.` : "Zo staat de dia nu op de tv. Wijzigingen zie je hier direct.") : s.render_status === "error" ? html`Fout: ${s.render_error}` : "De versie voor de tv wordt gemaakt…"}</div></div>
       </div>
       <p class="row"><form class="inline" method="post" action="/slides/${s.id}/duplicate"><button class="secondary" type="submit">Dupliceren</button></form>
         <form class="inline" method="post" action="/slides/${s.id}/delete" onsubmit="return confirm('Dia verwijderen?')"><button class="danger" type="submit">Dia verwijderen</button></form></p>`,
