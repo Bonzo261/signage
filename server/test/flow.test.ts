@@ -33,10 +33,11 @@ describe("van aanmelden tot afspelen", () => {
   it("koppelt een speler met de code van het scherm en levert daarna de clips", async () => {
     const cookie = await signup(app, "Zwemschool De Golf", "eigenaar@example.com");
 
-    // Nieuwe organisatie heeft vier basisdia's die uit staan.
-    const { rows: slides } = await db.query("SELECT id, label, enabled FROM slides ORDER BY position");
-    expect(slides.map((s) => s.label)).toEqual(["Betalen", "Diplomazwemmen", "Huisregels", "Vakanties"]);
-    expect(slides.every((s) => !s.enabled)).toBe(true);
+    // Zonder gekozen branche krijgt een nieuwe organisatie vier algemene voorbeelddia's die uit staan.
+    const { rows: all } = await db.query("SELECT id, label, enabled, template FROM slides ORDER BY position");
+    expect(all.map((s) => s.label)).toEqual(["Welkom", "Over ons", "Openingstijden", "Contact"]);
+    expect(all.every((s) => !s.enabled)).toBe(true);
+    const slides = all.filter((s) => s.template === "info");
 
     const player = await registerPlayer();
     let m = await manifest(player.secret);
