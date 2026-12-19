@@ -70,7 +70,7 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
         ${orgs.map(
           (o) => html`<tr style="border-top:1px solid #e3e8ee"><td>${o.name}</td><td>${fmt(o.created_at)}</td><td>${o.users}</td>
             <td>${o.online} van ${o.players} online</td><td>${o.slides_on}</td><td>${fmt(o.last_login)}</td>
-            <td class="row" style="gap:8px"><a href="/platform/orgs/${o.id}">Gebruikers</a>
+            <td class="row" style="gap:8px"><a href="/platform/orgs/${o.id}">Gebruikers</a><a href="/platform/orgs/${o.id}/facturatie">Facturatie</a>
               <form class="inline" method="post" action="/switch-org"><input type="hidden" name="org_id" value="${o.id}"><button class="secondary" type="submit">Openen</button></form></td></tr>`,
         )}
       </table>

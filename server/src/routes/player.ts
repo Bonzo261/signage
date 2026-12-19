@@ -2,6 +2,7 @@ import fs from "node:fs";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { randomToken, sha256 } from "../auth.js";
+import { recordUsage } from "../billing.js";
 import { config } from "../config.js";
 import type { Db } from "../db.js";
 import { generatePairingCode } from "../pairing.js";
@@ -104,6 +105,9 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
       req.ip,
       (req.headers["x-agent-version"] as string | undefined)?.slice(0, 40) ?? null,
     ]);
+
+    // Voor de facturatie: deze speler was vandaag in gebruik.
+    await recordUsage(db, player).catch((err) => console.error("Schermgebruik bijhouden mislukt:", err));
 
     // Wat de speler kan; oudere spelers sturen dit niet en kunnen alleen video.
     const caps = parseCapabilities(req.headers["x-player-capabilities"]) ?? player.capabilities ?? ["video"];

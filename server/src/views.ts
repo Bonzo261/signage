@@ -94,6 +94,7 @@ export const SECTIONS: Record<"instellingen" | "platform", Tab[]> = {
   ],
   platform: [
     { href: "/platform", label: "Organisaties", also: ["/platform/orgs"] },
+    { href: "/platform/facturatie", label: "Facturatie", also: ["/platform/facturen"] },
     { href: "/platform/instellingen", label: "Instellingen" },
   ],
 };

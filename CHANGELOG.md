@@ -8,14 +8,27 @@ server-image `:0.2.5` en `:0.2`, en zet bij een release de Android-APK erbij.
 
 ## [Nog niet uitgebracht]
 
+### Nieuw
+
+- **Facturatie** in platformbeheer: per organisatie per maand hoeveel schermen er in gebruik waren, een
+  standaardprijs per scherm en per organisatie een eigen prijsafspraak (prijs per scherm en/of vast bedrag
+  per maand). Facturen met doorlopend nummer en btw, als PDF, per mail met bijlage, betaald markeren,
+  openstaande facturen en CSV-export. Facturen kunnen op de 1e van de maand vanzelf worden gemaakt en
+  verstuurd. De beheerder van een organisatie ziet de eigen facturen bij Account > Facturen.
+
 ### Gewijzigd
 
 - **Kleiner menu bovenin, per rol**: een redacteur ziet Presentaties en Media, een beheerder ook Spelers en
   Instellingen. Huisstijl, Gebruikers en Koppelingen zijn tabbladen onder Instellingen. Account,
   Handleiding, Uitloggen en (voor de platformbeheerder) Platformbeheer staan in een menu onder je naam
-  rechtsboven. Platformbeheer heeft de tabbladen Organisaties en Instellingen.
+  rechtsboven. Platformbeheer heeft de tabbladen Organisaties, Facturatie en Instellingen.
 - **Organisatie aanmaken met een bestaand e-mailadres**: in platformbeheer krijgt een bestaand account de
   nieuwe organisatie erbij als beheerder, in plaats van een foutmelding.
+
+### Bijwerken
+
+- Migratie `012_billing.sql` draait vanzelf. Schermgebruik wordt bijgehouden vanaf deze versie; van
+  eerdere maanden is alleen de laatste dag dat elk scherm online was bekend.
 
 ## [0.2.5] - 2026-12-19
 
