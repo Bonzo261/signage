@@ -3,10 +3,12 @@
 Alle noemenswaardige wijzigingen in Dialoop staan hier, de nieuwste bovenaan. Versienummers volgen
 [semantic versioning](https://semver.org/lang/nl/). Een versie uitbrengen: zet het nummer in
 `server/package.json` en `player/signage_player/__init__.py`, vul dit bestand aan en push een git-tag
-(`git tag v0.2.5 && git push --tags`), of maak een release op GitHub. GitHub Actions maakt dan de
-server-image `:0.2.5` en `:0.2`, en zet bij een release de Android-APK erbij.
+(`git tag v0.3.0 && git push --tags`, zonder punt na de v), of maak een release op GitHub. GitHub Actions
+maakt dan de server-image `:0.3.0` en `:0.3`, en zet bij een release de Android-APK erbij.
 
-## [Nog niet uitgebracht]
+## [0.3.0] - 2026-12-19
+
+**Let op:** de Raspberry Pi-speler en de Android-speler zijn nog steeds niet op echte hardware getest.
 
 ### Nieuw
 
@@ -14,21 +16,25 @@ server-image `:0.2.5` en `:0.2`, en zet bij een release de Android-APK erbij.
   standaardprijs per scherm en per organisatie een eigen prijsafspraak (prijs per scherm en/of vast bedrag
   per maand). Facturen met doorlopend nummer en btw, als PDF, per mail met bijlage, betaald markeren,
   openstaande facturen en CSV-export. Facturen kunnen op de 1e van de maand vanzelf worden gemaakt en
-  verstuurd. De beheerder van een organisatie ziet de eigen facturen bij Account > Facturen.
+  verstuurd. De beheerder van een organisatie ziet de eigen facturen bij Account > Facturen. (#25)
 
 ### Gewijzigd
 
 - **Kleiner menu bovenin, per rol**: een redacteur ziet Presentaties en Media, een beheerder ook Spelers en
   Instellingen. Huisstijl, Gebruikers en Koppelingen zijn tabbladen onder Instellingen. Account,
   Handleiding, Uitloggen en (voor de platformbeheerder) Platformbeheer staan in een menu onder je naam
-  rechtsboven. Platformbeheer heeft de tabbladen Organisaties, Facturatie en Instellingen.
+  rechtsboven. Platformbeheer heeft de tabbladen Organisaties, Facturatie en Instellingen. (#27)
 - **Organisatie aanmaken met een bestaand e-mailadres**: in platformbeheer krijgt een bestaand account de
-  nieuwe organisatie erbij als beheerder, in plaats van een foutmelding.
+  nieuwe organisatie erbij als beheerder, in plaats van een foutmelding. (#27)
+- **Voorbeeldbestanden**: `.env.example` en het Plesk-compose-bestand vragen niet meer om `CONTACT_EMAIL`,
+  `SMTP_URL` en `MAIL_FROM`; die vul je in bij Platform > Instellingen. De variabelen blijven werken als
+  terugval. (#26)
 
-### Bijwerken
+### Bijwerken vanaf 0.2.5
 
 - Migratie `012_billing.sql` draait vanzelf. Schermgebruik wordt bijgehouden vanaf deze versie; van
   eerdere maanden is alleen de laatste dag dat elk scherm online was bekend.
+- Spelers en de Android-app hoeven niets te doen; de server werkt bij zoals altijd.
 
 ## [0.2.5] - 2026-12-19
 
@@ -164,6 +170,7 @@ Eerste versie.
 - Server-image in GitHub Container Registry; spelers installeren en bijwerken vanaf de eigen server. (#6)
 - Speler op meer hardware: Raspberry Pi 3, 4 en 5, Armbian en mini-pc's. (#7)
 
+[0.3.0]: https://github.com/Bonzo261/signage/compare/v0.2.5...v0.3.0
 [0.2.5]: https://github.com/Bonzo261/signage/compare/v0.2.0...v0.2.5
 [0.2.0]: https://github.com/Bonzo261/signage/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/Bonzo261/signage/compare/v0.1.1...v0.1.5

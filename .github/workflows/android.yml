@@ -20,7 +20,7 @@ jobs:
     permissions:
       contents: write
     env:
-      # Release v0.2.5 -> 0.2.5; anders een ontwikkelversie met het buildnummer.
+      # Release vX.Y.Z -> X.Y.Z; anders een ontwikkelversie met het buildnummer.
       VERSION_NAME: ${{ github.event_name == 'release' && github.event.release.tag_name || format('dev.{0}', github.run_number) }}
       VERSION_CODE: ${{ github.run_number }}
     steps:
