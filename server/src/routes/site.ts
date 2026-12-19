@@ -7,6 +7,7 @@ import { BRAND, LOGO_MARK_SVG } from "../brand.js";
 import { config, paths } from "../config.js";
 import type { Db } from "../db.js";
 import { escapeHtml, html, layout, raw } from "../views.js";
+import { type ContactSettings, type PriceSettings, contactSettings, priceSettings } from "../settings.js";
 import { signupOpen } from "./platform.js";
 
 /**
@@ -79,9 +80,13 @@ export async function siteRoutes(app: FastifyInstance, { db }: { db: Db }) {
   const currentUser = (req: FastifyRequest) => getSessionUser(db, req.cookies[SESSION_COOKIE]);
 
   app.get("/", async (req, reply) => {
-    if (await currentUser(req)) return reply.redirect("/presentations", 303);
-    if (!config.homepage) return reply.redirect("/login", 303);
-    return reply.type("text/html; charset=utf-8").send(homepage({ signup: await signupOpen(db) }));
+    const user = await currentUser(req);
+    // Platformbeheer kan de homepage bekijken na het wijzigen van contact of prijs.
+    const preview = user?.platformAdmin && (req.query as Record<string, string>)?.voorbeeld !== undefined;
+    if (user && !preview) return reply.redirect("/presentations", 303);
+    if (!config.homepage && !preview) return reply.redirect("/login", 303);
+    const [signup, contact, price] = await Promise.all([signupOpen(db), contactSettings(db), priceSettings(db)]);
+    return reply.type("text/html; charset=utf-8").send(homepage({ signup, contact, price }));
   });
 
   app.get("/handleiding", async (req, reply) => {
@@ -174,13 +179,15 @@ section h2{font-size:clamp(28px,3.4vw,40px);margin:0 0 16px}section .sub{font-si
 details{background:#fff;border:1px solid var(--line);border-radius:12px;padding:0 20px;margin-bottom:12px}details summary{cursor:pointer;font-weight:700;padding:18px 0;color:var(--navy)}details p{margin:0 0 18px;color:var(--muted)}
 .cta{background:var(--navy);color:#fff;text-align:center}.cta h2{color:#fff}.cta p{color:#c9cfe8;font-size:18px;margin:0 0 32px}
 .cta .btn.ghost{color:#fff!important;border-color:#fff}.cta .btn.ghost:hover{background:rgba(255,255,255,.1)}
-footer{padding:32px 0;color:var(--muted);font-size:14px}footer .wrap{display:flex;gap:24px;align-items:center;flex-wrap:wrap}footer nav{margin-left:auto;display:flex;gap:20px}
+footer{padding:32px 0;color:var(--muted);font-size:14px}footer .wrap{display:flex;gap:24px;align-items:center;flex-wrap:wrap}footer nav{margin-left:auto;display:flex;gap:20px}footer .contact a{color:inherit}
 @media (max-width:900px){.hero .wrap,.shot{grid-template-columns:1fr}.features{grid-template-columns:1fr 1fr}.steps,.need{grid-template-columns:1fr}.top nav a:not(.btn):not(.login){display:none}.tv .pi{right:8px}section{padding:64px 0}}
 @media (max-width:520px){.features{grid-template-columns:1fr}}
 `;
 
-function homepage(opts: { signup: boolean }): string {
-  const contact = config.contactEmail ? `mailto:${config.contactEmail}?subject=${encodeURIComponent(`Interesse in ${BRAND.name}`)}` : "";
+function homepage(opts: { signup: boolean; contact: ContactSettings; price: PriceSettings }): string {
+  const { phone, address } = opts.contact;
+  const contact = opts.contact.email ? `mailto:${opts.contact.email}?subject=${encodeURIComponent(`Interesse in ${BRAND.name}`)}` : "";
+  const tel = phone ? `tel:${phone.replace(/[^\d+]/g, "")}` : "";
   const primary = contact
     ? html`<a class="btn" href="${contact}">Vraag een demo aan</a>`
     : opts.signup
@@ -236,8 +243,8 @@ function homepage(opts: { signup: boolean }): string {
 
 <section id="prijs"><div class="wrap">
   <div class="price"><p class="kicker">Prijs</p><h2>Wat kost het?</h2>
-    <div class="amount">Prijs op aanvraag</div><p style="color:var(--muted);margin:0">Een prijs op maat voor het aantal schermen dat je hebt.</p>
-    <ul><li>Onbeperkt dia's en presentaties</li><li>Onbeperkt gebruikers</li><li>Automatische updates voor server en speler</li></ul><br>
+    <div class="amount">${opts.price.amount}</div>${opts.price.note ? html`<p style="color:var(--muted);margin:0">${opts.price.note}</p>` : ""}
+    ${opts.price.points.length ? html`<ul>${opts.price.points.map((p) => html`<li>${p}</li>`)}</ul><br>` : html`<br><br>`}
     ${contact ? html`<a class="btn" href="${contact}">Vraag een offerte aan</a>` : primary}</div>
 </div></section>
 
@@ -251,6 +258,13 @@ function homepage(opts: { signup: boolean }): string {
   <div class="ctas" style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">${primary}<a class="btn ghost" href="/handleiding">Lees de handleiding</a></div></div></section>
 </main>
 <footer><div class="wrap"><span>© ${new Date().getFullYear()} ${BRAND.name}</span>
+  ${opts.contact.email || phone || address
+    ? html`<span class="contact">${[
+        opts.contact.email ? html`<a href="mailto:${opts.contact.email}">${opts.contact.email}</a>` : "",
+        phone ? html`<a href="${tel}">${phone}</a>` : "",
+        address ? html`<span>${address}</span>` : "",
+      ].filter(Boolean).map((x, i) => (i ? html` · ${x}` : x))}</span>`
+    : ""}
   <nav><a href="/handleiding">Handleiding</a><a href="/login">Inloggen</a>${contact ? html`<a href="${contact}">Contact</a>` : ""}</nav></div></footer>`;
 
   return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

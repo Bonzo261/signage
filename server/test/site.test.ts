@@ -5,7 +5,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { config, paths } from "../src/config.js";
 import type { Db } from "../src/db.js";
 import { slug } from "../src/routes/site.js";
-import { setupTestApp, signup } from "./helpers.js";
+import { sentMail } from "../src/mail.js";
+import { mailTransport } from "../src/settings.js";
+import { post, setupTestApp, signup } from "./helpers.js";
 
 let db: Db;
 let app: FastifyInstance;
@@ -24,6 +26,83 @@ afterAll(async () => {
 });
 
 const get = (url: string, cookie?: string) => app.inject({ method: "GET", url, headers: cookie ? { cookie } : {} });
+
+describe("instellingen in platformbeheer", () => {
+  let beheer: string;
+  beforeAll(async () => {
+    beheer = await signup(app, "Platform instellingen", "platform@beheer.nl");
+  });
+  afterAll(async () => {
+    await db.query("DELETE FROM platform_settings WHERE key IN ('contact', 'price', 'mail')");
+  });
+
+  it("is alleen voor platformbeheer", async () => {
+    const gewoon = await signup(app, "Gewone zwemschool", "gewoon@instellingen.nl");
+    expect((await get("/platform/instellingen", gewoon)).statusCode).toBe(404);
+    expect((await post(app, gewoon, "/platform/instellingen/contact", { email: "x@y.nl" })).statusCode).toBe(404);
+    const res = await get("/platform/instellingen", beheer);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain("Contactgegevens");
+    expect(res.body).toContain("Mailserver");
+    expect(res.body).toContain("Prijs op aanvraag");
+  });
+
+  it("zet contactgegevens en prijs op de homepage", async () => {
+    let res = await post(app, beheer, "/platform/instellingen/contact", { email: "Info@Golf.nl", phone: "06 1234 5678", address: "Badweg 1, Drunen" });
+    expect(res.statusCode).toBe(303);
+    expect(res.headers.location).toBe("/platform/instellingen?msg=Contactgegevens%20opgeslagen.#contact");
+    res = await post(app, beheer, "/platform/instellingen/prijs", { amount: "€ 15 per scherm per maand", note: "Maandelijks opzegbaar", points: "Onbeperkt dia's\n\nHulp bij installatie <b>" });
+    expect(res.statusCode).toBe(303);
+    const home = (await get("/")).body;
+    expect(home).toContain('href="mailto:info@golf.nl?subject=');
+    expect(home).toContain('href="tel:0612345678"');
+    expect(home).toContain("Badweg 1, Drunen");
+    expect(home).toContain("€ 15 per scherm per maand");
+    expect(home).toContain("Maandelijks opzegbaar");
+    expect(home).toContain("<li>Hulp bij installatie &lt;b&gt;</li>");
+    expect(home).not.toContain("Prijs op aanvraag");
+    // Platformbeheer kan de homepage bekijken terwijl het is ingelogd.
+    expect((await get("/?voorbeeld", beheer)).body).toContain("€ 15 per scherm per maand");
+    expect((await post(app, beheer, "/platform/instellingen/contact", { email: "geen-adres" })).headers.location).toContain("geldig");
+  });
+
+  it("bewaart de mailserver zonder het wachtwoord terug te sturen", async () => {
+    let res = await post(app, beheer, "/platform/instellingen/mail", {
+      host: "smtp.golf.nl", security: "ssl", port: "", user: "meldingen@golf.nl", pass: "heel-geheim", from: "",
+    });
+    expect(res.statusCode).toBe(303);
+    let mail = await mailTransport(db);
+    expect(mail).toMatchObject({ source: "platform", from: "meldingen@golf.nl", transport: { host: "smtp.golf.nl", port: 465, secure: true, auth: { pass: "heel-geheim" } } });
+    const page = (await get("/platform/instellingen", beheer)).body;
+    expect(page).toContain('value="smtp.golf.nl"');
+    expect(page).not.toContain("heel-geheim");
+    expect(page).toContain("Testmail naar mij sturen");
+
+    // Leeg wachtwoord = het huidige houden.
+    await post(app, beheer, "/platform/instellingen/mail", { host: "smtp.golf.nl", security: "starttls", port: "2525", user: "meldingen@golf.nl", pass: "", from: "Golf <m@golf.nl>" });
+    mail = await mailTransport(db);
+    expect(mail).toMatchObject({ from: "Golf <m@golf.nl>", transport: { port: 2525, secure: false, requireTLS: true, auth: { pass: "heel-geheim" } } });
+
+    res = await post(app, beheer, "/platform/instellingen/mail", { host: "smtp://fout", security: "ssl" });
+    expect(res.headers.location).toContain("Controleer");
+
+    // Testmail gaat naar de platformbeheerder zelf.
+    const smtp = config.smtpUrl;
+    config.smtpUrl = "test";
+    try {
+      sentMail.length = 0;
+      res = await post(app, beheer, "/platform/instellingen/mail/test", {});
+      expect(res.headers.location).toContain("Testmail%20verstuurd");
+      expect(sentMail.at(-1)!.to).toEqual(["platform@beheer.nl"]);
+    } finally {
+      config.smtpUrl = smtp;
+    }
+
+    // Server leeg = gewist, terug naar SMTP_URL (hier niet ingesteld).
+    await post(app, beheer, "/platform/instellingen/mail", { host: "" });
+    expect(await mailTransport(db)).toBeNull();
+  });
+});
 
 describe("homepage", () => {
   it("toont bezoekers de homepage met aanmeldknop als aanmelden openstaat", async () => {

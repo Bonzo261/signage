@@ -20,6 +20,9 @@ Alle noemenswaardige wijzigingen in Dialoop staan hier, de nieuwste bovenaan. Ve
   herstarten en apparaat opnieuw opstarten.
 - **Mail bij storing**: een mail als een scherm (binnen zijn tv-schema) offline gaat, en als het weer
   online is.
+- **Instellingen in platformbeheer** (Platform > Instellingen): contactgegevens (e-mail, telefoon, adres)
+  en prijs voor de homepage, en de mailserver (met testmail) in de browser invullen in plaats van met
+  `CONTACT_EMAIL` en `SMTP_URL` op de server. Die variabelen blijven werken als er niets is ingevuld.
 - **Zelfherstel op de speler**: mpv wordt opnieuw gestart als het niet reageert of het beeld stilstaat;
   systemd-watchdog voor de speler en, op een Pi, de hardware-watchdog voor het hele apparaat.
 - **Koppelingen**: API-sleutels waarmee een ander systeem een spoedmelding start (met een bestaande dia

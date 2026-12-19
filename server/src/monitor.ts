@@ -29,7 +29,7 @@ const fmt = (d: Date) =>
 
 /** Controleert alle gekoppelde spelers en verstuurt meldingen. Geeft het aantal verstuurde mails. */
 export async function checkPlayers(db: Db, now = new Date()): Promise<number> {
-  if (!mailConfigured()) return 0;
+  if (!(await mailConfigured(db))) return 0;
   const { rows } = await db.query(
     `SELECT pl.id, pl.name, pl.schedule, pl.last_seen_at, pl.offline_alert_at, o.name AS org_name, o.alert_emails, o.alert_after_min
        FROM players pl JOIN organizations o ON o.id = pl.org_id
@@ -46,6 +46,7 @@ export async function checkPlayers(db: Db, now = new Date()): Promise<number> {
       if (!p.offline_alert_at) {
         if (!tvShouldBeOn(p.schedule, now)) continue;
         await sendMail(
+          db,
           to,
           `Scherm offline: ${p.name}`,
           `Het scherm "${p.name}" van ${p.org_name} heeft sinds ${fmt(p.last_seen_at)} niets van zich laten horen.\n\n` +
@@ -54,7 +55,7 @@ export async function checkPlayers(db: Db, now = new Date()): Promise<number> {
         );
         await db.query("UPDATE players SET offline_alert_at = $2 WHERE id = $1", [p.id, now]);
       } else {
-        await sendMail(to, `Scherm weer online: ${p.name}`, `Het scherm "${p.name}" van ${p.org_name} is sinds ${fmt(p.last_seen_at)} weer online.`);
+        await sendMail(db, to, `Scherm weer online: ${p.name}`, `Het scherm "${p.name}" van ${p.org_name} is sinds ${fmt(p.last_seen_at)} weer online.`);
         await db.query("UPDATE players SET offline_alert_at = NULL WHERE id = $1", [p.id]);
       }
       sent++;

@@ -884,6 +884,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
 
   app.get("/players", async (req, reply) => {
     const orgId = req.user!.orgId;
+    const mailOn = await mailConfigured(db);
     const { rows: players } = await db.query(
       `SELECT pl.*, (pl.last_seen_at > now() - interval '2 minutes') AS online,
               cur.id AS current_slide_id, cur.label AS current_label, cur.render_hash AS current_hash, pr.orientation
@@ -973,13 +974,13 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       <form class="card" method="post" action="/players/alerts">
         <p class="muted">Krijg een mail als een scherm offline gaat (stroom of wifi weg, speler hangt), en nog een als het weer online is.
           Buiten het tv-schema van een speler komt er geen melding.</p>
-        ${mailConfigured() ? "" : html`<div class="flash">Op deze server is nog geen mailserver ingesteld (SMTP_URL). Tot dan worden er geen mails verstuurd.</div>`}
+        ${mailOn ? "" : html`<div class="flash">Op deze server is nog geen mailserver ingesteld${req.user!.platformAdmin ? raw(' (bij <a href="/platform/instellingen#mail">Platform &gt; Instellingen</a>)') : ""}. Tot dan worden er geen mails verstuurd.</div>`}
         <div class="row"><div class="grow"><label for="ae">E-mailadressen</label><input id="ae" type="text" name="alert_emails" value="${org.alert_emails}" placeholder="beheer@voorbeeld.nl, it@voorbeeld.nl">
           <div class="help">Leeg = geen meldingen. Meerdere adressen scheiden met een komma.</div></div>
           <div><label for="aa">Melden na</label><select id="aa" name="alert_after_min">${[5, 15, 30, 60, 120].map(
             (m) => html`<option value="${m}" ${m === org.alert_after_min ? raw("selected") : ""}>${m < 60 ? `${m} minuten` : `${m / 60} uur`} offline</option>`,
           )}</select></div></div>
-        <p class="row"><button type="submit">Opslaan</button>${mailConfigured() && org.alert_emails ? html`<button class="secondary" type="submit" formaction="/players/alerts/test">Testmail sturen</button>` : ""}</p></form>`,
+        <p class="row"><button type="submit">Opslaan</button>${mailOn && org.alert_emails ? html`<button class="secondary" type="submit" formaction="/players/alerts/test">Testmail sturen</button>` : ""}</p></form>`,
       pending ? 5 : undefined,
     );
   });
@@ -999,7 +1000,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const to = parseEmails(org.alert_emails);
     if (!to.length) return go(reply, "/players", "Vul eerst een e-mailadres in en sla op.");
     try {
-      await sendMail(to, `Testmail van ${BRAND.name}`, `Deze mail laat zien dat meldingen over de schermen van ${org.name} aankomen.`);
+      await sendMail(db, to, `Testmail van ${BRAND.name}`, `Deze mail laat zien dat meldingen over de schermen van ${org.name} aankomen.`);
     } catch (err) {
       return go(reply, "/players", `Versturen mislukt: ${(err as Error).message}`);
     }

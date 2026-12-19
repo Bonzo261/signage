@@ -55,7 +55,7 @@ main{max-width:1100px;margin:28px auto;padding:0 16px}h1,h2{font-family:"Space G
 h1{font-size:28px;margin:0 0 16px}h2{font-size:20px;margin:28px 0 12px}
 .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}
 .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.grow{flex:1}
-label{display:block;font-weight:600;margin:12px 0 4px}input[type=text],input[type=email],input[type=password],input[type=number],input[type=date],input[type=time],textarea,select{width:100%;padding:8px 10px;border:1px solid #c7cbd9;border-radius:8px;font:inherit;background:#fff}
+label{display:block;font-weight:600;margin:12px 0 4px}input[type=text],input[type=email],input[type=tel],input[type=url],input[type=password],input[type=number],input[type=date],input[type=time],textarea,select{width:100%;padding:8px 10px;border:1px solid #c7cbd9;border-radius:8px;font:inherit;background:#fff}
 input:focus,textarea:focus,select:focus,button:focus-visible,.btn:focus-visible,a:focus-visible{outline:2px solid var(--coral);outline-offset:2px}
 textarea{min-height:140px}.help{color:var(--muted);font-size:14px;margin-top:4px}
 button,.btn{display:inline-block;padding:8px 16px;border-radius:8px;border:1px solid var(--navy);background:var(--navy);color:#fff;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}

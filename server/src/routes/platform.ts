@@ -3,14 +3,26 @@ import { z } from "zod";
 import { addMember, randomToken } from "../auth.js";
 import { config } from "../config.js";
 import type { Db } from "../db.js";
+import { BRAND } from "../brand.js";
+import { parseEmails, sendMail } from "../mail.js";
 import { createOrganization } from "../orgs.js";
+import {
+  DEFAULT_PORT,
+  PRICE_DEFAULTS,
+  contactSettings,
+  mailTransport,
+  priceSettings,
+  saveSetting,
+  storedMailSettings,
+  type SmtpSecurity,
+} from "../settings.js";
 import { html, raw } from "../views.js";
 import { go, send, uuid } from "./common.js";
 
 /**
  * Platformbeheer: voor wie het systeem aan meerdere organisaties aanbiedt. Alleen voor
- * e-mailadressen in PLATFORM_ADMINS. Toont alle organisaties, maakt nieuwe aan en zet
- * zelf aanmelden open of dicht.
+ * e-mailadressen in PLATFORM_ADMINS. Toont alle organisaties, maakt nieuwe aan, zet
+ * zelf aanmelden open of dicht, en beheert de instellingen (contact, prijs, mailserver).
  */
 
 export async function signupOpen(db: Db): Promise<boolean> {
@@ -38,6 +50,7 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const open = await signupOpen(db);
     const fmt = (d: Date | null) => (d ? new Date(d).toLocaleDateString("nl-NL", { timeZone: config.timezone }) : "nooit");
     return html`<h1>Platformbeheer</h1>
+      <p><a href="/platform/instellingen">Instellingen: contactgegevens, prijs en mailserver &rarr;</a></p>
       ${created
         ? html`<div class="card"><strong>${created.org} is aangemaakt.</strong>
             <p>Inloggen met ${created.email} en tijdelijk wachtwoord: <span class="code">${created.password}</span></p>
@@ -154,5 +167,117 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
     // Geen redirect: het wachtwoord mag niet in een URL belanden.
     return send(reply, req, "Platformbeheer", (await orgPage(orgId, created))!);
   });
-}
 
+  // ---- Instellingen: contactgegevens en prijs op de homepage, mailserver voor meldingen ----
+
+  const SECURITY: Record<SmtpSecurity, string> = {
+    starttls: "STARTTLS (meestal poort 587)",
+    ssl: "SSL/TLS (meestal poort 465)",
+    none: "Geen versleuteling (poort 25, alleen intern)",
+  };
+
+  async function settingsPage() {
+    const contact = await contactSettings(db);
+    const price = await priceSettings(db);
+    const mail = await storedMailSettings(db);
+    const active = await mailTransport(db);
+    const sec = mail?.security ?? "starttls";
+    return html`<p><a href="/platform">&larr; Platformbeheer</a></p>
+      <h1>Instellingen</h1>
+      <p class="muted">Deze instellingen gelden voor het hele platform. Contactgegevens en prijs staan op de homepage
+        (<a href="/?voorbeeld=1" target="_blank">bekijk de homepage</a>); de mailserver verstuurt de meldingen als een scherm offline gaat.</p>
+
+      <h2 id="contact">Contactgegevens</h2>
+      <form class="card" method="post" action="/platform/instellingen/contact">
+        <div class="row"><div class="grow"><label for="ce">E-mailadres</label><input id="ce" type="email" name="email" value="${contact.email}" placeholder="info@voorbeeld.nl"></div>
+          <div class="grow"><label for="cp">Telefoonnummer</label><input id="cp" type="tel" name="phone" value="${contact.phone}" placeholder="06 12345678"></div></div>
+        <label for="ca">Adres of plaats</label><input id="ca" type="text" name="address" value="${contact.address}" placeholder="Straat 1, 1234 AB Plaats">
+        <div class="help">Met een e-mailadres krijgt de homepage de knoppen "Vraag een demo aan" en "Contact". Telefoon en adres staan onderaan de homepage. Leeg = niet tonen.</div>
+        <p><button type="submit">Opslaan</button></p></form>
+
+      <h2 id="prijs">Prijs</h2>
+      <form class="card" method="post" action="/platform/instellingen/prijs">
+        <label for="pa">Prijs</label><input id="pa" type="text" name="amount" value="${price.amount}" placeholder="${PRICE_DEFAULTS.amount}" maxlength="80">
+        <div class="help">Bijvoorbeeld "€ 15 per scherm per maand" of "Prijs op aanvraag".</div>
+        <label for="pn">Toelichting</label><input id="pn" type="text" name="note" value="${price.note}" maxlength="300">
+        <label for="pp">Wat zit erbij</label><textarea id="pp" name="points" rows="5">${price.points.join("\n")}</textarea>
+        <div class="help">Eén punt per regel.</div>
+        <p><button type="submit">Opslaan</button></p></form>
+
+      <h2 id="mail">Mailserver</h2>
+      <form class="card" method="post" action="/platform/instellingen/mail">
+        ${active
+          ? html`<p><span class="badge ok">ingesteld</span> ${active.source === "env"
+              ? "Nu via SMTP_URL op de server. Vul je hieronder een mailserver in, dan gaat die voor."
+              : "Meldingen worden verstuurd via deze mailserver."}</p>`
+          : html`<p><span class="badge warn">niet ingesteld</span> Zonder mailserver worden er geen meldingen verstuurd.</p>`}
+        <div class="row"><div class="grow"><label for="mh">Server</label><input id="mh" type="text" name="host" value="${mail?.host ?? ""}" placeholder="smtp.voorbeeld.nl"></div>
+          <div><label for="ms">Beveiliging</label><select id="ms" name="security" style="width:auto">${Object.entries(SECURITY).map(
+            ([v, l]) => html`<option value="${v}" ${v === sec ? raw("selected") : ""}>${l}</option>`,
+          )}</select></div>
+          <div><label for="mp">Poort</label><input id="mp" type="number" name="port" min="1" max="65535" value="${mail ? String(mail.port) : ""}" placeholder="${String(DEFAULT_PORT[sec])}" style="width:110px"></div></div>
+        <div class="row"><div class="grow"><label for="mu">Gebruikersnaam</label><input id="mu" type="text" name="user" value="${mail?.user ?? ""}" autocomplete="off"></div>
+          <div class="grow"><label for="mw">Wachtwoord</label><input id="mw" type="password" name="pass" value="" autocomplete="new-password" placeholder="${mail?.pass ? "Laat leeg om het huidige te houden" : ""}"></div></div>
+        <label for="mf">Afzender</label><input id="mf" type="text" name="from" value="${mail?.from ?? ""}" placeholder="${BRAND.name} <meldingen@voorbeeld.nl>">
+        <div class="help">Leeg = de gebruikersnaam. Laat je de server leeg, dan wordt de mailserver hier gewist.</div>
+        <p class="row"><button type="submit">Opslaan</button>${active ? html`<button class="secondary" type="submit" formaction="/platform/instellingen/mail/test">Testmail naar mij sturen</button>` : ""}</p></form>`;
+  }
+
+  app.get("/platform/instellingen", async (req, reply) => send(reply, req, "Platformbeheer", await settingsPage()));
+
+  const back = (anchor: string) => `/platform/instellingen#${anchor}`;
+  const field = (max: number) => z.string().trim().max(max).default("");
+
+  app.post("/platform/instellingen/contact", async (req, reply) => {
+    const body = z.object({ email: field(200), phone: field(40), address: field(200) }).safeParse(req.body ?? {});
+    if (!body.success) return go(reply, back("contact"), "Een van de velden is te lang.");
+    const email = body.data.email.toLowerCase();
+    if (email && !parseEmails(email).length) return go(reply, back("contact"), "Vul een geldig e-mailadres in.");
+    await saveSetting(db, "contact", { ...body.data, email });
+    return go(reply, back("contact"), "Contactgegevens opgeslagen.");
+  });
+
+  app.post("/platform/instellingen/prijs", async (req, reply) => {
+    const body = z.object({ amount: field(80), note: field(300), points: field(2000) }).safeParse(req.body ?? {});
+    if (!body.success) return go(reply, back("prijs"), "Een van de velden is te lang.");
+    const points = body.data.points.split(/\r?\n/).map((p) => p.trim()).filter(Boolean).slice(0, 10);
+    await saveSetting(db, "price", { amount: body.data.amount, note: body.data.note, points });
+    return go(reply, back("prijs"), "Prijs opgeslagen.");
+  });
+
+  app.post("/platform/instellingen/mail", async (req, reply) => {
+    const body = z
+      .object({
+        host: field(200).refine((h) => !/[\s/@:]/.test(h), "host"),
+        port: z.string().trim().default(""),
+        security: z.enum(["ssl", "starttls", "none"]).default("starttls"),
+        user: field(200),
+        pass: z.string().max(500).default(""),
+        from: field(200),
+      })
+      .safeParse(req.body ?? {});
+    if (!body.success) return go(reply, back("mail"), "Controleer de server: alleen de naam, zoals smtp.voorbeeld.nl.");
+    const b = body.data;
+    if (!b.host) {
+      await db.query("DELETE FROM platform_settings WHERE key = 'mail'");
+      return go(reply, back("mail"), "Mailserver gewist.");
+    }
+    const port = b.port ? Number(b.port) : DEFAULT_PORT[b.security];
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return go(reply, back("mail"), "Vul een geldige poort in.");
+    // Leeg wachtwoord = het huidige houden (het wordt nooit teruggestuurd naar de browser).
+    const previous = await storedMailSettings(db);
+    const pass = b.pass || (b.user ? (previous?.pass ?? "") : "");
+    await saveSetting(db, "mail", { host: b.host, port, security: b.security, user: b.user, pass, from: b.from });
+    return go(reply, back("mail"), "Mailserver opgeslagen. Stuur een testmail om te zien of hij werkt.");
+  });
+
+  app.post("/platform/instellingen/mail/test", async (req, reply) => {
+    const to = req.user!.email;
+    try {
+      await sendMail(db, [to], `Testmail van ${BRAND.name}`, `Deze mail laat zien dat de mailserver van ${BRAND.name} werkt.`);
+    } catch (err) {
+      return go(reply, back("mail"), `Versturen mislukt: ${(err as Error).message}`);
+    }
+    return go(reply, back("mail"), `Testmail verstuurd naar ${to}.`);
+  });
+}

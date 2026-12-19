@@ -426,11 +426,26 @@ staan alle organisaties met hun aantal gebruikers, schermen en dia's. Je kunt:
 
 - een **organisatie aanmaken**, met een beheerder die een tijdelijk wachtwoord krijgt;
 - bij een organisatie onder **Gebruikers** iemand toevoegen als redacteur of beheerder;
-- **zelf aanmelden** open- of dichtzetten. Staat het dicht, dan kan alleen jij nieuwe organisaties maken.
+- **zelf aanmelden** open- of dichtzetten. Staat het dicht, dan kan alleen jij nieuwe organisaties maken;
+- bij **Instellingen** de contactgegevens, de prijs en de mailserver invullen (zie hieronder).
 
 Wie platformbeheerder is, stel je in op de server met `PLATFORM_ADMINS`.
 
 ![Platformbeheer](img/platform.png)
+
+#### Instellingen: contact, prijs en mailserver
+
+Via **Platform > Instellingen** vul je in wat voor het hele platform geldt:
+
+- **Contactgegevens**: e-mailadres, telefoonnummer en adres. Met een e-mailadres krijgt de homepage de
+  knoppen *Vraag een demo aan* en *Contact*; telefoon en adres staan onderaan de homepage.
+- **Prijs**: de prijs (bijvoorbeeld "€ 15 per scherm per maand"), een toelichting en wat erbij zit, één
+  punt per regel. Met *bekijk de homepage* zie je meteen hoe het eruitziet.
+- **Mailserver**: de server, beveiliging (STARTTLS of SSL/TLS), poort, gebruikersnaam, wachtwoord en
+  afzender. Daarmee gaan de mails als een scherm offline gaat. Met *Testmail naar mij sturen* controleer
+  je of het werkt. Het wachtwoord wordt na opslaan niet meer getoond; laat het veld leeg om het te houden.
+
+![Instellingen in platformbeheer](img/platform-instellingen.png)
 
 ## Exporteren en importeren
 
