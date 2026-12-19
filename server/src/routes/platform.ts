@@ -38,7 +38,7 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
     }
   });
 
-  async function page(created?: { org: string; email: string; password: string }) {
+  async function page(created?: { org: string; email: string; password?: string }) {
     const { rows: orgs } = await db.query(`
       SELECT o.id, o.name, o.created_at,
              (SELECT count(*)::int FROM memberships m WHERE m.org_id = o.id) AS users,
@@ -50,13 +50,14 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const open = await signupOpen(db);
     const fmt = (d: Date | null) => (d ? new Date(d).toLocaleDateString("nl-NL", { timeZone: config.timezone }) : "nooit");
     return html`<h1>Platformbeheer</h1>
-      <p><a href="/platform/instellingen">Instellingen: contactgegevens, prijs en mailserver &rarr;</a></p>
       <p class="muted">Als platformbeheerder werk je in elke organisatie als beheerder, ook als je er geen lid van bent: kies hem bovenin of klik op Openen.
         Je hoeft dus niet zelf de beheerder van een organisatie te zijn; die voeg je toe bij Gebruikers.</p>
       ${created
         ? html`<div class="card"><strong>${created.org} is aangemaakt.</strong>
-            <p>Inloggen met ${created.email} en tijdelijk wachtwoord: <span class="code">${created.password}</span></p>
-            <p class="muted">Dit wachtwoord wordt maar één keer getoond. Geef het door; de beheerder kan het wijzigen bij Account.</p></div>`
+            ${created.password
+              ? html`<p>Inloggen met ${created.email} en tijdelijk wachtwoord: <span class="code">${created.password}</span></p>
+                <p class="muted">Dit wachtwoord wordt maar één keer getoond. Geef het door; de beheerder kan het wijzigen bij Account.</p>`
+              : html`<p>${created.email} had al een account en is nu ook beheerder van deze organisatie. Inloggen gaat met het bestaande wachtwoord; bovenin kiest diegene de organisatie.</p>`}</div>`
         : ""}
       <form class="card row" method="post" action="/platform/signup">
         <div class="grow"><strong>Zelf aanmelden</strong> staat <span class="badge ${open ? "ok" : "warn"}">${open ? "open" : "dicht"}</span>
@@ -78,7 +79,7 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
         <div class="row"><div class="grow"><label for="po">Naam van de organisatie</label><input id="po" type="text" name="orgName" required></div>
           <div class="grow"><label for="pn">Naam beheerder</label><input id="pn" type="text" name="userName" required></div>
           <div class="grow"><label for="pe">E-mailadres beheerder</label><input id="pe" type="email" name="email" required></div></div>
-        <div class="help">De organisatie krijgt de vier basisdia's en de beheerder een tijdelijk wachtwoord.</div>
+        <div class="help">De organisatie krijgt de vier basisdia's en de beheerder een tijdelijk wachtwoord. Heeft het e-mailadres al een account, dan wordt dat account gekoppeld en blijft het wachtwoord hetzelfde.</div>
         <p><button type="submit">Aanmaken</button></p></form>`;
   }
 
@@ -99,11 +100,10 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
       .object({ orgName: z.string().trim().min(2).max(100), userName: z.string().trim().min(1).max(100), email: z.string().trim().email().max(200) })
       .safeParse(req.body);
     if (!body.success) return go(reply, "/platform", "Controleer de naam en het e-mailadres.");
-    const exists = await db.query("SELECT 1 FROM users WHERE email = lower($1)", [body.data.email]);
-    if (exists.rowCount) return go(reply, "/platform", "Er bestaat al een account met dit e-mailadres.");
     const password = randomToken(9);
-    await createOrganization(db, { ...body.data, password });
-    return send(reply, req, "Platformbeheer", await page({ org: body.data.orgName, email: body.data.email.toLowerCase(), password }));
+    // Bestaat het e-mailadres al, dan wordt dat account beheerder van de nieuwe organisatie (geen nieuw wachtwoord).
+    const { linked } = await createOrganization(db, { ...body.data, password, linkExisting: true });
+    return send(reply, req, "Platformbeheer", await page({ org: body.data.orgName, email: body.data.email.toLowerCase(), password: linked ? undefined : password }));
   });
 
   const ROLES = { editor: "Redacteur", admin: "Beheerder" } as const;
@@ -185,8 +185,7 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const mail = await storedMailSettings(db);
     const active = await mailTransport(db);
     const sec = mail?.security ?? "starttls";
-    return html`<p><a href="/platform">&larr; Platformbeheer</a></p>
-      <h1>Instellingen</h1>
+    return html`<h1>Instellingen</h1>
       <p class="muted">Deze instellingen gelden voor het hele platform. Contactgegevens en prijs staan op de homepage
         (<a href="/?voorbeeld=1" target="_blank">bekijk de homepage</a>); de mailserver verstuurt de meldingen als een scherm offline gaat.</p>
 

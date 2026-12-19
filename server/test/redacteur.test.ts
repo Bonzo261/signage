@@ -30,6 +30,16 @@ describe("redacteur voor één organisatie", () => {
     const eigen = await orgOf("Zwemschool Eigen");
     const ander = await orgOf("Zwembad Ander");
 
+    // Een tweede organisatie voor een bestaand e-mailadres koppelt dat account als beheerder, zonder nieuw wachtwoord.
+    const tweede = await post(app, beheer, "/platform/orgs", { orgName: "Zwemschool Tweede", userName: "Eigenaar", email: "Eigenaar@eigen.nl" });
+    expect(tweede.body).toContain("had al een account");
+    expect(tweede.body).not.toContain("tijdelijk wachtwoord: <span");
+    const { rows: koppels } = await db.query(
+      `SELECT o.name, m.role FROM memberships m JOIN users u ON u.id = m.user_id JOIN organizations o ON o.id = m.org_id
+        WHERE u.email = 'eigenaar@eigen.nl' ORDER BY o.name`,
+    );
+    expect(koppels).toEqual([{ name: "Zwemschool Eigen", role: "admin" }, { name: "Zwemschool Tweede", role: "admin" }]);
+
     // Gewone gebruikers komen niet bij deze pagina's.
     const gewoon = await signup(app, "Gewoon", "gewoon@test.nl");
     expect((await app.inject({ method: "GET", url: `/platform/orgs/${eigen.org_id}`, headers: { cookie: gewoon } })).statusCode).toBe(404);
@@ -63,6 +73,28 @@ describe("redacteur voor één organisatie", () => {
     const wijzig = await post(app, red, `/slides/${ander.slide_id}`, { label: "Gekaapt", f_title: "Gekaapt" });
     expect(wijzig.statusCode).toBe(404);
     expect((await db.query("SELECT label FROM slides WHERE id = $1", [ander.slide_id])).rows[0].label).not.toBe("Gekaapt");
+
+    // Menu bovenin per rol: de redacteur ziet alleen Presentaties en Media, de rest zit onder zijn naam.
+    const hoofdmenu = (body: string) => /<nav class="main">([\s\S]*?)<\/nav>/.exec(body)?.[1] ?? "";
+    expect(hoofdmenu(lijst.body)).toContain("Presentaties");
+    expect(hoofdmenu(lijst.body)).toContain("Media");
+    expect(hoofdmenu(lijst.body)).not.toContain("Spelers");
+    expect(hoofdmenu(lijst.body)).not.toContain("Instellingen");
+    expect(lijst.body).toContain('<details class="me">');
+    expect(lijst.body).toContain('action="/logout"');
+    expect(lijst.body).not.toContain("Platformbeheer");
+    // De platformbeheerder: Huisstijl, Gebruikers en Koppelingen als tabbladen onder Instellingen, Platformbeheer onder zijn naam.
+    const huisstijl = (await app.inject({ method: "GET", url: "/settings", headers: { cookie: beheer } })).body;
+    expect(hoofdmenu(huisstijl)).toContain('<a href="/settings" aria-current="page">Instellingen</a>');
+    expect(hoofdmenu(huisstijl)).not.toContain("Huisstijl");
+    expect(huisstijl).toContain('<a href="/settings" aria-current="page">Huisstijl</a><a href="/users">Gebruikers</a><a href="/integrations">Koppelingen</a>');
+    expect(huisstijl).toContain('<a href="/platform">Platformbeheer</a>');
+    const platformInst = (await app.inject({ method: "GET", url: "/platform/instellingen", headers: { cookie: beheer } })).body;
+    expect(platformInst).toContain('<a href="/platform">Organisaties</a><a href="/platform/instellingen" aria-current="page">Instellingen</a>');
+    expect(platformInst).toContain('<a href="/platform" aria-current="page">Platformbeheer</a>');
+    expect((await app.inject({ method: "GET", url: `/platform/orgs/${eigen.org_id}`, headers: { cookie: beheer } })).body).toContain(
+      '<a href="/platform" aria-current="page">Organisaties</a>',
+    );
 
     // Een redacteur beheert geen gebruikers, spelers of het platform.
     expect((await get("/users")).statusCode).not.toBe(200);
@@ -149,7 +181,8 @@ describe("platformbeheerder", () => {
     expect((await get(beheer, "/users")).statusCode).toBe(200);
     expect((await get(beheer, "/settings")).statusCode).toBe(200);
     // Hij staat niet in de gebruikerslijst van die organisatie.
-    expect((await get(beheer, "/users")).body).not.toContain("platform@beheer.nl");
+    // (Het eigen e-mailadres staat wel in het persoonsmenu bovenin, daarom alleen de pagina zelf.)
+    expect((await get(beheer, "/users")).body.split("<main>")[1]).not.toContain("platform@beheer.nl");
 
     // Ook zonder eigen organisatie kan de platformbeheerder inloggen.
     await db.query("DELETE FROM memberships WHERE user_id = (SELECT id FROM users WHERE email = 'platform@beheer.nl')");

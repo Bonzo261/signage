@@ -20,7 +20,7 @@ export async function sendMail(db: Db, to: string[], subject: string, text: stri
     return;
   }
   const mail = await mailTransport(db);
-  if (!mail) throw new Error("Er is geen mailserver ingesteld (Platform > Instellingen).");
+  if (!mail) throw new Error("Er is geen mailserver ingesteld (Platformbeheer > Instellingen).");
   // Elke keer een nieuw transport: zo geldt een gewijzigde instelling meteen, ook in de worker.
   const transport = nodemailer.createTransport(mail.transport as Parameters<typeof nodemailer.createTransport>[0]);
   try {
