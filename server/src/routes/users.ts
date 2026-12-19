@@ -99,6 +99,7 @@ export async function userRoutes(app: FastifyInstance, { db }: { db: Db }) {
       req,
       "Account",
       html`<h1>Account</h1><p class="muted">${req.user!.name} · ${req.user!.email} · ${ROLES[req.user!.role]}</p>
+      ${req.user!.role === "admin" ? html`<p><a href="/facturen">Facturen van ${req.user!.orgName} &rarr;</a></p>` : ""}
       <form class="card" method="post" action="/account/password" style="max-width:480px"><h2 style="margin-top:0">Wachtwoord wijzigen</h2>
         <label for="c">Huidig wachtwoord</label><input id="c" type="password" name="current" required>
         <label for="n">Nieuw wachtwoord</label><input id="n" type="password" name="password" required minlength="10">
