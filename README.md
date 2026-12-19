@@ -192,8 +192,9 @@ npm run typecheck
 Python 3 (alleen de standaardbibliotheek), mpv, `cec-ctl` en [Comitup](https://davesteele.github.io/comitup/) voor de wifi-hotspot.
 
 **Stap voor stap: zie [docs/pi-installatie.md](docs/pi-installatie.md).** Ook een Pi 3, 4 of 5, een
-Armbian-bord of een mini-pc kan: zie [docs/hardware.md](docs/hardware.md). Wil je een andere speler bouwen
-(bijvoorbeeld voor Android): zie [docs/speler-api.md](docs/speler-api.md). In het kort:
+Armbian-bord of een mini-pc kan: zie [docs/hardware.md](docs/hardware.md). Een Android-tablet of Android TV
+kan ook, met de app in `android/`: zie [docs/android-speler.md](docs/android-speler.md). Wil je zelf een
+andere speler bouwen: zie [docs/speler-api.md](docs/speler-api.md). In het kort:
 
 1. Zet **Raspberry Pi OS Lite (64-bit)** op een SD-kaart met Raspberry Pi Imager (hostnaam, gebruiker,
    wifi en SSH alvast instellen).

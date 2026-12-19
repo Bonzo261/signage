@@ -1,0 +1,102 @@
+name: Android-speler
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    env:
+      VERSION_NAME: 0.1.${{ github.run_number }}
+      VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      # Eigen sleutel als die er is (workflow "Android-sleutel maken"), anders de testsleutel uit de repo.
+      - name: Sleutel klaarzetten
+        env:
+          WACHTWOORD: ${{ secrets.ANDROID_SLEUTEL_WACHTWOORD }}
+        run: |
+          if [ -f app/release.keystore.enc ] && [ -n "$WACHTWOORD" ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:WACHTWOORD \
+              -in app/release.keystore.enc -out "$RUNNER_TEMP/release.keystore"
+            {
+              echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore"
+              echo "ANDROID_KEY_ALIAS=dialoop"
+            } >> "$GITHUB_ENV"
+            echo "Ondertekend met de eigen sleutel"
+          elif [ -f app/release.keystore.enc ]; then
+            # Een pull request van buiten krijgt geen secrets: dan alleen testen, met de testsleutel.
+            echo "::warning::Eigen sleutel aanwezig maar geen wachtwoord; deze APK heeft de testsleutel."
+          fi
+      - name: Testen en bouwen
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_SLEUTEL_WACHTWOORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_SLEUTEL_WACHTWOORD }}
+        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+      - name: APK hernoemen
+        run: cp app/build/outputs/apk/release/app-release.apk "dialoop-speler-$VERSION_NAME.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dialoop-speler-${{ env.VERSION_NAME }}
+          path: android/dialoop-speler-*.apk
+          if-no-files-found: error
+
+  # Rooktest in een emulator met een nepserver: koppelen, downloaden, afspelen, webpagina, schermafbeelding.
+  emulator:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: android/apk
+          merge-multiple: true
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: KVM aanzetten
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: default
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          working-directory: android
+          script: bash test/rooktest.sh "$(ls apk/*.apk | head -1)" "$RUNNER_TEMP/rooktest"
+      - name: Beelden verkleinen
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/rooktest" || exit 0
+          mkdir -p klein
+          for f in beelden/*.png; do [ -f "$f" ] && ffmpeg -loglevel error -y -i "$f" -vf scale=640:-2 -q:v 6 "klein/$(basename "${f%.png}").jpg"; done
+          [ -f screenshot.jpg ] && ffmpeg -loglevel error -y -i screenshot.jpg -vf scale=640:-2 -q:v 6 klein/0-schermafbeelding-van-speler.jpg
+          ls -la klein
+          # Ook in het log, zodat de beelden zonder download te bekijken zijn.
+          for f in klein/*.jpg; do echo "BEELD-BEGIN $(basename "$f")"; base64 -w 4000 "$f"; echo "BEELD-EINDE"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rooktest-beelden
+          path: |
+            ${{ runner.temp }}/rooktest/beelden
+            ${{ runner.temp }}/rooktest/klein
+            ${{ runner.temp }}/rooktest/screenshot.jpg
+            ${{ runner.temp }}/rooktest/status.jsonl
+          if-no-files-found: ignore

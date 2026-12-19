@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dialoop</string>
+    <string name="settings">Dialoop instellen</string>
+    <string name="admin_description">Kioskmodus voor de Dialoop-speler: de speler blijft op het scherm en kan zichzelf herstarten.</string>
+</resources>
