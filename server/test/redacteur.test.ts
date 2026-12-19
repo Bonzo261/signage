@@ -132,3 +132,31 @@ describe("redacteur voor één organisatie", () => {
     expect(await login(app, "redacteur@eigen.nl", "redacteur-wachtwoord")).toBeNull();
   });
 });
+
+describe("platformbeheerder", () => {
+  it("werkt in elke organisatie als beheerder zonder lid te zijn, en kan zonder eigen organisatie inloggen", async () => {
+    const beheer = (await login(app, "platform@beheer.nl", "geheim-wachtwoord"))!;
+    const eigen = await orgOf("Zwemschool Eigen");
+    const get = (cookie: string, url: string) => app.inject({ method: "GET", url, headers: { cookie } });
+
+    // Kiezer toont alle organisaties; Platform heeft een knop Openen.
+    const page = await get(beheer, "/platform");
+    expect(page.body).toContain(`name="org_id" value="${eigen.org_id}"`);
+    expect((await get(beheer, "/presentations")).body).toContain("Zwemschool Eigen");
+
+    await post(app, beheer, "/switch-org", { org_id: eigen.org_id });
+    expect((await get(beheer, `/presentations/${eigen.pres_id}`)).statusCode).toBe(200);
+    expect((await get(beheer, "/users")).statusCode).toBe(200);
+    expect((await get(beheer, "/settings")).statusCode).toBe(200);
+    // Hij staat niet in de gebruikerslijst van die organisatie.
+    expect((await get(beheer, "/users")).body).not.toContain("platform@beheer.nl");
+
+    // Ook zonder eigen organisatie kan de platformbeheerder inloggen.
+    await db.query("DELETE FROM memberships WHERE user_id = (SELECT id FROM users WHERE email = 'platform@beheer.nl')");
+    const opnieuw = (await login(app, "platform@beheer.nl", "geheim-wachtwoord"))!;
+    expect(opnieuw).toBeTruthy();
+    expect((await get(opnieuw, "/platform")).statusCode).toBe(200);
+    await post(app, opnieuw, "/switch-org", { org_id: eigen.org_id });
+    expect((await get(opnieuw, `/presentations/${eigen.pres_id}`)).statusCode).toBe(200);
+  });
+});

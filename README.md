@@ -178,7 +178,7 @@ npm run typecheck
 | `DATA_DIR` | `./data` | Uploads, previews en clips |
 | `ALLOW_SIGNUP` | `true` | Mogen nieuwe organisaties zich aanmelden via `/signup` (beginwaarde; daarna in te stellen bij Platform) |
 | `PUBLIC_URL` | leeg | Openbaar adres (`https://...`) voor het installatiecommando van spelers; nodig achter een proxy die geen `X-Forwarded-Proto` meestuurt |
-| `PLATFORM_ADMINS` | leeg | E-mailadressen die het platform beheren: alle organisaties zien, aanmaken, aanmelden open/dicht |
+| `PLATFORM_ADMINS` | leeg | E-mailadressen die het platform beheren: alle organisaties zien, aanmaken, in elke organisatie werken als beheerder (zonder lid te zijn), aanmelden open/dicht |
 | `HOMEPAGE` | `true` | Publieke homepage op `/` voor wie niet is ingelogd; `false` = meteen het inlogscherm |
 | `CONTACT_EMAIL` | leeg | E-mailadres voor "Vraag een demo aan" en "Contact" op de homepage; leeg = geen contactknop. Liever in te vullen bij Platform > Instellingen, dat gaat voor |
 | `SMTP_URL` | leeg | Mailserver voor de melding "scherm offline", bijv. `smtps://gebruiker:wachtwoord@smtp.voorbeeld.nl:465`; leeg = geen mail. Liever in te vullen bij Platform > Instellingen, dat gaat voor |

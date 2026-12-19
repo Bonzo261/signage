@@ -427,7 +427,13 @@ staan alle organisaties met hun aantal gebruikers, schermen en dia's. Je kunt:
 - een **organisatie aanmaken**, met een beheerder die een tijdelijk wachtwoord krijgt;
 - bij een organisatie onder **Gebruikers** iemand toevoegen als redacteur of beheerder;
 - **zelf aanmelden** open- of dichtzetten. Staat het dicht, dan kan alleen jij nieuwe organisaties maken;
-- bij **Instellingen** de contactgegevens, de prijs en de mailserver invullen (zie hieronder).
+- bij **Instellingen** de contactgegevens, de prijs en de mailserver invullen (zie hieronder);
+- met **Openen**, of bovenin met de bedrijfskiezer, in elke organisatie werken als beheerder.
+
+Als platformbeheerder hoef je zelf geen lid of beheerder van een organisatie te zijn. Je staat dan niet in
+de gebruikerslijst van die organisatie en de eigen beheerder doet het dagelijkse werk. Ben je al lid van
+een organisatie en wil je dat niet meer, voeg dan eerst de eigen beheerder toe bij **Gebruikers** en laat
+die jou daarna verwijderen.
 
 Wie platformbeheerder is, stel je in op de server met `PLATFORM_ADMINS`.
 
