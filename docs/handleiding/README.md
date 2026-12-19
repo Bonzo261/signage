@@ -16,15 +16,16 @@ nodig, behalve bij het [installeren van een speler](#een-speler-aansluiten).
 5. [De opmaak van een dia](#de-opmaak-van-een-dia)
 6. [Wanneer een dia te zien is](#wanneer-een-dia-te-zien-is)
 7. [Foto's en video's](#fotos-en-videos)
-8. [Een staand scherm](#een-staand-scherm)
-9. [Spoedmelding](#spoedmelding)
-10. [Een speler aansluiten](#een-speler-aansluiten)
-11. [Spelers beheren](#spelers-beheren)
-12. [Koppelingen met andere systemen](#koppelingen-met-andere-systemen)
-13. [Gebruikers en rollen](#gebruikers-en-rollen)
-14. [Meerdere organisaties](#meerdere-organisaties)
-15. [Exporteren en importeren](#exporteren-en-importeren)
-16. [Problemen oplossen](#problemen-oplossen)
+8. [Agenda en webpagina's](#agenda-en-webpaginas)
+9. [Een staand scherm](#een-staand-scherm)
+10. [Spoedmelding](#spoedmelding)
+11. [Een speler aansluiten](#een-speler-aansluiten)
+12. [Spelers beheren](#spelers-beheren)
+13. [Koppelingen met andere systemen](#koppelingen-met-andere-systemen)
+14. [Gebruikers en rollen](#gebruikers-en-rollen)
+15. [Meerdere organisaties](#meerdere-organisaties)
+16. [Exporteren en importeren](#exporteren-en-importeren)
+17. [Problemen oplossen](#problemen-oplossen)
 
 ## Inloggen
 
@@ -111,6 +112,8 @@ eventueel een naam (die zie alleen jij) en klik op **Toevoegen**.
 | **Kader met foto of video** | Tekst met een kader waarin een foto staat of een video speelt. |
 | **Video** | Een filmpje over het hele scherm, zonder geluid. |
 | **Nieuws (RSS-feed)** | De laatste berichten uit een RSS- of Atom-feed, bijvoorbeeld van een nieuwssite of je eigen website. Vul het adres van de feed in en kies hoe vaak hij ververst (elk kwartier tot elke drie uur). Alleen bij echt nieuws komt er een nieuwe versie op de tv. |
+| **Agenda** | De afspraken van vandaag of de komende dagen uit een agenda van Google, Outlook/Microsoft 365 of Apple, bijvoorbeeld van een vergaderruimte. Zie [Agenda en webpagina's](#agenda-en-webpaginas). |
+| **Live webpagina** | Een webpagina over het hele scherm, zoals een dashboard of je eigen website. Zie [Agenda en webpagina's](#agenda-en-webpaginas). |
 | **Weer** | Het weer van nu en de verwachting voor de komende dagen of uren. Vul een plaats in Nederland in (of coördinaten, zoals `51.68, 5.13`). De dia ververst vanzelf, standaard elk uur. De verwachting komt van MET Norway, het Noorse weerinstituut. |
 
 Je komt dan in de editor. Vul de tekst in; rechts zie je meteen hoe de dia op de tv komt te staan, nog
@@ -184,6 +187,45 @@ Upload foto's en video's bij **Media** en kies ze daarna in een dia.
 - Een foto of video die nog ergens gebruikt wordt, in een dia of in de huisstijl, kun je niet verwijderen.
   Dialoop zegt dan waar hij nog in staat.
 
+## Agenda en webpagina's
+
+### Agenda
+
+Met de dia **Agenda** zet je afspraken op het scherm, bijvoorbeeld van een vergaderruimte of het
+lesrooster. Je hebt de iCal-link van de agenda nodig:
+
+- **Google Agenda**: open de instellingen van de agenda en kopieer **Geheim adres in iCal-indeling**.
+- **Outlook of Microsoft 365**: ga naar **Agenda** > **Delen** > **Publiceren**, kies *Kan alle details
+  bekijken* en kopieer de **ICS**-link.
+- **Apple Agenda**: deel de agenda als openbare agenda en kopieer de link (die begint met `webcal://`).
+
+Plak de link in de dia en kies de periode: vandaag, vandaag en morgen, of de komende 7 of 14 dagen. Afspraken
+die al voorbij zijn, verdwijnen vanzelf. De dia ververst elk kwartier (instelbaar). De agenda werkt op elke
+speler, ook op een Pi Zero. Let op: iedereen met de link kan de agenda lezen; deel hem dus niet verder.
+
+![Een agendadia](img/dia-agenda.png)
+
+### Live webpagina
+
+Met de dia **Live webpagina** zet je een webpagina over het hele scherm, zoals een Power BI-dashboard
+(*Bestand* > *Insluiten in rapport* > *Publiceren op internet*), een rooster of je eigen website. De pagina
+moet zonder inloggen te openen zijn. Met **Zoom** maak je de tekst groter voor de tv.
+
+Niet elke speler kan een webpagina tonen:
+
+- Een speler met een browser (een **Pi 4, Pi 5 of mini-pc** die met `--web` is geïnstalleerd, zie
+  [Een speler aansluiten](#een-speler-aansluiten)) toont de pagina **live**.
+- Een **Pi Zero** kan dat niet. Hij toont een **momentopname** die de server regelmatig van de pagina
+  maakt (instelbaar, standaard elk kwartier), of slaat de dia **over**. Dat kies je per dia bij
+  *Op spelers zonder browser*.
+
+Bij de presentatie zie je onder de dia per scherm wat het toont, bijvoorbeeld *Live op: Receptie ·
+Overgeslagen op Kantine (geen browser)*. Bij **Spelers** staat het ook bij elk scherm.
+
+![Een webpagina-dia in de presentatie, met per scherm wat het toont](img/webpagina-presentatie.png)
+
+Op een staand scherm tonen alle spelers de momentopname, ook spelers met een browser.
+
 ## Een staand scherm
 
 Hangt een tv staand (portrait), bijvoorbeeld naast een deur? Open de presentatie voor die tv en kies onderaan
@@ -246,6 +288,15 @@ Reken op ongeveer een half uur, waarvan het meeste wachten is.
    Dit duurt op een Pi Zero 10 tot 20 minuten. Aan het eind staat het **wachtwoord van de speler**.
    Schrijf het op een sticker en plak die op de Pi; je hebt het nodig voor de instelpagina en de hotspot.
 5. Start opnieuw op met `sudo reboot`.
+
+Wil je [live webpagina's](#live-webpagina) tonen? Gebruik dan een Pi 4 of Pi 5 (minstens 2 GB geheugen) of
+een mini-pc, en installeer met `--web` erachter:
+
+```sh
+curl -fsSL https://dialoop.voorbeeld.nl/install | sudo bash -s -- --web
+```
+
+Dat installeert ook Chromium. Een speler die al draait, zet je zo later nog om; met `--no-web` gaat het weer uit.
 
 ### Koppelen
 

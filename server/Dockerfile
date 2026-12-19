@@ -1,6 +1,7 @@
 # Bouwen vanuit de hoofdmap van de repo: docker build -f server/Dockerfile .
 FROM node:22-bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates && rm -rf /var/lib/apt/lists/*
+# Chromium maakt momentopnamen van webpagina-dia's (voor spelers zonder browser).
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates chromium fonts-liberation fonts-noto-color-emoji && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY server/package.json server/package-lock.json ./
 RUN npm ci --omit=dev

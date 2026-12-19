@@ -17,7 +17,11 @@ Bewaar `secret` op het apparaat. Dit kan maximaal 10 keer per minuut per IP-adre
 
 ```
 GET /api/player/manifest
+X-Player-Capabilities: video,web
 ```
+
+Met `X-Player-Capabilities` meldt de speler wat hij kan: `video` (elke speler) en `web` (live
+webpagina's). Zonder deze kop gaat de server uit van alleen `video`. Stuur de kop bij elk verzoek.
 
 Nog niet gekoppeld:
 
@@ -36,7 +40,11 @@ Gekoppeld:
   "timezone": "Europe/Amsterdam",
   "version": "3f2a…",
   "urgent": false,
-  "clips": [{"id": "…", "sha256": "…", "durationMs": 10000, "url": "/api/player/clips/<sha256>.mp4", "footer": true}],
+  "clips": [
+    {"id": "…", "sha256": "…", "durationMs": 10000, "url": "/api/player/clips/<sha256>.mp4", "footer": true},
+    {"id": "…", "sha256": "…", "durationMs": 20000, "url": "/api/player/clips/<sha256>.mp4", "footer": false,
+     "web": {"url": "https://app.powerbi.com/view?r=…", "zoom": 1.25}}
+  ],
   "clock": {"enabled": true, "position": "footer"},
   "schedule": {"on": "07:00", "off": "21:30", "days": [1, 2, 3, 4, 5, 6, 7]},
   "screen": "liggend",
@@ -59,6 +67,11 @@ Gekoppeld:
   bij `staand-rechtsom` wordt punt (x, y) op de staande dia punt (y, 1080 - x) op het scherm, tekst 90°
   linksom; bij `staand-linksom` punt (1920 - y, x), tekst 90° rechtsom. De klok in de balk staat bij een
   staand scherm rechts in de balk (x 955, y 1860 op de staande dia).
+- `web` (alleen bij een speler die webpagina's kan tonen): toon deze pagina live over het hele scherm
+  zolang deze clip speelt, met `zoom` als schaal (1 = 100%). De clip zelf is een momentopname van de
+  pagina; speel hem gewoon af, dan bepaalt hij hoe lang de pagina blijft staan en is er iets te zien
+  terwijl de browser opstart. Een speler die geen webpagina's kan tonen, krijgt de momentopname zonder
+  `web`, of de dia helemaal niet (keuze van de beheerder).
 - `command`: een opdracht van de beheerder, of `null`. Zie hieronder.
 - `agent` is de spelersoftware voor Linux. Andere spelers negeren dit veld.
 - `401`: de server kent het geheim niet meer (bijvoorbeeld ontkoppeld). Meld opnieuw aan.

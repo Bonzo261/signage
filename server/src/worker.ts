@@ -10,6 +10,8 @@ import { loadNews } from "./news.js";
 import { HEIGHT, WIDTH, getTemplate, pick, resolveFields, templates, type Brand, type LiveData, type ResolvedImages, type SlideFields, type TemplateDef } from "./templates.js";
 import { checkPlayers } from "./monitor.js";
 import { loadWeather } from "./weather.js";
+import { loadAgenda } from "./agenda.js";
+import { snapshot, waitOf, zoomOf } from "./webpage.js";
 
 type MediaRow = { id: string; stored_name: string; mime: string; sha256: string; duration_ms: number | null };
 
@@ -75,20 +77,30 @@ export async function loadBrand(db: Db, org: OrgRow, orientation?: string | null
   return { brand, fonts, logoSha: logo?.sha256 ?? null };
 }
 
-/** Haalt het nieuws of weer van een dia op. Gooit een fout als dat niet lukt. */
-export async function loadLive(def: TemplateDef, fields: SlideFields): Promise<LiveData | undefined> {
+/**
+ * Haalt het nieuws, weer of de agenda van een dia op, of maakt een momentopname van de webpagina
+ * (alleen met `shape`: in het voorbeeld in de editor niet, dat zou te lang duren). Gooit een fout
+ * als dat niet lukt.
+ */
+export async function loadLive(def: TemplateDef, fields: SlideFields, shape?: ClipShape): Promise<LiveData | undefined> {
   if (def.feed === "news") return { news: await loadNews(fields) };
   if (def.feed === "weather") return { weather: await loadWeather(fields) };
+  if (def.feed === "agenda") return { agenda: await loadAgenda(fields) };
+  if (def.feed === "web" && shape) return { web: await snapshot(fields.url ?? "", { w: shape.w, h: shape.h, zoom: zoomOf(fields), waitS: waitOf(fields) }) };
   return undefined;
 }
 
-/** Wat er in de render-hash komt van het opgehaalde nieuws of weer. */
+/** Wat er in de render-hash komt van het opgehaalde nieuws, weer, de agenda of de momentopname. */
 function liveHash(live: LiveData | undefined) {
   return {
     news: live?.news && { source: live.news.source, items: live.news.items, imageSha: live.news.imageSha },
     weather: live?.weather,
+    agenda: live?.agenda,
+    web: live?.web?.sha,
   };
 }
+
+const FEED_NAMES: Record<NonNullable<TemplateDef["feed"]>, string> = { news: "Nieuws ophalen", weather: "Weer ophalen", agenda: "Agenda ophalen", web: "Momentopname maken" };
 
 /**
  * Pakt één dia die gerenderd moet worden. Geeft false als er niets te doen is.
@@ -142,19 +154,26 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
     }
     const clipExists = slide.clip_sha && (await fs.stat(clipPath(slide.clip_sha)).catch(() => null));
 
-    // Nieuws- of weerdia: de gegevens ophalen. Lukt dat niet, dan blijft de vorige versie op de tv staan.
+    // Nieuws, weer, agenda of webpagina: de gegevens ophalen. Lukt dat niet, dan blijft de vorige versie op de tv staan.
     let live: LiveData | undefined;
+    let placeholder = false;
     if (def.feed) {
       try {
-        live = await loadLive(def, fields);
+        live = await loadLive(def, fields, shape);
       } catch (err) {
-        if (!clipExists) throw err;
-        const what = def.feed === "weather" ? "Weer" : "Nieuws";
-        await db.query(
-          "UPDATE slides SET render_status = 'done', render_error = $2, data_refreshed_at = now() WHERE id = $1 AND render_status = 'rendering'",
-          [slide.id, `${what} ophalen mislukt (${(err as Error).message}); de vorige versie blijft staan.`.slice(0, 500)],
-        );
-        return true;
+        const reason = `${FEED_NAMES[def.feed]} mislukt (${(err as Error).message})`;
+        if (clipExists && !slide.clip_placeholder) {
+          await db.query(
+            "UPDATE slides SET render_status = 'done', render_error = $2, data_refreshed_at = now() WHERE id = $1 AND render_status = 'rendering'",
+            [slide.id, `${reason}; de vorige versie blijft staan.`.slice(0, 500)],
+          );
+          return true;
+        }
+        if (def.feed !== "web") throw err;
+        // Webpagina zonder momentopname: een plaatshouder, zodat spelers met een browser hem toch
+        // live kunnen tonen. Spelers zonder browser slaan hem over.
+        live = { webError: `${reason.replace(/\.\)$/, ")")}. Spelers zonder browser slaan deze dia over.` };
+        placeholder = true;
       }
     }
 
@@ -165,12 +184,14 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       brand: { orgName: brand.orgName, primary: brand.primary, accent: brand.accent, logoSha },
       imageShas: video ? { ...imageShas, [videoField!.name]: video.sha256 } : imageShas,
       ...liveHash(live),
+      webError: live?.webError,
       fonts: fonts.key,
       orientation: org.orientation,
     });
 
+    const renderError = live?.webError ?? null;
     if (hash === slide.render_hash && clipExists) {
-      await db.query("UPDATE slides SET render_status = 'done', render_error = NULL, data_refreshed_at = now() WHERE id = $1 AND render_status = 'rendering'", [slide.id]);
+      await db.query("UPDATE slides SET render_status = 'done', render_error = $2, data_refreshed_at = now() WHERE id = $1 AND render_status = 'rendering'", [slide.id, renderError]);
       return true;
     }
 
@@ -195,6 +216,10 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
         color: brand.primary,
         shape,
       });
+    } else if (live?.web) {
+      // Momentopname van een webpagina: al precies op schermformaat.
+      await writeAtomic(previewPath(slide.id), live.web.png);
+      clip = await pngToClip(live.web.png, durationS, { shape });
     } else {
       const png = await renderSlidePng(slide.template, fields, images, brand, live, fonts.files);
       await writeAtomic(previewPath(slide.id), png);
@@ -205,10 +230,10 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
 
     // Alleen opslaan als de dia intussen niet opnieuw is gewijzigd (dan staat hij weer op 'pending').
     await db.query(
-      `UPDATE slides SET render_status = 'done', render_error = NULL, render_hash = $2, clip_sha = $3, clip_duration_ms = $4,
-              data_refreshed_at = now()
+      `UPDATE slides SET render_status = 'done', render_error = $5, render_hash = $2, clip_sha = $3, clip_duration_ms = $4,
+              data_refreshed_at = now(), clip_placeholder = $6
         WHERE id = $1 AND render_status = 'rendering'`,
-      [slide.id, hash, clipSha, Math.round(durationS * 1000)],
+      [slide.id, hash, clipSha, Math.round(durationS * 1000), renderError, placeholder],
     );
   } catch (err) {
     console.error(`Renderen van dia ${slide.id} mislukt:`, err);

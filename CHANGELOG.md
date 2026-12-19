@@ -24,15 +24,25 @@ Alle noemenswaardige wijzigingen in Dialoop staan hier, de nieuwste bovenaan. Ve
   systemd-watchdog voor de speler en, op een Pi, de hardware-watchdog voor het hele apparaat.
 - **Koppelingen**: API-sleutels waarmee een ander systeem een spoedmelding start (met een bestaande dia
   of een eigen tekst) en stopt, en de presentaties en schermen opvraagt.
+- **Live webpagina**: een dia met een webpagina over het hele scherm, zoals een Power BI-dashboard
+  ("publiceren op internet"), een rooster of een website. Spelers met een browser (Pi 4/5 of mini-pc,
+  geïnstalleerd met `--web`) tonen hem live; andere spelers een momentopname die de server regelmatig
+  maakt, of ze slaan de dia over. Bij de presentatie en bij Spelers zie je per scherm wat het toont.
+- **Agendadia**: afspraken van vandaag of de komende dagen uit een iCal-link van Google Agenda,
+  Outlook/Microsoft 365 of Apple, met herhalende afspraken. Werkt op elke speler.
+- **Spelers melden wat ze kunnen** (alleen video, of ook webpagina's).
 
 ### Bijwerken
 
-- De database wordt bij het starten automatisch bijgewerkt (migraties 009 en 010). Alle dia's worden
+- De database wordt bij het starten automatisch bijgewerkt (migraties 009, 010 en 011). Alle dia's worden
   één keer opnieuw gemaakt.
 - Nieuwe instellingen, optioneel: `SMTP_URL` en `MAIL_FROM` voor de mail bij storing, en
   `WEATHER_USER_AGENT`.
 - Spelers werken zichzelf bij. *Apparaat opnieuw opstarten* en de watchdogs werken pas na het opnieuw
-  uitvoeren van `install.sh` op de speler; de rest werkt meteen.
+  uitvoeren van `install.sh` op de speler; de rest werkt meteen. Live webpagina's alleen op een speler
+  die met `--web` is geïnstalleerd.
+- Het server-image bevat nu Chromium voor de momentopnamen (ongeveer 300 MB groter). Zonder Chromium
+  (`CHROMIUM_PATH`) krijgen webpagina-dia's een plaatshouder en slaan spelers zonder browser ze over.
 
 ## [0.2.0] - 2026-12-18
 
