@@ -6,6 +6,9 @@ on:
     paths: ["android/**", ".github/workflows/android.yml"]
   pull_request:
     paths: ["android/**", ".github/workflows/android.yml"]
+  # Bij een GitHub-release: APK met het versienummer van de tag bouwen en bij de release zetten.
+  release:
+    types: [published]
   workflow_dispatch:
 
 jobs:
@@ -14,8 +17,11 @@ jobs:
     defaults:
       run:
         working-directory: android
+    permissions:
+      contents: write
     env:
-      VERSION_NAME: 0.1.${{ github.run_number }}
+      # Release v0.2.5 -> 0.2.5; anders een ontwikkelversie met het buildnummer.
+      VERSION_NAME: ${{ github.event_name == 'release' && github.event.release.tag_name || format('dev.{0}', github.run_number) }}
       VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
@@ -24,6 +30,9 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Versie uit de tag
+        if: github.event_name == 'release'
+        run: echo "VERSION_NAME=${VERSION_NAME#[vV]}" >> "$GITHUB_ENV"
       # Eigen sleutel als die er is (workflow "Android-sleutel maken"), anders de testsleutel uit de repo.
       - name: Sleutel klaarzetten
         env:
@@ -53,6 +62,11 @@ jobs:
           name: dialoop-speler-${{ env.VERSION_NAME }}
           path: android/dialoop-speler-*.apk
           if-no-files-found: error
+      - name: APK bij de release zetten
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" dialoop-speler-*.apk --clobber --repo "${{ github.repository }}"
 
   # Rooktest in een emulator met een nepserver: koppelen, downloaden, afspelen, webpagina, schermafbeelding.
   emulator:

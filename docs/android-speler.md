@@ -24,9 +24,10 @@ een tablet of tv staand op, kies dan bij de presentatie *staand* (rechtsom of li
 
 ## Installeren
 
-De APK wordt door GitHub Actions gebouwd bij elke wijziging in `android/` (workflow **Android-speler**). Op
-de pagina van een run staat hij onder *Artifacts* als `dialoop-speler-0.1.x`. Pak het zip-bestand uit,
-dan heb je het `.apk`-bestand.
+Bij elke release op GitHub staat de APK onder *Assets* als `dialoop-speler-<versie>.apk`. Daarnaast bouwt
+GitHub Actions hem bij elke wijziging in `android/` (workflow **Android-speler**); op de pagina van die run
+staat hij onder *Artifacts* als `dialoop-speler-dev.<nummer>`. Pak het zip-bestand uit, dan heb je het
+`.apk`-bestand.
 
 **Met adb** (USB-foutopsporing of netwerk-adb aan op het apparaat):
 

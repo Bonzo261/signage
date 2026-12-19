@@ -3,9 +3,14 @@
 Alle noemenswaardige wijzigingen in Dialoop staan hier, de nieuwste bovenaan. Versienummers volgen
 [semantic versioning](https://semver.org/lang/nl/). Een versie uitbrengen: zet het nummer in
 `server/package.json` en `player/signage_player/__init__.py`, vul dit bestand aan en push een git-tag
-(`git tag v0.2.0 && git push --tags`). GitHub Actions maakt dan de server-image `:0.2.0` en `:0.2`.
+(`git tag v0.2.5 && git push --tags`), of maak een release op GitHub. GitHub Actions maakt dan de
+server-image `:0.2.5` en `:0.2`, en zet bij een release de Android-APK erbij.
 
-## [Nog niet uitgebracht]
+## [0.2.5] - 2026-12-19
+
+**Let op:** de Raspberry Pi-speler (live webpagina's, watchdogs, opnieuw opstarten) en de Android-speler
+zijn nog niet op echte hardware getest, alleen in een testomgeving en een emulator. Probeer ze eerst op
+één scherm.
 
 ### Nieuw
 
@@ -13,34 +18,40 @@ Alle noemenswaardige wijzigingen in Dialoop staan hier, de nieuwste bovenaan. Ve
   tv-menu), met dezelfde speler-API als de Pi. Speelt de clips af, toont live webpagina's met de ingebouwde
   browser, de klok en de koppelcode, volgt het schema en voert opdrachten op afstand uit. Start vanzelf als
   startscherm, met "weergeven over andere apps" of in kioskmodus. De APK wordt gebouwd door GitHub Actions.
-  Zie [docs/android-speler.md](docs/android-speler.md).
+  Zie [docs/android-speler.md](docs/android-speler.md). (#21)
 - **Lettertypen bij Huisstijl**: een lettertype voor koppen en een voor tekst, uit elf meegeleverde of
   een eigen lettertype (TTF, OTF of WOFF) dat je bij Media uploadt. Redacteuren kunnen per dia geen ander
-  lettertype kiezen.
+  lettertype kiezen. (#19)
 - **Staande schermen**: per presentatie liggend, of staand met de tv rechtsom of linksom gedraaid. Staande
-  dia's worden 1080x1920 opgemaakt en gedraaid in een gewone 1920x1080-clip gezet; de klok draait mee.
+  dia's worden 1080x1920 opgemaakt en gedraaid in een gewone 1920x1080-clip gezet; de klok draait mee. (#19)
 - **Weerdia**: het weer van nu en de verwachting voor de komende uren of dagen, voor een plaats in
-  Nederland (PDOK Locatieserver) met de verwachting van MET Norway. Ververst vanzelf.
+  Nederland (PDOK Locatieserver) met de verwachting van MET Norway. Ververst vanzelf. (#19)
 - **Op afstand** bij Spelers: schermafbeelding maken, tv nu aan of uit, clips opnieuw downloaden, speler
-  herstarten en apparaat opnieuw opstarten.
+  herstarten en apparaat opnieuw opstarten. (#19)
 - **Mail bij storing**: een mail als een scherm (binnen zijn tv-schema) offline gaat, en als het weer
-  online is.
+  online is. (#19)
 - **Instellingen in platformbeheer** (Platform > Instellingen): contactgegevens (e-mail, telefoon, adres)
   en prijs voor de homepage, en de mailserver (met testmail) in de browser invullen in plaats van met
-  `CONTACT_EMAIL` en `SMTP_URL` op de server. Die variabelen blijven werken als er niets is ingevuld.
+  `CONTACT_EMAIL` en `SMTP_URL` op de server. Die variabelen blijven werken als er niets is ingevuld. (#22)
 - **Zelfherstel op de speler**: mpv wordt opnieuw gestart als het niet reageert of het beeld stilstaat;
-  systemd-watchdog voor de speler en, op een Pi, de hardware-watchdog voor het hele apparaat.
+  systemd-watchdog voor de speler en, op een Pi, de hardware-watchdog voor het hele apparaat. (#19)
 - **Koppelingen**: API-sleutels waarmee een ander systeem een spoedmelding start (met een bestaande dia
-  of een eigen tekst) en stopt, en de presentaties en schermen opvraagt.
+  of een eigen tekst) en stopt, en de presentaties en schermen opvraagt. (#19)
 - **Live webpagina**: een dia met een webpagina over het hele scherm, zoals een Power BI-dashboard
   ("publiceren op internet"), een rooster of een website. Spelers met een browser (Pi 4/5 of mini-pc,
   geïnstalleerd met `--web`) tonen hem live; andere spelers een momentopname die de server regelmatig
-  maakt, of ze slaan de dia over. Bij de presentatie en bij Spelers zie je per scherm wat het toont.
+  maakt, of ze slaan de dia over. Bij de presentatie en bij Spelers zie je per scherm wat het toont. (#20)
 - **Agendadia**: afspraken van vandaag of de komende dagen uit een iCal-link van Google Agenda,
-  Outlook/Microsoft 365 of Apple, met herhalende afspraken. Werkt op elke speler.
-- **Spelers melden wat ze kunnen** (alleen video, of ook webpagina's).
+  Outlook/Microsoft 365 of Apple, met herhalende afspraken. Werkt op elke speler. (#20)
+- **Spelers melden wat ze kunnen** (alleen video, of ook webpagina's). (#20)
 
-### Bijwerken
+### Gewijzigd
+
+- **Platformbeheerder in elke organisatie**: de bedrijfskiezer toont een platformbeheerder alle
+  organisaties, en bij *Platform* staat per organisatie een knop *Openen*. Je werkt daar als beheerder
+  zonder lid te zijn. Een platformbeheerder kan ook inloggen zonder eigen organisatie. (#23)
+
+### Bijwerken vanaf 0.2.0
 
 - De database wordt bij het starten automatisch bijgewerkt (migraties 009, 010 en 011). Alle dia's worden
   één keer opnieuw gemaakt.
@@ -49,6 +60,9 @@ Alle noemenswaardige wijzigingen in Dialoop staan hier, de nieuwste bovenaan. Ve
 - Spelers werken zichzelf bij. *Apparaat opnieuw opstarten* en de watchdogs werken pas na het opnieuw
   uitvoeren van `install.sh` op de speler; de rest werkt meteen. Live webpagina's alleen op een speler
   die met `--web` is geïnstalleerd.
+- De Android-speler is nieuw: installeer de APK uit de release op het apparaat en koppel hem met de code
+  op het scherm, zoals een Pi. De APK is nog ondertekend met de testsleutel; stap je later over op een
+  eigen sleutel, dan moet de app één keer opnieuw worden geïnstalleerd.
 - Het server-image bevat nu Chromium voor de momentopnamen (ongeveer 300 MB groter). Zonder Chromium
   (`CHROMIUM_PATH`) krijgen webpagina-dia's een plaatshouder en slaan spelers zonder browser ze over.
 
@@ -126,6 +140,7 @@ Eerste versie.
 - Server-image in GitHub Container Registry; spelers installeren en bijwerken vanaf de eigen server. (#6)
 - Speler op meer hardware: Raspberry Pi 3, 4 en 5, Armbian en mini-pc's. (#7)
 
+[0.2.5]: https://github.com/Bonzo261/signage/compare/v0.2.0...v0.2.5
 [0.2.0]: https://github.com/Bonzo261/signage/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/Bonzo261/signage/compare/v0.1.1...v0.1.5
 [0.1.1]: https://github.com/Bonzo261/signage/compare/V0.1.0...v0.1.1
