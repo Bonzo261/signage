@@ -37,7 +37,8 @@ Ga in je browser naar het adres van Dialoop, bijvoorbeeld `https://dialoop.voorb
 
 - **Nog geen account?** Als aanmelden openstaat, zie je onder het inlogscherm *Maak een organisatie aan*.
   Je vult de naam van je organisatie, je eigen naam, je e-mailadres en een wachtwoord in (minstens 10
-  tekens). Je bent dan meteen beheerder van die organisatie.
+  tekens), en je kiest je branche (zie [Startsjablonen per branche](#startsjablonen-per-branche)). Je bent
+  dan meteen beheerder van die organisatie.
 - **Account gekregen van iemand anders?** Je krijgt een tijdelijk wachtwoord. Wijzig het na de eerste keer
   inloggen bij **Account**, in het menu onder je naam rechtsboven.
 - **Wachtwoord vergeten?** Vraag een beheerder van je organisatie om je opnieuw toe te voegen, of neem
@@ -63,12 +64,44 @@ pagina) en **Uitloggen**. Ben je platformbeheerder, dan staat daar ook **Platfor
 ![Het menu onder je naam](img/menu.png)
 
 Een **presentatie** is een reeks dia's die achter elkaar in een lus op de tv draait. Elke nieuwe
-organisatie krijgt de presentatie *Hoofdscherm* met vier basisdia's: Betalen, Diplomazwemmen, Huisregels
-en Vakanties. Die staan uit tot je de tekst hebt aangepast. Heb je meerdere tv's met verschillende
-inhoud, bijvoorbeeld bij de ingang en in de kantine, maak dan een tweede presentatie aan onder
-**Presentaties → Nieuwe presentatie**.
+organisatie krijgt een presentatie met voorbeelddia's voor de gekozen branche. Die staan uit tot je de
+tekst hebt aangepast. Heb je meerdere tv's met verschillende inhoud, bijvoorbeeld bij de ingang en in de
+kantine, maak dan een tweede presentatie aan onder **Presentaties → Nieuwe presentatie**.
 
 ![Het overzicht van een presentatie](img/presentatie.png)
+
+### Startsjablonen per branche
+
+Bij het aanmaken van een organisatie kies je waar je mee begint. Je krijgt dan een complete presentatie
+met voorbeelddia's, een huisstijl (kleuren, lettertypen en opmaak) die bij de branche past, en bij horeca
+een gevulde [menukaart](#menukaart-voor-horeca). In de teksten staat de naam van je organisatie al
+ingevuld, bijvoorbeeld *Welkom bij Cafetaria De Hoek*.
+
+![Een branche kiezen bij het aanmaken van een organisatie](img/branche-kiezen.png)
+
+| Branche | Presentatie | Wat erin staat |
+|---|---|---|
+| **Algemeen** | Hoofdscherm | Welkom, over ons, openingstijden en contact. |
+| **Zwemschool** | Hoofdscherm | Welkom, zwemles, lestijden, vrijzwemmen, diplomazwemmen, huisregels, betalen en vakanties. |
+| **Friettent of cafetaria** | Menubord | Twee menuborden (friet en snacks; burgers, sauzen en drinken), een actie, openingstijden en pinnen. Donker met rood en geel. |
+| **Restaurant** | Menukaart | Welkom, lunchkaart (11:00 tot 16:00), dinerkaart (vanaf 16:00), desserts, wijn en dranken, suggestie van de chef, allergieën, groepen en openingstijden. Donker met goud en een sierlijke letter. |
+| **School** | Aula | Welkom, mededelingen, agenda, bel- en pauzetijden, kantine met prijzen, jarigen, gevonden voorwerpen en vakanties. |
+| **Sportschool** | Hoofdscherm | Welkom, rooster van de groepslessen, actie, openingstijden, huisregels, personal training, shakebar met prijzen en een tip. Donker met oranje. |
+| **Wachtkamer huisarts** | Wachtkamer | Welkom, spreekuur, spoed, herhaalrecepten, afspraak afzeggen, griepprik, het team, privacy en nieuws. Rustig en licht. |
+
+![De voorbeelddia's van de friettent](img/branche-friettent.png)
+
+Zo maak je er je eigen presentatie van:
+
+1. Loop de dia's één voor één langs en vervang de voorbeeldtekst, zoals tijden, datums, namen en
+   telefoonnummers. Zet een dia daarna aan. Dia's die je niet nodig hebt, laat je uit of verwijder je.
+2. Bij horeca: pas de producten en prijzen aan bij **Menukaart**. De menudia's volgen vanzelf.
+3. Zet je eigen logo en kleuren bij **Instellingen > Huisstijl**.
+
+Wil je de dia's van een branche later nog toevoegen, bijvoorbeeld als een cafetaria er een tweede scherm
+bij krijgt? Kies dan bij **Presentaties** voor *Of begin met voorbeelddia's voor je branche*. Je krijgt een
+nieuwe presentatie met de voorbeelddia's; je huisstijl blijft hetzelfde. Bij horeca komen de
+voorbeeldproducten op de menukaart, behalve in categorieën die je al hebt.
 
 ## De huisstijl instellen
 
@@ -518,7 +551,8 @@ waarin je wilt werken. Je ziet altijd alleen de dia's, media en spelers van de g
 Bied je Dialoop aan meerdere organisaties aan, dan staat er als platformbeheerder **Platformbeheer** in het
 menu onder je naam. Het tabblad **Organisaties** toont alle organisaties met hun aantal gebruikers, schermen en dia's. Je kunt:
 
-- een **organisatie aanmaken**, met een beheerder die een tijdelijk wachtwoord krijgt. Heeft dat
+- een **organisatie aanmaken**, met de [branche](#startsjablonen-per-branche) waarmee die begint en een
+  beheerder die een tijdelijk wachtwoord krijgt. Heeft dat
   e-mailadres al een account, dan krijgt dat account de nieuwe organisatie erbij en blijft het wachtwoord
   hetzelfde;
 - bij een organisatie onder **Gebruikers** iemand toevoegen als redacteur of beheerder;

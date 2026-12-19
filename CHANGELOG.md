@@ -18,6 +18,14 @@ maakt dan de server-image `:0.3.0` en `:0.3`, en zet bij een release de Android-
   minuut bijgewerkt. Menu's per tijdstip met de bestaande planning per dia. API: `GET /api/v1/menu` en
   `POST /api/v1/menu/items/<id>` (uitverkocht, verborgen, prijs) voor kassasystemen.
 
+- **Startsjablonen per branche**: bij aanmelden en in Platformbeheer kies je een branche (algemeen,
+  zwemschool, friettent of cafetaria, restaurant, school, sportschool of wachtkamer huisarts). De nieuwe
+  organisatie krijgt een complete presentatie met voorbeelddia's, een passende huisstijl (kleuren,
+  lettertypen, opmaak) en bij horeca, school en sportschool een gevulde menukaart. De naam van de
+  organisatie staat al in de teksten; de restaurantkaarten zijn op tijd gepland. Een bestaande organisatie
+  kan een branche als extra presentatie toevoegen bij **Presentaties**. Zonder keuze krijgt een nieuwe
+  organisatie de vier algemene dia's in plaats van de vier zwemschooldia's van eerst.
+
 ### Bijwerken vanaf 0.3.0
 
 - Nieuwe databasemigratie `013_menu.sql`; die draait vanzelf bij het starten van de server.

@@ -16,7 +16,7 @@ import {
   storedMailSettings,
   type SmtpSecurity,
 } from "../settings.js";
-import { html, raw } from "../views.js";
+import { branchPicker, html, raw } from "../views.js";
 import { go, send, uuid } from "./common.js";
 
 /**
@@ -79,7 +79,10 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
         <div class="row"><div class="grow"><label for="po">Naam van de organisatie</label><input id="po" type="text" name="orgName" required></div>
           <div class="grow"><label for="pn">Naam beheerder</label><input id="pn" type="text" name="userName" required></div>
           <div class="grow"><label for="pe">E-mailadres beheerder</label><input id="pe" type="email" name="email" required></div></div>
-        <div class="help">De organisatie krijgt de vier basisdia's en de beheerder een tijdelijk wachtwoord. Heeft het e-mailadres al een account, dan wordt dat account gekoppeld en blijft het wachtwoord hetzelfde.</div>
+        <label>Branche</label>
+        <div class="help">De organisatie krijgt een presentatie met voorbeelddia's (uit) en een huisstijl die bij de branche past.</div>
+        ${branchPicker()}
+        <div class="help">De beheerder krijgt een tijdelijk wachtwoord. Heeft het e-mailadres al een account, dan wordt dat account gekoppeld en blijft het wachtwoord hetzelfde.</div>
         <p><button type="submit">Aanmaken</button></p></form>`;
   }
 
@@ -97,7 +100,7 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
 
   app.post("/platform/orgs", async (req, reply) => {
     const body = z
-      .object({ orgName: z.string().trim().min(2).max(100), userName: z.string().trim().min(1).max(100), email: z.string().trim().email().max(200) })
+      .object({ orgName: z.string().trim().min(2).max(100), userName: z.string().trim().min(1).max(100), email: z.string().trim().email().max(200), branch: z.string().max(40).optional() })
       .safeParse(req.body);
     if (!body.success) return go(reply, "/platform", "Controleer de naam en het e-mailadres.");
     const password = randomToken(9);

@@ -15,7 +15,8 @@ import { mailConfigured, parseEmails, sendMail } from "../mail.js";
 import { PLAYER_COMMANDS, type PlayerCommand } from "./player.js";
 import { STYLE_FIELDS, getTemplate, isStyleField, pick, resolveFields, templates, type FieldDef, type FieldGroup, type LiveData } from "../templates.js";
 import { webMode, webSlide } from "../presentation-playlist.js";
-import { html, raw } from "../views.js";
+import { branchPicker, html, raw } from "../views.js";
+import { applyBranch, getBranch } from "../branches.js";
 import { renderSlidePng, videoFrame, type VideoFit } from "../render.js";
 import { CUSTOM_FONT, FONT_CHOICES } from "../fonts.js";
 import { dataUri, loadBrand, loadLive, loadMedia } from "../worker.js";
@@ -219,13 +220,16 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       reply,
       req,
       "Organisatie aanmaken",
-      html`<div class="card" style="max-width:480px;margin:40px auto"><h1>Organisatie aanmaken</h1>
+      html`<div class="card" style="max-width:760px;margin:40px auto"><h1>Organisatie aanmaken</h1>
       <form method="post" action="/signup">
       <label for="orgName">Naam van de organisatie</label><input id="orgName" type="text" name="orgName" required placeholder="Zwemschool De Golf">
       <label for="userName">Jouw naam</label><input id="userName" type="text" name="userName" required>
       <label for="email">E-mailadres</label><input id="email" type="email" name="email" required>
       <label for="password">Wachtwoord</label><input id="password" type="password" name="password" required minlength="10">
       <div class="help">Minstens 10 tekens.</div>
+      <label>Waar begin je mee?</label>
+      <div class="help">Je krijgt een presentatie met voorbeelddia's en een huisstijl die bij je branche past. De dia's staan uit tot je de tekst hebt aangepast. Alles kun je later veranderen.</div>
+      ${branchPicker()}
       <p><button type="submit">Aanmaken</button></p></form></div>`,
     );
   });
@@ -233,14 +237,14 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   app.post("/signup", async (req, reply) => {
     if (!(await signupOpen(db))) return reply.code(404).send("Aanmelden staat uit");
     const body = z
-      .object({ orgName: z.string().trim().min(2).max(100), userName: z.string().trim().min(1).max(100), email: z.string().trim().email(), password: z.string().min(10).max(200) })
+      .object({ orgName: z.string().trim().min(2).max(100), userName: z.string().trim().min(1).max(100), email: z.string().trim().email(), password: z.string().min(10).max(200), branch: z.string().max(40).optional() })
       .safeParse(req.body);
     if (!body.success) return go(reply, "/signup", "Controleer de velden; het wachtwoord moet minstens 10 tekens hebben.");
     const exists = await db.query("SELECT 1 FROM users WHERE email = lower($1)", [body.data.email]);
     if (exists.rowCount) return go(reply, "/signup", "Er bestaat al een account met dit e-mailadres.");
-    const { userId } = await createOrganization(db, body.data);
+    const { userId, presentationId } = await createOrganization(db, body.data);
     setSessionCookie(reply, await createSession(db, userId));
-    return go(reply, "/presentations", "Welkom! Je organisatie heeft vier basisdia's gekregen. Pas de tekst aan en zet ze aan.");
+    return go(reply, `/presentations/${presentationId}`, "Welkom! Je organisatie heeft voorbeelddia's gekregen. Pas de tekst aan en zet ze aan.");
   });
 
   // Bedrijfskiezer: wisselen tussen de organisaties waar je bij hoort.
@@ -274,6 +278,11 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       <h2>Nieuwe presentatie</h2>
       <form class="card row" method="post" action="/presentations"><input class="grow" type="text" name="name" required placeholder="Naam, bijvoorbeeld Diplomadag" style="width:auto">
       <button type="submit">Aanmaken</button></form>
+      <details class="card"><summary><strong>Of begin met voorbeelddia's voor je branche</strong></summary>
+        <form method="post" action="/presentations/branch">
+        <div class="help">Maakt een nieuwe presentatie met voorbeelddia's (die staan uit tot je ze aanzet). Bij horeca komen de voorbeeldproducten op de menukaart, behalve categorieën die je al hebt. Je huisstijl blijft zoals hij is.</div>
+        ${branchPicker("")}
+        <p><button type="submit">Presentatie maken</button></p></form></details>
       <h2>Presentatie importeren</h2>
       <form class="card" method="post" action="/presentations/import" enctype="multipart/form-data">
         <label for="imp">Exportbestand (.json)</label><input id="imp" type="file" name="file" accept="application/json,.json" required>
@@ -287,6 +296,24 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     if (!body.success) return go(reply, "/presentations", "Geef de presentatie een naam.");
     const { rows } = await db.query("INSERT INTO presentations (org_id, name) VALUES ($1, $2) RETURNING id", [req.user!.orgId, body.data.name]);
     return go(reply, `/presentations/${rows[0].id}`);
+  });
+
+  app.post("/presentations/branch", async (req, reply) => {
+    const branch = getBranch((req.body as Record<string, string>)?.branch);
+    if (!branch) return go(reply, "/presentations", "Kies een branche.");
+    const org = (await db.query("SELECT name FROM organizations WHERE id = $1", [req.user!.orgId])).rows[0];
+    const client = await db.connect();
+    try {
+      await client.query("BEGIN");
+      const id = await applyBranch(client, req.user!.orgId, branch, { orgName: org.name, brand: false });
+      await client.query("COMMIT");
+      return go(reply, `/presentations/${id}`, `Presentatie met voorbeelddia's voor ${branch.label.toLowerCase()} gemaakt. Pas de tekst aan en zet de dia's aan.`);
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
   });
 
   async function loadPresentation(req: FastifyRequest, id: string) {

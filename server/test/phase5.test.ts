@@ -54,7 +54,7 @@ describe("spoedmelding en dupliceren", () => {
   it("toont alleen de spoeddia op de speler, ook als die uit staat, tot hij gestopt wordt", async () => {
     const cookie = await signup(app, "Spoed", "spoed@test.nl");
     const { org_id, pres_id } = await orgOf("Spoed");
-    const { rows: slides } = await db.query("SELECT id FROM slides WHERE presentation_id = $1 ORDER BY position", [pres_id]);
+    const { rows: slides } = await db.query("SELECT id FROM slides WHERE presentation_id = $1 AND template IN ('info', 'lijst') ORDER BY position", [pres_id]);
     await post(app, cookie, `/slides/${slides[0].id}`, { label: "Betalen", f_title: "Betalen", enabled: "1", duration_s: "3" });
     await post(app, cookie, `/slides/${slides[1].id}`, { label: "Bad dicht", f_title: "Bad vandaag gesloten", duration_s: "3" }); // blijft uit
     while (await renderNext(db, org_id));
@@ -102,13 +102,13 @@ describe("spoedmelding en dupliceren", () => {
   it("dupliceren maakt een uitgezette kopie direct na het origineel", async () => {
     const cookie = await signup(app, "Kopie", "kopie@test.nl");
     const { pres_id } = await orgOf("Kopie");
-    const { rows: before } = await db.query("SELECT id, label, fields FROM slides WHERE presentation_id = $1 ORDER BY position", [pres_id]);
+    const { rows: before } = await db.query("SELECT id, label, fields FROM slides WHERE presentation_id = $1 AND template = 'info' ORDER BY position", [pres_id]);
     await post(app, cookie, `/slides/${before[0].id}`, { label: "Betalen", f_title: "Betalen", enabled: "1", show_days: ["1"] });
     const res = await post(app, cookie, `/slides/${before[0].id}/duplicate`, {});
     expect(msg(res)).toContain("Kopie gemaakt");
     const { rows: after } = await db.query("SELECT label, enabled, position, show_days FROM slides WHERE presentation_id = $1 ORDER BY position", [pres_id]);
-    expect(after.map((s) => s.label)).toEqual(["Betalen", "Betalen (kopie)", "Diplomazwemmen", "Huisregels", "Vakanties"]);
+    expect(after.map((s) => s.label)).toEqual(["Welkom", "Betalen", "Betalen (kopie)", "Openingstijden", "Contact"]);
     expect(after.map((s) => s.position)).toEqual([0, 1, 2, 3, 4]);
-    expect(after[1]).toMatchObject({ enabled: false, show_days: [1] });
+    expect(after[2]).toMatchObject({ enabled: false, show_days: [1] });
   });
 });

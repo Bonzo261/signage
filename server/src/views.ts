@@ -1,5 +1,6 @@
 import type { SessionUser } from "./auth.js";
 import { BRAND, LOGO_MARK_SVG } from "./brand.js";
+import { BRANCHES, DEFAULT_BRANCH } from "./branches.js";
 
 /** HTML-fragment dat al veilig is en niet opnieuw ge-escaped moet worden. */
 export class Raw {
@@ -86,6 +87,9 @@ fieldset.cats{border:0;padding:0;margin:12px 0 0}fieldset.cats legend{font-weigh
 .mi .acts,.menu-cat .acts{display:flex;gap:4px;flex-wrap:wrap}.mi .acts button{padding:6px 10px}.mi.soldout input{text-decoration:line-through;color:var(--muted)}.mi.soldout .acts button:first-child{background:#b42318;border-color:#b42318}
 .mi.hidden-item input{opacity:.5}@media(max-width:820px){.mi{grid-template-columns:1fr 1fr}.mi-head{display:none}.mi .acts{grid-column:1/-1}}
 .code{font-family:ui-monospace,monospace;font-size:22px;letter-spacing:3px;text-transform:uppercase}
+.branches{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin:6px 0}.branches label{display:flex;gap:10px;align-items:flex-start;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;font-weight:400}
+.branches label:has(input:checked){border-color:var(--navy);box-shadow:0 0 0 1px var(--navy);background:var(--soft)}.branches input{margin-top:4px}.branches strong{display:block;color:var(--ink)}.branches small{display:block;color:var(--muted);font-size:13px;line-height:1.35}
+.branches .sw{display:flex;flex-shrink:0;margin-top:3px}.branches .sw i{width:14px;height:14px;border-radius:50%;border:1px solid rgba(0,0,0,.15)}.branches .sw i+i{margin-left:-5px}
 .login-mark{display:flex;justify-content:center;margin:48px 0 8px}.login-mark svg{width:64px;height:64px}
 `;
 
@@ -181,4 +185,13 @@ ${opts.refresh ? `<meta http-equiv="refresh" content="${opts.refresh}">` : ""}<t
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="64x64"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#ffffff">
 <style>${css}</style></head>
 <body>${nav}<main>${user ? subnav(user, path) : ""}${opts.flash ? html`<div class="flash">${opts.flash}</div>` : ""}${opts.body}</main></body></html>`;
+}
+
+/** Keuze van een startsjabloon per branche (bij een nieuwe organisatie of presentatie). */
+export function branchPicker(selected: string = DEFAULT_BRANCH, name = "branch"): Raw {
+  return html`<div class="branches" role="radiogroup">${BRANCHES.map(
+    (b) => html`<label><input type="radio" name="${name}" value="${b.id}" ${b.id === selected ? raw("checked") : ""}>
+      <span class="sw" aria-hidden="true"><i style="background:${b.brand.primary}"></i><i style="background:${b.brand.accent}"></i></span>
+      <span><strong>${b.label}</strong><small>${b.description}</small></span></label>`,
+  )}</div>`;
 }
