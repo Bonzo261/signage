@@ -38,25 +38,28 @@ Ga in je browser naar het adres van Dialoop, bijvoorbeeld `https://dialoop.voorb
   Je vult de naam van je organisatie, je eigen naam, je e-mailadres en een wachtwoord in (minstens 10
   tekens). Je bent dan meteen beheerder van die organisatie.
 - **Account gekregen van iemand anders?** Je krijgt een tijdelijk wachtwoord. Wijzig het na de eerste keer
-  inloggen bij **Account** (rechtsboven).
+  inloggen bij **Account**, in het menu onder je naam rechtsboven.
 - **Wachtwoord vergeten?** Vraag een beheerder van je organisatie om je opnieuw toe te voegen, of neem
   contact op met de leverancier van Dialoop.
 
-Je blijft 30 dagen ingelogd op hetzelfde apparaat. Klik op **Uitloggen** op een computer die je deelt met anderen.
+Je blijft 30 dagen ingelogd op hetzelfde apparaat. Klik op je naam rechtsboven en dan op **Uitloggen** op een computer die je deelt met anderen.
 
 ## Zo is het opgebouwd
 
-Bovenin staat het menu. Welke onderdelen je ziet, hangt af van je [rol](#gebruikers-en-rollen).
+Bovenin staat het menu. Welke onderdelen je ziet, hangt af van je [rol](#gebruikers-en-rollen): een
+redacteur ziet **Presentaties** en **Media**, een beheerder ook **Spelers** en **Instellingen**.
 
 | Onderdeel | Waarvoor |
 |---|---|
 | **Presentaties** | Je dia's, in de volgorde waarin ze op de tv komen. |
 | **Media** | Foto's, logo's en video's die je in dia's gebruikt. |
-| **Spelers** | De tv's: koppelen, presentatie kiezen, klok en aan/uit-tijden. |
-| **Huisstijl** | Naam, kleuren, logo en de standaardopmaak van alle dia's. |
-| **Gebruikers** | Wie er mag inloggen, als beheerder of redacteur. |
-| **Account** | Je eigen wachtwoord wijzigen. |
-| **Handleiding** | Deze pagina. |
+| **Spelers** | De tv's: koppelen, presentatie kiezen, klok en aan/uit-tijden. (Beheerder) |
+| **Instellingen** | Drie tabbladen: **Huisstijl** (naam, kleuren, logo en de standaardopmaak van alle dia's), **Gebruikers** (wie er mag inloggen) en **Koppelingen** (andere systemen die dia's aanpassen). (Beheerder) |
+
+Rechtsboven staat je naam. Klik erop voor **Account** (je eigen wachtwoord wijzigen), **Handleiding** (deze
+pagina) en **Uitloggen**. Ben je platformbeheerder, dan staat daar ook **Platformbeheer**.
+
+![Het menu onder je naam](img/menu.png)
 
 Een **presentatie** is een reeks dia's die achter elkaar in een lus op de tv draait. Elke nieuwe
 organisatie krijgt de presentatie *Hoofdscherm* met vier basisdia's: Betalen, Diplomazwemmen, Huisregels
@@ -68,7 +71,7 @@ inhoud, bijvoorbeeld bij de ingang en in de kantine, maak dan een tweede present
 
 ## De huisstijl instellen
 
-Doe dit als eerste, zodat al je dia's meteen goed ogen. Ga naar **Huisstijl** (alleen voor beheerders).
+Doe dit als eerste, zodat al je dia's meteen goed ogen. Ga naar **Instellingen > Huisstijl** (alleen voor beheerders).
 
 1. **Naam van de organisatie**: komt in de balk onderin elke dia.
 2. **Hoofdkleur** en **accentkleur**: de hoofdkleur gebruik je voor titels en balken, de accentkleur
@@ -375,7 +378,7 @@ beheert.
 ## Koppelingen met andere systemen
 
 Wil je dat een ander systeem zelf een spoedmelding op de schermen zet, zoals een kassasysteem, een
-roosterprogramma of een ontruimingsalarm? Ga dan naar **Koppelingen** (alleen voor beheerders) en maak een
+roosterprogramma of een ontruimingsalarm? Ga dan naar **Instellingen > Koppelingen** (alleen voor beheerders) en maak een
 **API-sleutel** aan. Kopieer hem meteen; hij wordt maar één keer getoond. Geef de sleutel aan de leverancier
 of beheerder van dat systeem, samen met de uitleg op die pagina.
 
@@ -394,7 +397,7 @@ De schermen schakelen binnen een halve minuut om. Wordt een sleutel niet meer ge
 
 ## Gebruikers en rollen
 
-Bij **Gebruikers** (alleen voor beheerders) voeg je collega's toe. Er zijn twee rollen:
+Bij **Instellingen > Gebruikers** (alleen voor beheerders) voeg je collega's toe. Er zijn twee rollen:
 
 | Rol | Mag |
 |---|---|
@@ -421,13 +424,17 @@ waarin je wilt werken. Je ziet altijd alleen de dia's, media en spelers van de g
 
 ### Platformbeheer
 
-Bied je Dialoop aan meerdere organisaties aan, dan zie je als platformbeheerder het menu **Platform**. Daar
-staan alle organisaties met hun aantal gebruikers, schermen en dia's. Je kunt:
+Bied je Dialoop aan meerdere organisaties aan, dan staat er als platformbeheerder **Platformbeheer** in het
+menu onder je naam. Het tabblad **Organisaties** toont alle organisaties met hun aantal gebruikers, schermen en dia's. Je kunt:
 
-- een **organisatie aanmaken**, met een beheerder die een tijdelijk wachtwoord krijgt;
+- een **organisatie aanmaken**, met een beheerder die een tijdelijk wachtwoord krijgt. Heeft dat
+  e-mailadres al een account, dan krijgt dat account de nieuwe organisatie erbij en blijft het wachtwoord
+  hetzelfde;
 - bij een organisatie onder **Gebruikers** iemand toevoegen als redacteur of beheerder;
 - **zelf aanmelden** open- of dichtzetten. Staat het dicht, dan kan alleen jij nieuwe organisaties maken;
-- bij **Instellingen** de contactgegevens, de prijs en de mailserver invullen (zie hieronder);
+- op het tabblad **Facturatie** per maand de schermen per organisatie zien, prijsafspraken maken en facturen
+  aanmaken en versturen (zie hieronder);
+- op het tabblad **Instellingen** de contactgegevens, de prijs en de mailserver invullen (zie hieronder);
 - met **Openen**, of bovenin met de bedrijfskiezer, in elke organisatie werken als beheerder.
 
 Als platformbeheerder hoef je zelf geen lid of beheerder van een organisatie te zijn. Je staat dan niet in
@@ -441,7 +448,7 @@ Wie platformbeheerder is, stel je in op de server met `PLATFORM_ADMINS`.
 
 #### Instellingen: contact, prijs en mailserver
 
-Via **Platform > Instellingen** vul je in wat voor het hele platform geldt:
+Via **Platformbeheer > Instellingen** vul je in wat voor het hele platform geldt:
 
 - **Contactgegevens**: e-mailadres, telefoonnummer en adres. Met een e-mailadres krijgt de homepage de
   knoppen *Vraag een demo aan* en *Contact*; telefoon en adres staan onderaan de homepage.
@@ -455,13 +462,13 @@ Via **Platform > Instellingen** vul je in wat voor het hele platform geldt:
 
 #### Facturatie
 
-Via **Platform > Facturatie** zie je per maand hoeveel schermen elke organisatie gebruikte, wat dat kost
+Op het tabblad **Platformbeheer > Facturatie** zie je per maand hoeveel schermen elke organisatie gebruikte, wat dat kost
 en welke facturen er zijn.
 
 - **Schermen tellen**: elke speler meldt zich steeds bij de server. Een scherm telt mee in een maand als
   het zich die maand op minstens één dag meldde (bij *Instellingen facturatie* kun je dat hoger zetten,
   bijvoorbeeld 7 dagen). Ook een scherm dat later is verwijderd, telt mee voor de maanden waarin het werkte.
-- **Instellingen facturatie**: je bedrijfsgegevens op de factuur (naam, adres, KvK, btw-nummer, IBAN),
+- **Instellingen facturatie** (link rechtsboven op het tabblad Facturatie): je bedrijfsgegevens op de factuur (naam, adres, KvK, btw-nummer, IBAN),
   de standaardprijs per scherm per maand, het btw-percentage, de betaaltermijn en een voorvoegsel voor het
   factuurnummer. Nummers lopen per jaar door: 2026-0001, 2026-0002, …
 - **Prijsafspraak per organisatie**: klik in het overzicht op de naam van een organisatie. Daar zet je een
@@ -477,7 +484,8 @@ en welke facturen er zijn.
   niet meer als je later de prijs wijzigt.
 - **CSV**: met *Download als CSV* haal je het overzicht van de maand op voor je boekhouding.
 
-De beheerder van een organisatie vindt de eigen facturen bij **Account > Facturen**.
+De beheerder van een organisatie vindt de eigen facturen bij **Account** (in het menu onder je naam) >
+**Facturen**.
 
 ![Facturatie per maand](img/facturatie.png)
 

@@ -87,7 +87,7 @@ export async function billingRoutes(app: FastifyInstance, { db }: { db: Db }) {
     });
 
     const missing = [!s.company && "je bedrijfsnaam", !s.iban && "je IBAN", !s.priceCents && "een standaardprijs per scherm"].filter(Boolean);
-    return html`<p><a href="/platform">&larr; Platformbeheer</a></p>
+    return html`
       <h1>Facturatie</h1>
       ${missing.length
         ? html`<div class="card"><span class="badge warn">nog instellen</span> Vul eerst ${missing.join(", ")} in bij

@@ -45,10 +45,18 @@ a{color:var(--navy)}a:hover{color:var(--navy-dark)}
 header{display:flex;align-items:center;gap:20px;padding:10px 24px;background:#fff;border-bottom:1px solid var(--line);flex-wrap:wrap}
 header .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--navy)}header .brand svg{width:30px;height:30px;display:block}
 header .brand span{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;font-size:22px;letter-spacing:-.01em}
-header .org{margin-right:auto;font-size:14px;font-weight:600;color:var(--muted);background:var(--soft);border-radius:999px;padding:4px 12px}
-header .org-pick{margin-right:auto;display:flex;gap:6px;align-items:center}header .org-pick select{width:auto;font-size:14px;font-weight:600;color:var(--navy);background:var(--soft);border-radius:999px;padding:4px 12px;margin:0}
+header .org{font-size:14px;font-weight:600;color:var(--muted);background:var(--soft);border-radius:999px;padding:4px 12px}
+header .org-pick{display:flex;gap:6px;align-items:center}header .org-pick select{width:auto;font-size:14px;font-weight:600;color:var(--navy);background:var(--soft);border-radius:999px;padding:4px 12px;margin:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-header nav{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+header nav{display:flex;gap:4px;flex-wrap:wrap;align-items:center}header nav.main{margin-right:auto}
+.me{position:relative}.me summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;color:var(--navy);background:var(--soft);border-radius:999px;padding:4px 12px 4px 4px}.me summary::-webkit-details-marker{display:none}
+.me summary:after{content:"\\25BE";font-size:12px}.me .av{width:28px;height:28px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-size:12px;letter-spacing:.02em}
+.me .menu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-width:230px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(20,30,80,.14);padding:6px;display:flex;flex-direction:column}
+.me .menu .who{font-size:13px;color:var(--muted);padding:6px 12px 4px}.me .menu hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
+.me .menu a,.me .menu button{display:block;width:100%;text-align:left;padding:8px 12px;border-radius:6px;border:0;background:none;color:var(--ink);font:inherit;font-weight:600;text-decoration:none}
+.me .menu a:hover,.me .menu button:hover,.me .menu a[aria-current=page]{background:var(--soft);color:var(--navy)}
+.subnav{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:-8px 0 20px}.subnav a{padding:8px 14px;font-weight:600;color:var(--muted);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}
+.subnav a:hover{color:var(--navy)}.subnav a[aria-current=page]{color:var(--navy);border-bottom-color:var(--coral)}
 header nav a{color:var(--ink);text-decoration:none;font-weight:600;padding:8px 10px;border-radius:8px;border-bottom:2px solid transparent}
 header nav a:hover{background:var(--soft);color:var(--navy)}header nav a[aria-current=page]{color:var(--navy);border-bottom-color:var(--coral);border-radius:8px 8px 0 0}
 main{max-width:1100px;margin:28px auto;padding:0 16px}h1,h2{font-family:"Space Grotesk",Inter,sans-serif;color:var(--navy);letter-spacing:-.01em}
@@ -75,17 +83,72 @@ pre.snippet{background:var(--soft);border-radius:8px;padding:10px 12px;overflow-
 .login-mark{display:flex;justify-content:center;margin:48px 0 8px}.login-mark svg{width:64px;height:64px}
 `;
 
-const NAV: { href: string; label: string; admin?: boolean }[] = [
+type Tab = { href: string; label: string; /** Paden die ook bij dit tabblad horen (met alles eronder). */ also?: string[] };
+
+/** Onderdelen met tabbladen: een knop in het menu bovenin (of in het persoonsmenu) en tabbladen bovenaan de pagina. */
+export const SECTIONS: Record<"instellingen" | "platform", Tab[]> = {
+  instellingen: [
+    { href: "/settings", label: "Huisstijl" },
+    { href: "/users", label: "Gebruikers" },
+    { href: "/integrations", label: "Koppelingen" },
+  ],
+  platform: [
+    { href: "/platform", label: "Organisaties", also: ["/platform/orgs"] },
+    { href: "/platform/facturatie", label: "Facturatie", also: ["/platform/facturen"] },
+    { href: "/platform/instellingen", label: "Instellingen" },
+  ],
+};
+
+const under = (path: string, p: string) => path === p || path.startsWith(p + "/");
+
+/** Het tabblad dat bij dit pad hoort: het langste passende pad wint; "/platform" zelf telt alleen precies. */
+function currentTab(tabs: Tab[], path: string): Tab | undefined {
+  let best: Tab | undefined;
+  let len = -1;
+  for (const t of tabs) {
+    for (const p of [t.href, ...(t.also ?? [])]) {
+      const hit = p === "/platform" ? path === p : under(path, p);
+      if (hit && p.length > len) [best, len] = [t, p.length];
+    }
+  }
+  return best;
+}
+
+const NAV: { href: string; label: string; admin?: boolean; section?: keyof typeof SECTIONS }[] = [
   { href: "/presentations", label: "Presentaties" },
   { href: "/media", label: "Media" },
   { href: "/players", label: "Spelers", admin: true },
-  { href: "/settings", label: "Huisstijl", admin: true },
-  { href: "/users", label: "Gebruikers", admin: true },
-  { href: "/integrations", label: "Koppelingen", admin: true },
+  { href: "/settings", label: "Instellingen", admin: true, section: "instellingen" },
 ];
 
-const navLink = (href: string, label: string, path: string) =>
-  html`<a href="${href}"${path === href || path.startsWith(href + "/") ? raw(' aria-current="page"') : ""}>${label}</a>`;
+const current = (on: boolean) => (on ? raw(' aria-current="page"') : "");
+const navLink = (href: string, label: string, path: string, on = under(path, href)) => html`<a href="${href}"${current(on)}>${label}</a>`;
+
+const initials = (name: string) =>
+  name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
+
+/** Menu onder je naam rechtsboven: account, handleiding, uitloggen en (voor de platformbeheerder) platformbeheer. */
+function personMenu(user: SessionUser, path: string): Raw {
+  const role = user.platformAdmin ? "Platformbeheerder" : user.role === "admin" ? "Beheerder" : "Redacteur";
+  return html`<details class="me"><summary aria-label="Menu van ${user.name}"><span class="av" aria-hidden="true">${initials(user.name)}</span>${user.name.split(/\s+/)[0]}</summary>
+    <div class="menu"><div class="who">${user.email} · ${role}</div>
+      ${user.platformAdmin ? html`${navLink("/platform", "Platformbeheer", path, !!currentTab(SECTIONS.platform, path))}<hr>` : ""}
+      ${navLink("/account", "Account", path)}${navLink("/handleiding", "Handleiding", path)}<hr>
+      <form method="post" action="/logout"><button type="submit">Uitloggen</button></form></div></details>
+    <script>document.addEventListener("click",function(e){document.querySelectorAll("details.me[open]").forEach(function(d){if(!d.contains(e.target))d.removeAttribute("open")})})</script>`;
+}
+
+/** Tabbladen bovenaan de pagina als die bij een onderdeel met tabbladen hoort. */
+function subnav(user: SessionUser, path: string): Raw | "" {
+  for (const [name, tabs] of Object.entries(SECTIONS) as [keyof typeof SECTIONS, Tab[]][]) {
+    if (name === "platform" && !user.platformAdmin) continue;
+    if (name === "instellingen" && user.role !== "admin") continue;
+    const on = currentTab(tabs, path);
+    if (on)
+      return html`<nav class="subnav" aria-label="${name === "platform" ? "Platformbeheer" : "Instellingen"}">${tabs.map((t) => navLink(t.href, t.label, path, t === on))}</nav>`;
+  }
+  return "";
+}
 
 /** Naam van de organisatie, of een keuzelijst als de gebruiker bij meerdere hoort. */
 function orgPicker(user: SessionUser): Raw {
@@ -101,12 +164,13 @@ export function layout(opts: { title: string; user?: SessionUser | null; body: R
   const brand = html`<a class="brand" href="/" aria-label="${BRAND.name}, naar de startpagina">${raw(LOGO_MARK_SVG)}<span>${BRAND.name}</span></a>`;
   const user = opts.user;
   const nav = user
-    ? html`<header>${brand}${orgPicker(user)}<nav>${NAV.filter((n) => !n.admin || user.role === "admin").map((n) => navLink(n.href, n.label, path))}${user.platformAdmin ? navLink("/platform", "Platform", path) : ""}${navLink("/account", "Account", path)}${navLink("/handleiding", "Handleiding", path)}
-        <form class="inline" method="post" action="/logout"><button class="secondary" type="submit">Uitloggen</button></form></nav></header>`
+    ? html`<header>${brand}${orgPicker(user)}<nav class="main">${NAV.filter((n) => !n.admin || user.role === "admin").map((n) =>
+        navLink(n.href, n.label, path, n.section ? !!currentTab(SECTIONS[n.section], path) : under(path, n.href)),
+      )}</nav>${personMenu(user, path)}</header>`
     : html`<header>${brand}<nav style="margin-left:auto">${navLink("/handleiding", "Handleiding", path)}${path === "/login" ? "" : navLink("/login", "Inloggen", path)}</nav></header>`;
   return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${opts.refresh ? `<meta http-equiv="refresh" content="${opts.refresh}">` : ""}<title>${escapeHtml(opts.title)} · ${BRAND.name}</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="64x64"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#ffffff">
 <style>${css}</style></head>
-<body>${nav}<main>${opts.flash ? html`<div class="flash">${opts.flash}</div>` : ""}${opts.body}</main></body></html>`;
+<body>${nav}<main>${user ? subnav(user, path) : ""}${opts.flash ? html`<div class="flash">${opts.flash}</div>` : ""}${opts.body}</main></body></html>`;
 }

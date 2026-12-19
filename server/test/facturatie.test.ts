@@ -134,6 +134,7 @@ describe("facturatie", () => {
     expect(view.body).toContain(`DL-${year}-0002`);
     expect(view.body).toContain("NL00 BANK 0123 4567 89"); // IBAN netjes in groepjes
     expect(view.body).toContain("Bedankt!");
+    expect(view.body).toContain(`<a href="/platform/facturatie" aria-current="page">Facturatie</a>`); // tabblad onder Platformbeheer
     expect(view.body).toContain(">Verwijderen<"); // de laatste, nog niet verstuurd
   });
 
