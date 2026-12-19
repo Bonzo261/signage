@@ -103,11 +103,26 @@ Het apparaat is dan weer gewoon te gebruiken en de app kan worden verwijderd.
 Installeer een nieuwe APK over de oude heen (`adb install -r ...`). Koppeling, serveradres en clips blijven
 staan, en de speler start daarna vanzelf weer. De app werkt zichzelf nog niet bij via de server.
 
-**Sleutel.** Een update moet met dezelfde sleutel ondertekend zijn als de geïnstalleerde app. De workflow
-gebruikt de testsleutel `android/app/dialoop-test.keystore` uit de repo, tenzij je een eigen sleutel
-instelt met de GitHub-secrets `ANDROID_KEYSTORE_BASE64` (de keystore in base64), `ANDROID_KEYSTORE_PASSWORD`,
-`ANDROID_KEY_ALIAS` en `ANDROID_KEY_PASSWORD`. Doe dat vóór je apparaten bij klanten neerzet: na het
-wisselen van sleutel moet de app één keer verwijderd en opnieuw geïnstalleerd worden.
+### Eigen sleutel
+
+Android installeert een update alleen als hij met dezelfde sleutel is ondertekend als de geïnstalleerde app.
+Tot je een eigen sleutel instelt, gebruikt de workflow de testsleutel `android/app/dialoop-test.keystore`.
+Die staat open in de repo. Iedereen met toegang tot de repo kan daarmee een "update" maken die over Dialoop
+heen installeert, en in kioskmodus heeft de app veel rechten op het apparaat. Stel daarom een eigen sleutel in
+voordat je apparaten bij klanten neerzet. Na het wisselen van sleutel moet de app op elk apparaat één keer
+verwijderd en opnieuw geïnstalleerd worden. Doe het dus nu, terwijl er nog maar een paar testapparaten zijn.
+
+Dit kan helemaal op GitHub, ook op een telefoon:
+
+1. Bedenk een lang wachtwoord (minstens 12 tekens) en **bewaar het in je wachtwoordmanager**. Ben je het
+   kwijt, dan kun je de app niet meer bijwerken op apparaten die hem al hebben.
+2. Ga in de repo naar **Settings → Secrets and variables → Actions → New repository secret**. Naam:
+   `ANDROID_SLEUTEL_WACHTWOORD`, waarde: het wachtwoord.
+3. Ga naar **Actions → Android-sleutel maken → Run workflow**. De workflow maakt de sleutel, versleutelt hem met
+   je wachtwoord en zet hem als `android/app/release.keystore.enc` in de repo. Zonder het wachtwoord is dat
+   bestand onbruikbaar. Een bestaande sleutel wordt nooit vervangen.
+4. Daarna bouwt de workflow **Android-speler** vanzelf een APK met de eigen sleutel. Verwijder de testversie
+   van je apparaten en installeer die nieuwe APK.
 
 ## Verschillen met de Pi-speler
 

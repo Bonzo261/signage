@@ -24,20 +24,27 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-      # Eigen sleutel als de secret ANDROID_KEYSTORE_BASE64 bestaat; anders de testsleutel uit de repo.
+      # Eigen sleutel als die er is (workflow "Android-sleutel maken"), anders de testsleutel uit de repo.
       - name: Sleutel klaarzetten
         env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          WACHTWOORD: ${{ secrets.ANDROID_SLEUTEL_WACHTWOORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
-            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          if [ -f app/release.keystore.enc ] && [ -n "$WACHTWOORD" ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:WACHTWOORD \
+              -in app/release.keystore.enc -out "$RUNNER_TEMP/release.keystore"
+            {
+              echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore"
+              echo "ANDROID_KEY_ALIAS=dialoop"
+            } >> "$GITHUB_ENV"
+            echo "Ondertekend met de eigen sleutel"
+          elif [ -f app/release.keystore.enc ]; then
+            # Een pull request van buiten krijgt geen secrets: dan alleen testen, met de testsleutel.
+            echo "::warning::Eigen sleutel aanwezig maar geen wachtwoord; deze APK heeft de testsleutel."
           fi
       - name: Testen en bouwen
         env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_SLEUTEL_WACHTWOORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_SLEUTEL_WACHTWOORD }}
         run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
       - name: APK hernoemen
         run: cp app/build/outputs/apk/release/app-release.apk "dialoop-speler-$VERSION_NAME.apk"
