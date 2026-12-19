@@ -194,7 +194,7 @@ export async function billingRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const month = parseMonth((req.body as Record<string, string>)?.maand);
     if (!month) return go(reply, "/platform/facturatie", "Kies een maand.");
     const back = `/platform/facturatie?maand=${month.key}`;
-    if (!(await mailConfigured(db))) return go(reply, back, "Stel eerst een mailserver in bij Platform > Instellingen.");
+    if (!(await mailConfigured(db))) return go(reply, back, "Stel eerst een mailserver in bij Platformbeheer > Instellingen.");
     const { rows } = await db.query<Invoice>(`SELECT ${INVOICE_COLUMNS} FROM invoices WHERE period = $1::date AND sent_at IS NULL ORDER BY seq`, [month.start]);
     const ok: string[] = [];
     const failed: string[] = [];
@@ -237,7 +237,7 @@ export async function billingRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <div><label for="bt">Betaaltermijn (dagen)</label><input id="bt" type="number" name="termDays" value="${String(s.termDays)}" min="0" max="120" style="width:110px"></div>
           <div><label for="bm">Scherm telt mee vanaf</label><input id="bm" type="number" name="minDays" value="${String(s.minDays)}" min="1" max="31" style="width:90px"> dag(en) per maand</div></div>
         <div class="help">Een prijsafspraak met één organisatie stel je in bij die organisatie (Facturatie &rarr; klik op de naam).
-          De prijs op de homepage staat los hiervan, bij Platform &gt; Instellingen.</div>
+          De prijs op de homepage staat los hiervan, bij Platformbeheer &gt; Instellingen.</div>
         <label for="bx">Voorvoegsel factuurnummer</label><input id="bx" type="text" name="prefix" value="${s.prefix}" maxlength="10" placeholder="Bijv. DL-" style="width:160px">
         <div class="help">Nummers lopen per jaar door: ${s.prefix || ""}${new Date().getFullYear()}-0001, ${s.prefix || ""}${new Date().getFullYear()}-0002, …</div>
 
@@ -436,7 +436,7 @@ export async function billingRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const inv = await getInvoice(db, req.params.id);
     if (!inv) return reply.code(404).send("Niet gevonden");
     const back = `/platform/facturen/${inv.id}`;
-    if (!(await mailConfigured(db))) return go(reply, back, "Stel eerst een mailserver in bij Platform > Instellingen.");
+    if (!(await mailConfigured(db))) return go(reply, back, "Stel eerst een mailserver in bij Platformbeheer > Instellingen.");
     try {
       const to = await sendInvoice(db, inv);
       return go(reply, back, `Factuur gemaild naar ${to}.`);

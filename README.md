@@ -89,7 +89,7 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   herstarten, apparaat opnieuw opstarten, clips opnieuw downloaden, en de tv nu aan of uit (tot het
   volgende moment in het schema). De speler voert het binnen een halve minuut uit.
 - **Mail bij storing.** Gaat een scherm offline (binnen zijn tv-schema), dan krijgt de beheerder een
-  mail, en nog een als het weer online is. De mailserver stel je in bij Platform > Instellingen.
+  mail, en nog een als het weer online is. De mailserver stel je in bij Platformbeheer > Instellingen.
 - **Zelfherstel.** De speler start mpv opnieuw als het niet reageert of het beeld stilstaat; systemd
   herstart de hele speler als die vastloopt (watchdog), en op een Pi herstart de hardware-watchdog het
   apparaat als dat helemaal hangt.
@@ -147,7 +147,7 @@ docker compose up -d
 ```
 
 Caddy vraagt automatisch een HTTPS-certificaat aan. Ga naar `https://<domein>/signup` om de eerste
-organisatie aan te maken, met het e-mailadres uit `PLATFORM_ADMINS`. Bij **Platform** in de beheeromgeving
+organisatie aan te maken, met het e-mailadres uit `PLATFORM_ADMINS`. Bij **Platformbeheer** (in het menu onder je naam)
 zet je daarna zelf aanmelden dicht en maak je nieuwe organisaties (klanten) aan.
 
 Op de VPS heb je alleen `docker-compose.yml`, `Caddyfile` en `.env` nodig; de rest zit in de image.
@@ -175,13 +175,13 @@ npm run typecheck
 | --- | --- | --- |
 | `DATABASE_URL` | `postgres://signage:signage@localhost:5432/signage` | PostgreSQL-verbinding |
 | `DATA_DIR` | `./data` | Uploads, previews en clips |
-| `ALLOW_SIGNUP` | `true` | Mogen nieuwe organisaties zich aanmelden via `/signup` (beginwaarde; daarna in te stellen bij Platform) |
+| `ALLOW_SIGNUP` | `true` | Mogen nieuwe organisaties zich aanmelden via `/signup` (beginwaarde; daarna in te stellen bij Platformbeheer) |
 | `PUBLIC_URL` | leeg | Openbaar adres (`https://...`) voor het installatiecommando van spelers; nodig achter een proxy die geen `X-Forwarded-Proto` meestuurt |
 | `PLATFORM_ADMINS` | leeg | E-mailadressen die het platform beheren: alle organisaties zien, aanmaken, in elke organisatie werken als beheerder (zonder lid te zijn), aanmelden open/dicht |
 | `HOMEPAGE` | `true` | Publieke homepage op `/` voor wie niet is ingelogd; `false` = meteen het inlogscherm |
-| `CONTACT_EMAIL` | leeg | Alleen terugval: vul dit liever in bij Platform > Instellingen, dat gaat voor. E-mailadres voor "Vraag een demo aan" en "Contact" op de homepage; leeg = geen contactknop. |
-| `SMTP_URL` | leeg | Alleen terugval: vul dit liever in bij Platform > Instellingen, dat gaat voor. Mailserver voor de melding "scherm offline", bijv. `smtps://gebruiker:wachtwoord@smtp.voorbeeld.nl:465`; leeg = geen mail. |
-| `MAIL_FROM` | leeg | Alleen terugval: vul dit liever in bij Platform > Instellingen, dat gaat voor. Afzender bij `SMTP_URL`, bijv. `Dialoop <meldingen@voorbeeld.nl>` |
+| `CONTACT_EMAIL` | leeg | Alleen terugval: vul dit liever in bij Platformbeheer > Instellingen, dat gaat voor. E-mailadres voor "Vraag een demo aan" en "Contact" op de homepage; leeg = geen contactknop. |
+| `SMTP_URL` | leeg | Alleen terugval: vul dit liever in bij Platformbeheer > Instellingen, dat gaat voor. Mailserver voor de melding "scherm offline", bijv. `smtps://gebruiker:wachtwoord@smtp.voorbeeld.nl:465`; leeg = geen mail. |
+| `MAIL_FROM` | leeg | Alleen terugval: vul dit liever in bij Platformbeheer > Instellingen, dat gaat voor. Afzender bij `SMTP_URL`, bijv. `Dialoop <meldingen@voorbeeld.nl>` |
 | `WEATHER_USER_AGENT` | `Dialoop-signage/1.0 <PUBLIC_URL>` | Hoe de server zich bij MET Norway voorstelt (zij vragen een herkenbare naam met website of e-mailadres) |
 | `SECURE_COOKIES` | `false` | `true` achter HTTPS |
 | `TZ_DISPLAY` | `Europe/Amsterdam` | Tijdzone voor datums, weekdagen en tijden van dia's |

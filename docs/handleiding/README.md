@@ -264,6 +264,9 @@ De speler is een klein computertje achter de tv, meestal een **Raspberry Pi Zero
 je leverancier gekregen, dan is de software al geïnstalleerd en kun je meteen naar
 [Koppelen](#koppelen).
 
+Heb je een **Android-tablet**, een **Android TV** of een stick met **Google TV**? Dan kan die ook speler zijn,
+met de Dialoop-app. Zie [Android-tablet of Android TV](#android-tablet-of-android-tv).
+
 ### Wat heb je nodig
 
 - Een Raspberry Pi Zero 2 W met voeding (5 V, 2,5 A) en een mini-HDMI-kabel
@@ -300,6 +303,30 @@ curl -fsSL https://dialoop.voorbeeld.nl/install | sudo bash -s -- --web
 ```
 
 Dat installeert ook Chromium. Een speler die al draait, zet je zo later nog om; met `--no-web` gaat het weer uit.
+
+### Android-tablet of Android TV
+
+De Dialoop-app maakt van een Android-apparaat (Android 8 of nieuwer) een speler: een tablet, een smart display,
+een tv met Android TV of Google TV, of een stick zoals Chromecast met Google TV. De app doet hetzelfde als de
+Pi: dia's afspelen, doorspelen zonder internet, de klok, het schema en de knoppen bij **Op afstand**. Hij toont
+ook [live webpagina's](#live-webpagina). Geluid speelt hij niet af.
+
+1. Haal het installatiebestand (`dialoop-speler-….apk`) op. Je vindt het bij elke versie van Dialoop, of je
+   krijgt het van je leverancier.
+2. Zet het op het apparaat, bijvoorbeeld met een USB-stick of op Android TV met de app *Downloader*, en
+   installeer het. Sta daarbij *onbekende apps installeren* toe.
+3. Open **Dialoop**: op een tablet in de lijst met apps, op Android TV als tegel bij *Apps*.
+4. Vul het adres van Dialoop in, bijvoorbeeld `https://dialoop.voorbeeld.nl`, en kies **Opslaan en koppelen**.
+   Het scherm toont een koppelcode; ga verder bij [Koppelen](#koppelen).
+
+De instellingen van de app open je met de knop **MENU** of door **OK** lang in te drukken op de
+afstandsbediening, of door het scherm 3 seconden aan te raken. Kies daar bij **Automatisch starten** hoe de
+app na het aanzetten vanzelf start: als startscherm (tablets), met *weergeven over andere apps* (Android TV
+en Google TV) of in kioskmodus (apparaten bij klanten, ingesteld door je leverancier). Een nieuwe versie
+installeer je gewoon over de oude heen; de koppeling blijft staan.
+
+Hang je een tablet of tv staand op, kies dan bij de presentatie een [staand scherm](#een-staand-scherm),
+net als bij een Pi.
 
 ### Koppelen
 
@@ -369,9 +396,9 @@ minuut uit; daarna staat er *Laatste opdracht* met het resultaat.
 Onderaan **Spelers**, bij **Melding bij storing**, vul je een of meer e-mailadressen in. Heeft een scherm
 langer dan de gekozen tijd (bijvoorbeeld 15 minuten) niets van zich laten horen, dan krijg je een mail. Is
 het weer online, dan krijg je er nog een. Buiten het tv-schema van een speler, bijvoorbeeld 's nachts,
-komt er geen melding. Met **Testmail sturen** controleer je of de mail aankomt. Hiervoor moet op de server
-een mailserver zijn ingesteld; staat er een melding dat dat niet zo is, vraag dan degene die de server
-beheert.
+komt er geen melding. Met **Testmail sturen** controleer je of de mail aankomt. Hiervoor moet een mailserver zijn
+ingesteld bij **Platformbeheer > Instellingen**; staat er een melding dat dat niet zo is, vraag dan degene
+die Dialoop beheert.
 
 ![Melding bij storing](img/melding-storing.png)
 
@@ -402,7 +429,7 @@ Bij **Instellingen > Gebruikers** (alleen voor beheerders) voeg je collega's toe
 | Rol | Mag |
 |---|---|
 | **Redacteur** | Dia's en presentaties maken en aanpassen, media uploaden, spoedmelding tonen. |
-| **Beheerder** | Alles van de redacteur, plus spelers, huisstijl en gebruikers beheren. |
+| **Beheerder** | Alles van de redacteur, plus spelers, huisstijl, gebruikers en koppelingen beheren. |
 
 ![Gebruikers](img/gebruikers.png)
 
@@ -521,4 +548,5 @@ video in kiest.
 | Ik kan niet bij Spelers, Huisstijl, Gebruikers of Koppelingen | Je bent redacteur. Vraag een beheerder om je rol te wijzigen. |
 | De weerdia toont *Plaats niet gevonden* | Vul een plaatsnaam in Nederland in, of coördinaten zoals `51.68, 5.13`. |
 | Op een staande tv staat alles op z'n kop | Kies bij de presentatie, onder **Scherm**, de andere draairichting. |
+| De Android-speler start niet vanzelf na het aanzetten | Open de instellingen van de app (MENU, of OK lang indrukken) en kies bij **Automatisch starten** een manier. |
 | Wat staat er nu echt op de tv? | Klik bij **Spelers** op **Op afstand** en dan op **Schermafbeelding maken**. |

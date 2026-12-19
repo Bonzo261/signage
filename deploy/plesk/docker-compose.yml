@@ -46,7 +46,7 @@ services:
       PLATFORM_ADMINS: VERVANG@jouw-e-mailadres.nl
       # Homepage op de hoofdpagina voor wie niet is ingelogd; "false" = meteen het inlogscherm.
       HOMEPAGE: "true"
-      # Contactgegevens, prijs en mailserver vul je na het starten in bij Platform > Instellingen.
+      # Contactgegevens, prijs en mailserver vul je na het starten in bij Platformbeheer > Instellingen.
       TZ_DISPLAY: Europe/Amsterdam
     volumes:
       - signage-data:/data
