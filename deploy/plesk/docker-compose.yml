@@ -46,12 +46,7 @@ services:
       PLATFORM_ADMINS: VERVANG@jouw-e-mailadres.nl
       # Homepage op de hoofdpagina voor wie niet is ingelogd; "false" = meteen het inlogscherm.
       HOMEPAGE: "true"
-      # E-mailadres voor de knoppen "Vraag een demo aan" en "Contact" op de homepage (leeg = geen knop).
-      CONTACT_EMAIL: ""
-      # Mailserver voor de melding "scherm offline", bijv. smtps://gebruiker:wachtwoord@smtp.jouwdomein.nl:465
-      # (leeg = geen mail). MAIL_FROM is de afzender, bijv. "Dialoop <meldingen@jouwdomein.nl>".
-      SMTP_URL: ""
-      MAIL_FROM: ""
+      # Contactgegevens, prijs en mailserver vul je na het starten in bij Platform > Instellingen.
       TZ_DISPLAY: Europe/Amsterdam
     volumes:
       - signage-data:/data
