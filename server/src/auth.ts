@@ -2,6 +2,7 @@ import { config } from "./config.js";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import type { Db } from "./db.js";
+import { hasMenu } from "./menu.js";
 
 export const SESSION_COOKIE = "signage_session";
 const SESSION_DAYS = 30;
@@ -17,6 +18,8 @@ export type SessionUser = {
   orgName: string;
   /** Alle organisaties waar deze gebruiker bij hoort, voor de bedrijfskiezer. */
   orgs: { id: string; name: string }[];
+  /** De actieve organisatie heeft een menukaart of menudia: dan staat Menukaart in het menu bovenin. */
+  hasMenu?: boolean;
 };
 
 export function sha256(input: string | Buffer): string {
@@ -80,6 +83,7 @@ export async function getSessionUser(db: Db, token: string | undefined): Promise
     orgName: r.org_name,
     orgs: rows.map((x) => ({ id: x.org_id, name: x.org_name })).sort((a, b) => a.name.localeCompare(b.name, "nl")),
     platformAdmin,
+    hasMenu: await hasMenu(db, r.org_id),
   };
 }
 

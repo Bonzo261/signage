@@ -4,6 +4,7 @@ import { randomToken, sha256 } from "../auth.js";
 import { config } from "../config.js";
 import type { Db } from "../db.js";
 import { uuid } from "./common.js";
+import { formatPrice, parsePrices, requeueMenuSlides } from "../menu.js";
 
 /**
  * API voor andere systemen (kassa, planning, alarm): een spoedmelding starten en stoppen, en
@@ -151,6 +152,63 @@ export async function apiRoutes(app: FastifyInstance, { db }: { db: Db }) {
       note: text ? "De dia wordt nu gemaakt; de schermen schakelen binnen ongeveer een halve minuut om." : "De schermen schakelen binnen een halve minuut om.",
       timezone: config.timezone,
     };
+  });
+
+  // ---------- Menukaart (bijvoorbeeld vanuit een kassasysteem) ----------
+
+  app.get("/api/v1/menu", async (req, reply) => {
+    const orgId = await authKey(db, req);
+    if (!orgId) return fail(reply, 401, "Ongeldige of ontbrekende API-sleutel");
+    const { rows: cats } = await db.query("SELECT id, name, price_labels FROM menu_categories WHERE org_id = $1 ORDER BY position, created_at", [orgId]);
+    const { rows: items } = await db.query(
+      "SELECT id, category_id, name, description, prices, badge, sold_out, hidden FROM menu_items WHERE org_id = $1 ORDER BY position, updated_at",
+      [orgId],
+    );
+    return {
+      categories: cats.map((c) => ({
+        id: c.id,
+        name: c.name,
+        priceLabels: c.price_labels,
+        items: items
+          .filter((i) => i.category_id === c.id)
+          .map((i) => ({
+            id: i.id,
+            name: i.name,
+            description: i.description,
+            prices: i.prices.map((p: number) => formatPrice(p, false)),
+            badge: i.badge,
+            soldOut: i.sold_out,
+            hidden: i.hidden,
+          })),
+      })),
+    };
+  });
+
+  const itemSchema = z.object({
+    soldOut: z.boolean().optional(),
+    hidden: z.boolean().optional(),
+    // "4,50", "3,50 / 5,00" of een getal in euro's (4.5).
+    price: z.union([z.string().max(40), z.number().min(0).max(99999)]).optional(),
+  });
+
+  app.post<{ Params: { id: string } }>("/api/v1/menu/items/:id", async (req, reply) => {
+    const orgId = await authKey(db, req);
+    if (!orgId) return fail(reply, 401, "Ongeldige of ontbrekende API-sleutel");
+    if (!uuid.safeParse(req.params.id).success) return fail(reply, 404, "Onbekend product");
+    const body = itemSchema.safeParse(req.body ?? {});
+    if (!body.success) return fail(reply, 400, body.error.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; "));
+    const { soldOut, hidden, price } = body.data;
+    const prices = price === undefined ? null : typeof price === "number" ? [Math.round(price * 100)] : parsePrices(price);
+    if (price !== undefined && !prices) return fail(reply, 400, "price: schrijf een prijs als \"4,50\", of meerdere als \"3,50 / 5,00\"");
+    const { rows } = await db.query(
+      `UPDATE menu_items SET sold_out = coalesce($3, sold_out), hidden = coalesce($4, hidden), prices = coalesce($5, prices), updated_at = now()
+        WHERE id = $1 AND org_id = $2 RETURNING id, name, prices, sold_out, hidden`,
+      [req.params.id, orgId, soldOut ?? null, hidden ?? null, prices],
+    );
+    if (!rows[0]) return fail(reply, 404, "Onbekend product");
+    await requeueMenuSlides(db, orgId);
+    const r = rows[0];
+    return { ok: true, item: { id: r.id, name: r.name, prices: r.prices.map((p: number) => formatPrice(p, false)), soldOut: r.sold_out, hidden: r.hidden } };
   });
 
   const stop = async (req: FastifyRequest, reply: FastifyReply) => {

@@ -52,6 +52,11 @@ export async function integrationRoutes(app: FastifyInstance, { db }: { db: Db }
         <p class="muted">Velden bij starten: <code>text</code> of <code>slide</code>, en optioneel <code>subtext</code>, <code>minutes</code> en
           <code>presentation</code> (een id, of <code>"all"</code> voor alle presentaties; standaard alle). De schermen schakelen binnen een halve minuut om.
           <code>GET /api/v1/presentations</code> geeft de presentaties met hun dia's en id's; <code>GET /api/v1/players</code> de schermen en of ze online zijn.</p>
+        <p><strong>Menukaart</strong>: een product op uitverkocht zetten of de prijs aanpassen, bijvoorbeeld vanuit je kassa.
+          <code>GET /api/v1/menu</code> geeft alle categorieën en producten met hun id's.</p>
+        ${example('{"soldOut": true}', "/api/v1/menu/items/<id van het product>")}
+        <p class="muted">Velden: <code>soldOut</code> (true/false), <code>hidden</code> (true = niet op de schermen) en <code>price</code>
+          (<code>"4,50"</code>, of <code>"3,50 / 5,00"</code> voor klein en groot). De menudia's worden binnen een minuut bijgewerkt.</p>
         ${pres.length
           ? html`<p class="muted">Id's van je presentaties: ${pres.map((p, i) => html`${i ? " · " : ""}${p.name}: <code>${p.id}</code>`)}</p>`
           : ""}

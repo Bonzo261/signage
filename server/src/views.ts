@@ -79,6 +79,12 @@ form.inline{display:inline}.font-tile{display:flex;flex-direction:column;align-i
 .shot{max-width:640px;border-radius:8px;overflow:hidden;background:#000}.shot img{display:block;width:100%}.shot.turned{aspect-ratio:9/16;max-width:300px;display:flex;align-items:center;justify-content:center}.shot.turned img{width:177.78%;flex-shrink:0}
 pre.snippet{background:var(--soft);border-radius:8px;padding:10px 12px;overflow-x:auto;font-size:13px;white-space:pre-wrap;word-break:break-all}
 .live-preview{width:420px;position:sticky;top:12px}#live-img{max-height:75vh;object-fit:contain}details.opts{border:1px solid var(--line);border-radius:10px;padding:4px 12px 12px;margin-top:16px}details.opts summary{cursor:pointer;font-weight:700;padding:8px 0}.field[hidden]{display:none}
+fieldset.cats{border:0;padding:0;margin:12px 0 0}fieldset.cats legend{font-weight:600;padding:0;margin-bottom:4px}fieldset.cats label{display:inline-flex;gap:6px;align-items:center;font-weight:400;margin:4px 18px 4px 0}
+.menu-cat .cat-head{align-items:flex-end}.menu-cat .cat-head label{margin-top:0}.menu-cat .cat-name{font-weight:700;font-size:18px;color:var(--navy)}
+.mi{display:grid;grid-template-columns:minmax(140px,2fr) minmax(140px,2.4fr) minmax(80px,.9fr) minmax(90px,1fr) 340px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.mi-head{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-top:12px}.mi-new{border-bottom:0;background:var(--soft);border-radius:8px;padding:8px;margin-top:8px}
+.mi .acts,.menu-cat .acts{display:flex;gap:4px;flex-wrap:wrap}.mi .acts button{padding:6px 10px}.mi.soldout input{text-decoration:line-through;color:var(--muted)}.mi.soldout .acts button:first-child{background:#b42318;border-color:#b42318}
+.mi.hidden-item input{opacity:.5}@media(max-width:820px){.mi{grid-template-columns:1fr 1fr}.mi-head{display:none}.mi .acts{grid-column:1/-1}}
 .code{font-family:ui-monospace,monospace;font-size:22px;letter-spacing:3px;text-transform:uppercase}
 .login-mark{display:flex;justify-content:center;margin:48px 0 8px}.login-mark svg{width:64px;height:64px}
 `;
@@ -114,8 +120,10 @@ function currentTab(tabs: Tab[], path: string): Tab | undefined {
   return best;
 }
 
-const NAV: { href: string; label: string; admin?: boolean; section?: keyof typeof SECTIONS }[] = [
+const NAV: { href: string; label: string; admin?: boolean; menu?: boolean; section?: keyof typeof SECTIONS }[] = [
   { href: "/presentations", label: "Presentaties" },
+  // Alleen bij zaken met een menukaart (horeca); de eerste menudia of categorie zet hem aan.
+  { href: "/menu", label: "Menukaart", menu: true },
   { href: "/media", label: "Media" },
   { href: "/players", label: "Spelers", admin: true },
   { href: "/settings", label: "Instellingen", admin: true, section: "instellingen" },
@@ -164,7 +172,7 @@ export function layout(opts: { title: string; user?: SessionUser | null; body: R
   const brand = html`<a class="brand" href="/" aria-label="${BRAND.name}, naar de startpagina">${raw(LOGO_MARK_SVG)}<span>${BRAND.name}</span></a>`;
   const user = opts.user;
   const nav = user
-    ? html`<header>${brand}${orgPicker(user)}<nav class="main">${NAV.filter((n) => !n.admin || user.role === "admin").map((n) =>
+    ? html`<header>${brand}${orgPicker(user)}<nav class="main">${NAV.filter((n) => (!n.admin || user.role === "admin") && (!n.menu || user.hasMenu)).map((n) =>
         navLink(n.href, n.label, path, n.section ? !!currentTab(SECTIONS[n.section], path) : under(path, n.href)),
       )}</nav>${personMenu(user, path)}</header>`
     : html`<header>${brand}<nav style="margin-left:auto">${navLink("/handleiding", "Handleiding", path)}${path === "/login" ? "" : navLink("/login", "Inloggen", path)}</nav></header>`;

@@ -6,6 +6,22 @@ Alle noemenswaardige wijzigingen in Dialoop staan hier, de nieuwste bovenaan. Ve
 (`git tag v0.3.0 && git push --tags`, zonder punt na de v), of maak een release op GitHub. GitHub Actions
 maakt dan de server-image `:0.3.0` en `:0.3`, en zet bij een release de Android-APK erbij.
 
+## [Nog niet uitgebracht]
+
+### Nieuw
+
+- **Menukaart voor horeca**: één prijslijst per organisatie (categorieën, producten, omschrijving, label,
+  één tot drie prijzen per product zoals klein/groot) bij **Menukaart** in het menu bovenin, voor
+  beheerders en redacteuren. Per product een knop *Uitverkocht* en *Verborgen*, en *Alles weer leverbaar*.
+  Nieuwe dia **Menukaart** die de gekozen categorieën in de huisstijl toont, liggend en staand, en zelf het
+  aantal kolommen en de lettergrootte kiest. Wijzigt de menukaart, dan worden alle menudia's binnen een
+  minuut bijgewerkt. Menu's per tijdstip met de bestaande planning per dia. API: `GET /api/v1/menu` en
+  `POST /api/v1/menu/items/<id>` (uitverkocht, verborgen, prijs) voor kassasystemen.
+
+### Bijwerken vanaf 0.3.0
+
+- Nieuwe databasemigratie `013_menu.sql`; die draait vanzelf bij het starten van de server.
+
 ## [0.3.0] - 2026-12-19
 
 **Let op:** de Raspberry Pi-speler en de Android-speler zijn nog steeds niet op echte hardware getest.
