@@ -59,8 +59,8 @@ client_max_body_size 250m;
 
 1. Open `https://signage.jouwdomein.nl/signup` en maak je organisatie aan met het e-mailadres uit
    `PLATFORM_ADMINS`.
-2. Ga naar **Platform** en zet **Aanmelden sluiten**. Nieuwe klanten maak je voortaan daar aan.
-   Vul bij **Platform > Instellingen** je contactgegevens, de prijs voor de homepage en de mailserver in.
+2. Ga naar **Platformbeheer** (in het menu onder je naam) en zet **Aanmelden sluiten**. Nieuwe klanten maak je voortaan daar aan.
+   Vul bij **Platformbeheer > Instellingen** je contactgegevens, de prijs voor de homepage en de mailserver in.
 3. Controleer: `https://signage.jouwdomein.nl/install` moet een script tonen dat begint met
    `SERVER="https://signage.jouwdomein.nl"`. Daarmee installeer je de spelers (zie [pi-installatie.md](pi-installatie.md)).
 

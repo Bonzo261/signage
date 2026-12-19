@@ -976,7 +976,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       <form class="card" method="post" action="/players/alerts">
         <p class="muted">Krijg een mail als een scherm offline gaat (stroom of wifi weg, speler hangt), en nog een als het weer online is.
           Buiten het tv-schema van een speler komt er geen melding.</p>
-        ${mailOn ? "" : html`<div class="flash">Op deze server is nog geen mailserver ingesteld${req.user!.platformAdmin ? raw(' (bij <a href="/platform/instellingen#mail">Platform &gt; Instellingen</a>)') : ""}. Tot dan worden er geen mails verstuurd.</div>`}
+        ${mailOn ? "" : html`<div class="flash">Op deze server is nog geen mailserver ingesteld${req.user!.platformAdmin ? raw(' (bij <a href="/platform/instellingen#mail">Platformbeheer &gt; Instellingen</a>)') : ""}. Tot dan worden er geen mails verstuurd.</div>`}
         <div class="row"><div class="grow"><label for="ae">E-mailadressen</label><input id="ae" type="text" name="alert_emails" value="${org.alert_emails}" placeholder="beheer@voorbeeld.nl, it@voorbeeld.nl">
           <div class="help">Leeg = geen meldingen. Meerdere adressen scheiden met een komma.</div></div>
           <div><label for="aa">Melden na</label><select id="aa" name="alert_after_min">${[5, 15, 30, 60, 120].map(

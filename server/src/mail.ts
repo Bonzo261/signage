@@ -1,6 +1,6 @@
 /**
  * Uitgaande mail: de melding dat een scherm offline is, en facturen. De mailserver stel je in bij
- * Platform > Instellingen; staat daar niets, dan SMTP_URL en MAIL_FROM. Zonder mailserver wordt
+ * Platformbeheer > Instellingen; staat daar niets, dan SMTP_URL en MAIL_FROM. Zonder mailserver wordt
  * er niets verstuurd.
  */
 import nodemailer from "nodemailer";
