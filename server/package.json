@@ -1,6 +1,6 @@
 {
   "name": "signage-server",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "description": "Beheerserver van Dialoop, het signage-systeem",
   "scripts": {
     "dev": "tsx watch src/index.ts",
