@@ -18,4 +18,4 @@ export const go = (reply: FastifyReply, url: string, msg?: string) => {
 };
 
 /** Onderdelen die alleen een beheerder mag gebruiken; een redacteur werkt alleen aan dia's en media. */
-export const ADMIN_ONLY_PREFIXES = ["/players", "/settings", "/users", "/integrations"];
+export const ADMIN_ONLY_PREFIXES = ["/players", "/settings", "/users", "/integrations", "/facturen"];

@@ -6,6 +6,21 @@ Alle noemenswaardige wijzigingen in Dialoop staan hier, de nieuwste bovenaan. Ve
 (`git tag v0.2.5 && git push --tags`), of maak een release op GitHub. GitHub Actions maakt dan de
 server-image `:0.2.5` en `:0.2`, en zet bij een release de Android-APK erbij.
 
+## [Nog niet uitgebracht]
+
+### Nieuw
+
+- **Facturatie** in platformbeheer: per organisatie per maand hoeveel schermen er in gebruik waren, een
+  standaardprijs per scherm en per organisatie een eigen prijsafspraak (prijs per scherm en/of vast bedrag
+  per maand). Facturen met doorlopend nummer en btw, als PDF, per mail met bijlage, betaald markeren,
+  openstaande facturen en CSV-export. Facturen kunnen op de 1e van de maand vanzelf worden gemaakt en
+  verstuurd. De beheerder van een organisatie ziet de eigen facturen bij Account > Facturen.
+
+### Bijwerken
+
+- Migratie `012_billing.sql` draait vanzelf. Schermgebruik wordt bijgehouden vanaf deze versie; van
+  eerdere maanden is alleen de laatste dag dat elk scherm online was bekend.
+
 ## [0.2.5] - 2026-12-19
 
 **Let op:** de Raspberry Pi-speler (live webpagina's, watchdogs, opnieuw opstarten) en de Android-speler

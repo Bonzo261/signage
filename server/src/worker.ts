@@ -9,6 +9,7 @@ import { clipPath, ensureDirs, mediaPath, previewPath, writeAtomic } from "./sto
 import { loadNews } from "./news.js";
 import { HEIGHT, WIDTH, getTemplate, pick, resolveFields, templates, type Brand, type LiveData, type ResolvedImages, type SlideFields, type TemplateDef } from "./templates.js";
 import { checkPlayers } from "./monitor.js";
+import { autoBilling } from "./billing.js";
 import { loadWeather } from "./weather.js";
 import { loadAgenda } from "./agenda.js";
 import { snapshot, waitOf, zoomOf } from "./webpage.js";
@@ -278,6 +279,8 @@ export async function runWorker(db: Db, signal?: AbortSignal): Promise<void> {
       await queueFeedRefresh(db).catch((err) => console.error("Nieuws en weer verversen mislukt:", err));
       // Mail als een scherm offline is (of weer online).
       await checkPlayers(db).catch((err) => console.error("Schermen controleren mislukt:", err));
+      // Op de 1e van de maand de facturen van de vorige maand (als dat aanstaat).
+      await autoBilling(db).catch((err) => console.error("Facturen aanmaken mislukt:", err));
     }
     const worked = await renderNext(db).catch((err) => {
       console.error("Worker-fout:", err);

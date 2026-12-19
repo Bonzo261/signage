@@ -1,5 +1,5 @@
 /**
- * Uitgaande mail, voor de melding dat een scherm offline is. De mailserver stel je in bij
+ * Uitgaande mail: de melding dat een scherm offline is, en facturen. De mailserver stel je in bij
  * Platform > Instellingen; staat daar niets, dan SMTP_URL en MAIL_FROM. Zonder mailserver wordt
  * er niets verstuurd.
  */
@@ -11,12 +11,17 @@ import { mailTransport } from "./settings.js";
 export const mailConfigured = async (db: Db) => config.smtpUrl === "test" || Boolean(await mailTransport(db));
 
 /** Voor de tests: mail niet versturen maar hier bewaren. */
-export const sentMail: Array<{ to: string[]; subject: string; text: string }> = [];
+export const sentMail: Array<{ to: string[]; subject: string; text: string; attachments: string[] }> = [];
 
-export async function sendMail(db: Db, to: string[], subject: string, text: string): Promise<void> {
+export type MailExtras = {
+  attachments?: Array<{ filename: string; content: Buffer; contentType: string }>;
+  replyTo?: string;
+};
+
+export async function sendMail(db: Db, to: string[], subject: string, text: string, extras: MailExtras = {}): Promise<void> {
   if (!to.length) return;
   if (config.smtpUrl === "test") {
-    sentMail.push({ to, subject, text });
+    sentMail.push({ to, subject, text, attachments: (extras.attachments ?? []).map((a) => a.filename) });
     return;
   }
   const mail = await mailTransport(db);
@@ -24,7 +29,7 @@ export async function sendMail(db: Db, to: string[], subject: string, text: stri
   // Elke keer een nieuw transport: zo geldt een gewijzigde instelling meteen, ook in de worker.
   const transport = nodemailer.createTransport(mail.transport as Parameters<typeof nodemailer.createTransport>[0]);
   try {
-    await transport.sendMail({ from: mail.from || undefined, to: to.join(", "), subject, text });
+    await transport.sendMail({ from: mail.from || undefined, to: to.join(", "), subject, text, attachments: extras.attachments, replyTo: extras.replyTo });
   } finally {
     transport.close();
   }

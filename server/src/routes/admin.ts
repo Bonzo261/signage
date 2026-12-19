@@ -25,6 +25,7 @@ import { transferRoutes } from "./transfer.js";
 import { platformRoutes, signupOpen } from "./platform.js";
 import { userRoutes } from "./users.js";
 import { integrationRoutes } from "./integrations.js";
+import { billingRoutes } from "./billing.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -157,6 +158,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
 
   await previewRoutes(app, { db });
   await userRoutes(app, { db });
+  await billingRoutes(app, { db });
   await transferRoutes(app, { db });
   await platformRoutes(app, { db });
   await integrationRoutes(app, { db });

@@ -453,6 +453,38 @@ Via **Platform > Instellingen** vul je in wat voor het hele platform geldt:
 
 ![Instellingen in platformbeheer](img/platform-instellingen.png)
 
+#### Facturatie
+
+Via **Platform > Facturatie** zie je per maand hoeveel schermen elke organisatie gebruikte, wat dat kost
+en welke facturen er zijn.
+
+- **Schermen tellen**: elke speler meldt zich steeds bij de server. Een scherm telt mee in een maand als
+  het zich die maand op minstens één dag meldde (bij *Instellingen facturatie* kun je dat hoger zetten,
+  bijvoorbeeld 7 dagen). Ook een scherm dat later is verwijderd, telt mee voor de maanden waarin het werkte.
+- **Instellingen facturatie**: je bedrijfsgegevens op de factuur (naam, adres, KvK, btw-nummer, IBAN),
+  de standaardprijs per scherm per maand, het btw-percentage, de betaaltermijn en een voorvoegsel voor het
+  factuurnummer. Nummers lopen per jaar door: 2026-0001, 2026-0002, …
+- **Prijsafspraak per organisatie**: klik in het overzicht op de naam van een organisatie. Daar zet je een
+  eigen prijs per scherm, een vast bedrag per maand, een notitie voor jezelf, en het factuuradres, het
+  e-mailadres voor facturen en een kenmerk. Zet *Deze organisatie factureren* uit voor je eigen
+  test-organisatie of een gratis klant.
+- **Facturen maken**: kies een afgelopen maand en klik op *facturen aanmaken*. Of zet bij de instellingen
+  aan dat dit op de 1e van de maand vanzelf gebeurt, eventueel meteen met mailen.
+- **Per factuur**: bekijken, als **PDF** downloaden, **mailen** (met de PDF als bijlage) en **als betaald
+  markeren**. Onder *Openstaande facturen* zie je wat nog betaald moet worden.
+- **Iets fout?** Pas de prijs of het adres aan, verwijder de factuur en maak hem opnieuw. Dat kan alleen
+  met de laatste factuur die nog niet verstuurd is, zodat de nummering klopt. Een gemaakte factuur verandert
+  niet meer als je later de prijs wijzigt.
+- **CSV**: met *Download als CSV* haal je het overzicht van de maand op voor je boekhouding.
+
+De beheerder van een organisatie vindt de eigen facturen bij **Account > Facturen**.
+
+![Facturatie per maand](img/facturatie.png)
+
+![Prijsafspraak en factuurgegevens van een organisatie](img/facturatie-organisatie.png)
+
+![Een factuur](img/factuur.png)
+
 ## Exporteren en importeren
 
 Je kunt een hele presentatie als één bestand opslaan en elders weer inlezen, bijvoorbeeld als voorbeeld
