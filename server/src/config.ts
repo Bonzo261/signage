@@ -41,6 +41,11 @@ export const config = {
   smtpUrl: env("SMTP_URL", "").trim(),
   /** Afzender van die mail, bijv. "Dialoop <meldingen@voorbeeld.nl>". */
   mailFrom: env("MAIL_FROM", "").trim(),
+  /**
+   * Chromium voor momentopnamen van webpagina-dia's. Leeg = /usr/bin/chromium als die er is
+   * (zit in het Docker-image).
+   */
+  chromiumPath: env("CHROMIUM_PATH", "").trim(),
   /** Hoe lang een koppelcode op de tv geldig is. */
   pairingCodeTtlMinutes: Number(env("PAIRING_CODE_TTL_MINUTES", "15")),
 };

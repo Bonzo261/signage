@@ -103,6 +103,11 @@ export function renderHash(input: {
   news?: { source: string; items: unknown[]; imageSha: string | null };
   /** Bij een weerdia: wat er van de verwachting op de dia komt. */
   weather?: unknown;
+  /** Bij een agendadia: de afspraken op de dia. */
+  agenda?: unknown;
+  /** Bij een webpagina-dia: hash van de momentopname, of waarom die niet lukte. */
+  web?: string;
+  webError?: string;
   /** Lettertypen uit de huisstijl (BrandFonts.key). */
   fonts?: string;
   /** Liggend of staand, en hoe gedraaid. */

@@ -17,7 +17,7 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
 ## Hoe het werkt
 
 - **Dia's uit sjablonen.** De beheerder kiest een sjabloon (Informatie, Lijst of data, Foto, Mededeling,
-  Kader met foto of video, Nieuws (RSS-feed), Weer, Video) en vult tekst, datums en foto's in. Kleuren,
+  Kader met foto of video, Nieuws (RSS-feed), Weer, Agenda, Live webpagina, Video) en vult tekst, datums en foto's in. Kleuren,
   logo en lettertypen komen uit de huisstijl.
 - **Lettertypen bij Huisstijl.** Kies een lettertype voor koppen en een voor tekst uit elf meegeleverde
   (Inter, Roboto, Open Sans, Lato, Montserrat, Poppins, Nunito, Oswald, Space Grotesk, Merriweather,
@@ -57,6 +57,17 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   voor een plaats in Nederland (of coördinaten). De server zoekt de plaats op bij de PDOK Locatieserver en
   haalt de verwachting bij [MET Norway](https://api.met.no/) (gratis, ook voor commercieel gebruik, met
   bronvermelding op de dia), en ververst de dia elk uur, half uur of drie uur.
+- **Agenda.** Het sjabloon *Agenda* toont de afspraken van vandaag of de komende dagen uit een iCal-link
+  (Google Agenda, Outlook/Microsoft 365, Apple), met herhalende afspraken en tijdzones (ical.js). De server
+  leest de agenda, dus het werkt op elke speler.
+- **Live webpagina.** Het sjabloon *Live webpagina* zet een webpagina over het hele scherm, zoals een
+  Power BI-dashboard ("publiceren op internet") of een website. Een speler die met `--web` is
+  geïnstalleerd (Pi 4/5, mini-pc) draait in [cage](https://github.com/cage-kiosk/cage) en zet Chromium over
+  mpv zolang de clip van die dia speelt. Die clip is een momentopname die de server met Chromium
+  (playwright-core) maakt en regelmatig ververst; spelers zonder browser tonen die, of slaan de dia over
+  (keuze per dia). Spelers melden met de kop `X-Player-Capabilities` wat ze kunnen; bij de presentatie en
+  bij Spelers staat per scherm wat het toont. Live alleen op liggende schermen. Ook de browser van de
+  server mag niet naar het eigen netwerk, tenzij `FEED_ALLOW_PRIVATE=true`.
 - **Staande schermen.** Per presentatie kies je *liggend* of *staand* (tv rechtsom of linksom gedraaid).
   Staande dia's worden 1080x1920 opgemaakt en gedraaid in een gewone 1920x1080-clip gezet, zodat elke
   speler en hardwaredecoder ze aankan; de klok draait mee.

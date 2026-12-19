@@ -72,8 +72,20 @@ export type WeatherData = {
   error?: string;
 };
 
-/** Gegevens van buiten die een dia toont: nieuws of weer. */
-export type LiveData = { news?: NewsData; weather?: WeatherData };
+/** Opgehaalde agenda voor de agendadia (zie agenda.ts): afspraken per dag. */
+export type AgendaData = {
+  days: Array<{ label: string; items: Array<{ time: string; title: string; location: string }> }>;
+  /** Afspraken die niet meer op de dia passen (meer dan het gekozen aantal). */
+  more: number;
+  /** Alleen in het voorbeeld in de editor: waarom het ophalen mislukte. */
+  error?: string;
+};
+
+/** Momentopname van een webpagina (zie webpage.ts), op schermformaat. */
+export type WebData = { png: Buffer; sha: string };
+
+/** Gegevens van buiten die een dia toont: nieuws, weer, agenda of een momentopname van een webpagina. */
+export type LiveData = { news?: NewsData; weather?: WeatherData; agenda?: AgendaData; web?: WebData; webError?: string };
 
 export type TemplateDef = {
   id: string;
@@ -87,7 +99,7 @@ export type TemplateDef = {
   /** Plek van het kader waarin een video speelt (alleen sjablonen met een optioneel videoveld). */
   videoFrame?: (fields: SlideFields, portrait?: boolean) => FrameBox;
   /** De dia toont gegevens van buiten (een RSS-feed of het weer): de server haalt die op en maakt de dia regelmatig opnieuw. */
-  feed?: "news" | "weather";
+  feed?: "news" | "weather" | "agenda" | "web";
   /** Velden waarmee een nieuwe dia van dit sjabloon begint. */
   initial?: SlideFields;
   build: (fields: SlideFields, images: ResolvedImages, brand: Brand, data?: LiveData) => El;
@@ -1170,7 +1182,231 @@ const weer: TemplateDef = {
   },
 };
 
-export const templates: Record<string, TemplateDef> = { info, lijst, foto, mededeling, kader, nieuws, weer, video };
+// ---------- Agenda uit een iCal-link ----------
+
+const agendaPeriod: FieldDef = {
+  name: "period",
+  label: "Periode",
+  kind: "select",
+  options: [
+    ["1", "Vandaag"],
+    ["2", "Vandaag en morgen"],
+    ["7", "Komende 7 dagen"],
+    ["14", "Komende 14 dagen"],
+  ],
+};
+const agendaCount: FieldDef = {
+  name: "count",
+  label: "Hoogstens aantal afspraken",
+  kind: "select",
+  options: [
+    ["6", "6"],
+    ["4", "4"],
+    ["8", "8"],
+    ["10", "10"],
+  ],
+};
+const agendaLocation: FieldDef = {
+  name: "show_location",
+  label: "Locatie bij elke afspraak",
+  kind: "select",
+  options: [
+    ["ja", "Ja"],
+    ["nee", "Nee"],
+  ],
+};
+const agendaRefresh: FieldDef = {
+  name: "refresh",
+  label: "Verversen",
+  kind: "select",
+  help: "Hoe vaak de server de agenda opnieuw ophaalt. De tv krijgt alleen een nieuwe versie als er iets veranderd is.",
+  options: [
+    ["15", "Elk kwartier"],
+    ["5", "Elke 5 minuten"],
+    ["30", "Elk half uur"],
+    ["60", "Elk uur"],
+  ],
+};
+
+const agenda: TemplateDef = {
+  id: "agenda",
+  label: "Agenda",
+  description: "Afspraken uit een agenda van Google, Outlook/Microsoft 365 of Apple, bijvoorbeeld van een vergaderruimte of het lesrooster. Ververst vanzelf.",
+  feed: "agenda",
+  initial: { title: "Vandaag", ical_url: "" },
+  fields: [
+    {
+      name: "ical_url",
+      label: "iCal-link van de agenda",
+      kind: "text",
+      required: true,
+      placeholder: "https://calendar.google.com/calendar/ical/…/basic.ics",
+      help: "Google Agenda: Instellingen van de agenda > \"Geheim adres in iCal-indeling\". Outlook: Agenda > Delen > Publiceren > ICS-link. Iedereen met de link kan de agenda lezen.",
+    },
+    { name: "title", label: "Titel", kind: "text", placeholder: "Vandaag" },
+    agendaPeriod,
+    agendaCount,
+    agendaLocation,
+    agendaRefresh,
+    ...pageStyleFields,
+  ],
+  build(f, images, brand, data) {
+    const cal = data?.agenda;
+    const t = theme(f, images, brand, LIGHT_BG);
+    const header = h(
+      "div",
+      { display: "flex", marginBottom: 40 },
+      h("div", { display: "flex", fontFamily: t.headFont, fontSize: t.portrait ? 76 : 84, fontWeight: 700, color: t.heading, lineHeight: 1.1 }, f.title || "Agenda"),
+    );
+    const note = (text: string) => h("div", { display: "flex", fontSize: 46, color: t.muted }, text);
+    if (!cal || cal.error) return page(t, brand, textBlock(t, { width: "100%", alignSelf: "flex-start" }, header, note(cal?.error ?? "De agenda wordt opgehaald…")));
+    if (!cal.days.length) {
+      const period = pick(f, agendaPeriod);
+      return page(t, brand, textBlock(t, { width: "100%", alignSelf: "flex-start" }, header, note(period === "1" ? "Vandaag staan er geen afspraken meer in de agenda." : "Er staan geen afspraken in de agenda.")));
+    }
+
+    // Lettergrootte zo kiezen dat alle afspraken (en de dagkoppen) in de hoogte passen.
+    // Dagkoppen bij meer dan één dag, ook als alle afspraken toevallig op dezelfde dag vallen.
+    const showDays = pick(f, agendaPeriod) !== "1" || cal.days[0]!.label !== "Vandaag";
+    const rows = cal.days.reduce((n, d) => n + d.items.length, 0);
+    const withLocation = cal.days.reduce((n, d) => n + d.items.filter((i) => i.location).length, 0);
+    const availH = t.h - (t.portrait ? 170 : 150) - (t.footer ? FOOTER_H : 0) - 132 - (t.panel ? 112 : 0) - (cal.more ? 60 : 0);
+    let size = 52;
+    for (; size > 26; size -= 2) {
+      const rowH = size * 1.25 + Math.round(size * 0.5) * 2 + 2;
+      const dayH = showDays ? size * 0.8 * 1.2 + 36 : 0;
+      if (rows * rowH + withLocation * (size * 0.75 * 1.3 + 4) + cal.days.length * dayH <= availH) break;
+    }
+    const longest = Math.max(...cal.days.flatMap((d) => d.items.map((i) => i.time.length)));
+    const timeW = Math.round(size * 0.8 * (0.56 * longest + 1.2));
+    const item = (it: AgendaData["days"][number]["items"][number], last: boolean) =>
+      h(
+        "div",
+        { display: "flex", alignItems: "flex-start", padding: `${Math.round(size * 0.5)}px 0`, borderBottom: last ? "none" : `2px solid ${t.line}` },
+        h("div", { display: "flex", width: timeW, flexShrink: 0, fontSize: Math.round(size * 0.8), fontWeight: 700, color: t.heading, paddingTop: Math.round(size * 0.14), whiteSpace: "nowrap" }, it.time),
+        h(
+          "div",
+          { display: "flex", flexDirection: "column", flex: 1 },
+          h("div", { display: "flex", fontSize: size, lineHeight: 1.25, color: t.ink, fontWeight: 700 }, it.title),
+          it.location ? h("div", { display: "flex", fontSize: Math.round(size * 0.75), lineHeight: 1.3, color: t.muted, marginTop: 4 }, it.location) : null,
+        ),
+      );
+    const list = h(
+      "div",
+      { display: "flex", flexDirection: "column" },
+      ...cal.days.flatMap((d, di) => [
+        showDays
+          ? h(
+              "div",
+              { display: "flex", fontSize: Math.round(size * 0.8), fontWeight: 700, color: brand.primary === t.heading ? brand.primary : t.heading, textTransform: "uppercase", letterSpacing: 2, marginTop: di ? 26 : 0, paddingBottom: 10, borderBottom: `4px solid ${brand.accent}` },
+              d.label,
+            )
+          : null,
+        ...d.items.map((it, i) => item(it, i === d.items.length - 1)),
+      ]),
+      cal.more ? h("div", { display: "flex", fontSize: 30, color: t.muted, marginTop: 24 }, `En nog ${cal.more} ${cal.more === 1 ? "afspraak" : "afspraken"}`) : null,
+    );
+    return page(t, brand, textBlock(t, { width: "100%", alignSelf: "flex-start" }, header, list));
+  },
+};
+
+// ---------- Live webpagina ----------
+
+const webZoom: FieldDef = {
+  name: "zoom",
+  label: "Zoom",
+  kind: "select",
+  help: "Groter maakt tekst op de tv beter leesbaar; er past dan minder van de pagina op het scherm.",
+  options: [
+    ["100", "100%"],
+    ["125", "125%"],
+    ["150", "150%"],
+    ["200", "200%"],
+    ["75", "75%"],
+  ],
+};
+const webWithout: FieldDef = {
+  name: "without_browser",
+  label: "Op spelers zonder browser",
+  kind: "select",
+  help: "Een Pi Zero kan geen webpagina's tonen. Hij kan een momentopname laten zien die de server regelmatig maakt, of de dia overslaan.",
+  options: [
+    ["momentopname", "Momentopname tonen"],
+    ["overslaan", "Dia overslaan"],
+  ],
+};
+const webRefresh: FieldDef = {
+  name: "refresh",
+  label: "Momentopname verversen",
+  kind: "select",
+  help: "Hoe vaak de server een nieuwe momentopname maakt. Spelers met een browser tonen de pagina altijd live.",
+  options: [
+    ["15", "Elk kwartier"],
+    ["5", "Elke 5 minuten"],
+    ["30", "Elk half uur"],
+    ["60", "Elk uur"],
+    ["240", "Elke vier uur"],
+  ],
+};
+const webWait: FieldDef = {
+  name: "wait",
+  label: "Wachten na laden",
+  kind: "select",
+  help: "Hoe lang de server na het laden wacht met de momentopname. Langer voor dashboards (Power BI) die zich na het laden nog opbouwen.",
+  options: [
+    ["5", "5 seconden"],
+    ["2", "2 seconden"],
+    ["10", "10 seconden"],
+    ["20", "20 seconden"],
+  ],
+};
+
+/** Hostnaam van een adres voor op de plaatshouder, of het adres zelf als het niet te lezen is. */
+function hostOf(raw: string | undefined): string {
+  try {
+    return new URL((raw ?? "").trim()).hostname || (raw ?? "");
+  } catch {
+    return (raw ?? "").trim();
+  }
+}
+
+const webpagina: TemplateDef = {
+  id: "webpagina",
+  label: "Live webpagina",
+  description:
+    "Een webpagina over het hele scherm, zoals een dashboard (Power BI \"publiceren op internet\"), een rooster of je eigen website. Spelers met een browser tonen hem live; andere spelers een momentopname.",
+  feed: "web",
+  initial: { url: "" },
+  fields: [
+    { name: "url", label: "Adres van de pagina", kind: "text", required: true, placeholder: "https://…", help: "De pagina moet zonder inloggen te openen zijn." },
+    webZoom,
+    webWithout,
+    webRefresh,
+    webWait,
+  ],
+  // Plaatshouder: in de editor, en op de tv als de server geen momentopname kan maken.
+  build(f, images, brand, data) {
+    const t = theme({}, images, brand, brand.primary);
+    const error = data?.webError;
+    return screen(
+      t,
+      h(
+        "div",
+        { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", position: "absolute", top: 0, left: 0, width: t.w, height: t.h, color: "#ffffff" },
+        img(WEB_ICON, { width: 220, height: 220, marginBottom: 50 }),
+        h("div", { display: "flex", fontFamily: t.headFont, fontSize: 84, fontWeight: 700, marginBottom: 24 }, "Live webpagina"),
+        h("div", { display: "flex", fontSize: 48, opacity: 0.9, textAlign: "center", maxWidth: t.w - 2 * t.padX }, hostOf(f.url) || "Vul het adres van de pagina in"),
+        h("div", { display: "flex", fontSize: 32, opacity: 0.75, marginTop: 40, textAlign: "center", maxWidth: t.w - 2 * t.padX }, error ?? "Spelers met een browser tonen deze pagina live."),
+      ),
+    );
+  },
+};
+
+const WEB_ICON = `data:image/svg+xml;base64,${Buffer.from(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19"/><path d="M12 2.5c2.6 2.6 4 6 4 9.5s-1.4 6.9-4 9.5c-2.6-2.6-4-6-4-9.5s1.4-6.9 4-9.5z"/></svg>`,
+).toString("base64")}`;
+
+export const templates: Record<string, TemplateDef> = { info, lijst, foto, mededeling, kader, nieuws, weer, agenda, webpagina, video };
 
 export function getTemplate(id: string): TemplateDef {
   const t = templates[id];

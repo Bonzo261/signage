@@ -14,6 +14,7 @@ import { mediaPath, previewPath, screenshotPath } from "../storage.js";
 import { mailConfigured, parseEmails, sendMail } from "../mail.js";
 import { PLAYER_COMMANDS, type PlayerCommand } from "./player.js";
 import { STYLE_FIELDS, getTemplate, isStyleField, pick, resolveFields, templates, type FieldDef, type FieldGroup, type LiveData } from "../templates.js";
+import { webMode, webSlide } from "../presentation-playlist.js";
 import { html, raw } from "../views.js";
 import { renderSlidePng, videoFrame, type VideoFit } from "../render.js";
 import { CUSTOM_FONT, FONT_CHOICES } from "../fonts.js";
@@ -288,6 +289,23 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const busy = slides.some((s) => s.render_status === "pending" || s.render_status === "rendering");
     const urgentActive = pres.urgent_slide_id && (!pres.urgent_until || new Date(pres.urgent_until) > new Date());
     const urgent = urgentActive ? slides.find((s) => s.id === pres.urgent_slide_id) : null;
+    // Webpagina-dia's: per speler met deze presentatie of hij de pagina live toont, een momentopname of niets.
+    const { rows: presPlayers } = slides.some((s) => webSlide(s.template, s.fields))
+      ? await db.query("SELECT name, capabilities FROM players WHERE presentation_id = $1 AND org_id = $2 ORDER BY name", [pres.id, pres.org_id])
+      : { rows: [] };
+    const webNote = (s: Record<string, any>) => {
+      const web = webSlide(s.template, s.fields);
+      if (!web) return "";
+      if (!presPlayers.length) return html`<div class="muted">Live webpagina · nog geen speler met deze presentatie</div>`;
+      const by: Record<string, string[]> = { live: [], clip: [], overslaan: [] };
+      for (const pl of presPlayers) by[webMode({ web, clip_placeholder: s.clip_placeholder }, pl.capabilities ?? ["video"], pres.orientation)]!.push(pl.name);
+      const part = (label: string, names: string[]) => (names.length ? html`<span>${label}: ${names.join(", ")}</span>` : "");
+      return html`<div class="webnote">${part("Live op", by.live!)}${part("Momentopname op", by.clip!)}${by.overslaan!.length
+        ? html`<span class="warn">Overgeslagen op ${by.overslaan!.join(", ")} (${s.clip_placeholder ? "geen momentopname" : "geen browser"})</span>`
+        : ""}${pres.orientation !== "liggend" && presPlayers.some((pl: { capabilities?: string[] }) => pl.capabilities?.includes("web"))
+        ? html`<span class="muted">Staand scherm: ook spelers met browser tonen de momentopname</span>`
+        : ""}</div>`;
+    };
     return send(
       reply,
       req,
@@ -311,6 +329,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
             ${s.show_from || s.show_until ? html` · tonen ${s.show_from ? html`vanaf ${s.show_from} ` : ""}${s.show_until ? html`t/m ${s.show_until}` : ""}` : ""}
             ${s.show_days?.length ? html` · alleen ${s.show_days.map((d: number) => DAY_NAMES[d - 1]).join(", ")}` : ""}
             ${s.show_time_from || s.show_time_until ? html` · ${s.show_time_from ?? "00:00"}-${s.show_time_until ?? "24:00"}` : ""}</div>
+            ${webNote(s)}
             ${s.render_error ? html`<div class="help">${s.render_error}</div>` : ""}</div>
           <form class="inline" method="post" action="/slides/${s.id}/toggle"><button class="secondary" type="submit">${s.enabled ? "Uitzetten" : "Aanzetten"}</button></form>
           <form class="inline" method="post" action="/slides/${s.id}/move"><input type="hidden" name="dir" value="up"><button class="secondary" type="submit" ${i === 0 ? raw("disabled") : ""} aria-label="Omhoog">↑</button></form>
@@ -451,7 +470,9 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         const error = String((err as Error).message ?? err);
         return def.feed === "weather"
           ? { weather: { place: "", now: { temp: 0, kind: "", night: false, label: "", wind: 0, rain: 0 }, hours: [], days: [], error } }
-          : { news: { source: "", items: [], image: null, imageSha: null, error } };
+          : def.feed === "agenda"
+            ? { agenda: { days: [], more: 0, error } }
+            : { news: { source: "", items: [], image: null, imageSha: null, error } };
       });
     }
     return renderSlidePng(template, fields, images, brand, live, fonts.files);
@@ -535,7 +556,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <script>${raw(SHOW_IF_SCRIPT)}${raw(LIVE_SCRIPT)}</script>
         </form>
         <div class="card live-preview"><strong>Voorbeeld</strong><img id="live-img" src="/slides/${s.id}/preview.png?v=${s.render_hash ?? "none"}" alt="" style="width:100%;margin-top:8px;border-radius:6px;background:#dde3ea">
-          <div class="muted" id="live-note">${s.render_status === "done" ? (s.render_error ? html`Let op: ${s.render_error}` : getTemplate(s.template).feed ? `Zo staat de dia nu op de tv. ${getTemplate(s.template).feed === "weather" ? "Het weer" : "Het nieuws"} ververst vanzelf.` : "Zo staat de dia nu op de tv. Wijzigingen zie je hier direct.") : s.render_status === "error" ? html`Fout: ${s.render_error}` : "De versie voor de tv wordt gemaakt…"}</div></div>
+          <div class="muted" id="live-note">${s.render_status === "done" ? (s.render_error ? html`Let op: ${s.render_error}` : getTemplate(s.template).feed ? `Zo staat de dia nu op de tv. ${{ weather: "Het weer", agenda: "De agenda", web: "De momentopname", news: "Het nieuws" }[getTemplate(s.template).feed!]} ververst vanzelf.` : "Zo staat de dia nu op de tv. Wijzigingen zie je hier direct.") : s.render_status === "error" ? html`Fout: ${s.render_error}` : "De versie voor de tv wordt gemaakt…"}</div></div>
       </div>
       <p class="row"><form class="inline" method="post" action="/slides/${s.id}/duplicate"><button class="secondary" type="submit">Dupliceren</button></form>
         <form class="inline" method="post" action="/slides/${s.id}/delete" onsubmit="return confirm('Dia verwijderen?')"><button class="danger" type="submit">Dia verwijderen</button></form></p>`,
@@ -876,6 +897,23 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       [orgId],
     );
     const { rows: presentations } = await db.query("SELECT id, name FROM presentations WHERE org_id = $1 ORDER BY created_at", [orgId]);
+    // Webpagina-dia's per presentatie, voor de melding bij spelers die ze niet live kunnen tonen.
+    const { rows: webSlides } = await db.query(
+      "SELECT presentation_id, template, fields, clip_placeholder FROM slides WHERE org_id = $1 AND template = ANY($2) AND enabled",
+      [orgId, Object.values(templates).filter((t) => t.feed === "web").map((t) => t.id)],
+    );
+    const webLine = (pl: Record<string, any>) => {
+      const canWeb = (pl.capabilities ?? []).includes("web");
+      const mine = webSlides.filter((s) => s.presentation_id === pl.presentation_id);
+      if (!mine.length) return canWeb ? html`<p class="muted">Kan live webpagina's tonen.</p>` : "";
+      const modes = mine.map((s) => webMode({ web: webSlide(s.template, s.fields), clip_placeholder: s.clip_placeholder }, pl.capabilities ?? ["video"], pl.orientation ?? "liggend"));
+      const n = (m: string) => modes.filter((x) => x === m).length;
+      const dias = (k: number) => (k === 1 ? "1 webpagina-dia" : `${k} webpagina-dia's`);
+      if (n("live") === modes.length) return html`<p class="muted">Toont ${dias(modes.length)} live.</p>`;
+      return html`<p class="webnote">${n("live") ? html`<span>${dias(n("live"))} live</span>` : ""}${n("clip") ? html`<span>${dias(n("clip"))} als momentopname</span>` : ""}${n("overslaan")
+        ? html`<span class="warn">${dias(n("overslaan"))} overgeslagen</span>`
+        : ""}<span class="muted">${canWeb ? "Live kan alleen op een liggend scherm." : "Deze speler kan geen webpagina's tonen (bijv. een Pi Zero)."}</span></p>`;
+    };
     const presOptions = (selected: string | null) =>
       html`<option value="">Geen</option>${presentations.map((p) => html`<option value="${p.id}" ${p.id === selected ? raw("selected") : ""}>${p.name}</option>`)}`;
     const positions = { footer: "In de balk onderin", "top-left": "Linksboven", "top-right": "Rechtsboven", "bottom-left": "Linksonder", "bottom-right": "Rechtsonder" };
@@ -912,6 +950,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
             ${pl.online ? html`<span class="badge ok">Online</span>` : html`<span class="badge err">Offline</span>`}
             <span class="muted">${pl.last_seen_at ? html`laatst gezien ${new Date(pl.last_seen_at).toLocaleString("nl-NL", { timeZone: config.timezone })}` : ""}</span></div>
           ${playerStatus(pl)}
+          ${webLine(pl)}
           ${remote(pl)}
           <div class="row"><div class="grow"><label>Naam</label><input type="text" name="name" value="${pl.name}" required></div>
             <div class="grow"><label>Presentatie</label><select name="presentation_id">${presOptions(pl.presentation_id)}</select></div></div>

@@ -7,7 +7,7 @@ import type { Db } from "../db.js";
 import { generatePairingCode } from "../pairing.js";
 import { playerPackage } from "../player-package.js";
 import { manifestVersion } from "../playlist.js";
-import { currentPlaylist } from "../presentation-playlist.js";
+import { currentPlaylist, webMode } from "../presentation-playlist.js";
 import { clipPath, screenshotPath, writeAtomic } from "../storage.js";
 
 /** Opdrachten die de beheerder op afstand aan een speler kan geven. */
@@ -31,7 +31,18 @@ type PlayerRow = {
   clock_position: string;
   schedule: unknown;
   command: { id: string; type: PlayerCommand } | null;
+  capabilities: string[];
 };
+
+/** Wat een speler kan: 'video' (alle spelers) en 'web' (live webpagina's). */
+export const CAPABILITIES = ["video", "web"] as const;
+
+/** Mogelijkheden uit de kop X-Player-Capabilities (bijv. "video,web"), of null als die er niet is. */
+export function parseCapabilities(header: string | string[] | undefined): string[] | null {
+  if (typeof header !== "string") return null;
+  const list = header.split(",").map((c) => c.trim().toLowerCase()).filter((c) => (CAPABILITIES as readonly string[]).includes(c));
+  return [...new Set(["video", ...list])].sort();
+}
 
 async function authPlayer(db: Db, req: FastifyRequest): Promise<PlayerRow | null> {
   const auth = req.headers.authorization ?? "";
@@ -94,26 +105,41 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
       (req.headers["x-agent-version"] as string | undefined)?.slice(0, 40) ?? null,
     ]);
 
+    // Wat de speler kan; oudere spelers sturen dit niet en kunnen alleen video.
+    const caps = parseCapabilities(req.headers["x-player-capabilities"]) ?? player.capabilities ?? ["video"];
+    if (caps.join(",") !== (player.capabilities ?? []).join(",")) {
+      await db.query("UPDATE players SET capabilities = $2 WHERE id = $1", [player.id, caps]);
+    }
+
     if (!player.org_id) {
       let code = player.pairing_code;
       if (!code || !player.pairing_expires_at || player.pairing_expires_at < new Date()) code = await newPairingCode(db, player.id);
       return { state: "pending", pairingCode: code, agent: await agentInfo() };
     }
 
-    let clips: Array<{ id: string; sha256: string; durationMs: number; url: string; footer: boolean }> = [];
+    let clips: Array<{ id: string; sha256: string; durationMs: number; url: string; footer: boolean; web?: { url: string; zoom: number } }> = [];
     let urgent = false;
     let screen = "liggend";
     if (player.presentation_id) {
       const list = await currentPlaylist(db, player.presentation_id, player.org_id, config.timezone);
       urgent = list.urgent !== null;
       screen = list.orientation;
-      clips = list.slides.map((s) => ({
-        id: s.id,
-        sha256: s.clip_sha!,
-        durationMs: s.clip_duration_ms!,
-        url: `/api/player/clips/${s.clip_sha}.mp4`,
-        footer: s.footer,
-      }));
+      clips = list.slides.flatMap((s) => {
+        // Webpagina: live op een speler met browser (de clip met de momentopname loopt eronder en
+        // bepaalt hoe lang hij blijft staan), anders de momentopname, of overslaan.
+        const mode = webMode(s, caps, screen);
+        if (mode === "overslaan") return [];
+        return [
+          {
+            id: s.id,
+            sha256: s.clip_sha!,
+            durationMs: s.clip_duration_ms!,
+            url: `/api/player/clips/${s.clip_sha}.mp4`,
+            footer: s.footer,
+            ...(mode === "live" ? { web: { url: s.web!.url, zoom: s.web!.zoom } } : {}),
+          },
+        ];
+      });
     }
     const clock = { enabled: player.clock_enabled, position: player.clock_position };
     const schedule = player.schedule ?? null;
@@ -121,7 +147,7 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
       state: "active",
       name: player.name,
       timezone: config.timezone,
-      version: manifestVersion({ clips: clips.map((c) => [c.sha256, c.footer]), clock, schedule, urgent, screen }),
+      version: manifestVersion({ clips: clips.map((c) => [c.sha256, c.footer, c.web ?? null]), clock, schedule, urgent, screen }),
       // Bij een spoedmelding schakelt de speler meteen om, zonder de huidige clip af te spelen.
       urgent,
       // Spelersoftware op deze server; wijkt de versie af, dan werkt de speler zichzelf bij.

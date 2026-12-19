@@ -28,6 +28,7 @@ export async function installRoutes(app: FastifyInstance) {
 # Installeert de signage-speler en koppelt hem aan ${origin}
 #   curl -fsSL ${origin}/install | sudo bash
 #   curl -fsSL ${origin}/install | sudo bash -s -- --no-hotspot
+#   curl -fsSL ${origin}/install | sudo bash -s -- --web    # ook live webpagina's (Pi 4/5, mini-pc)
 set -euo pipefail
 SERVER="${origin}"
 if [[ $EUID -ne 0 ]]; then

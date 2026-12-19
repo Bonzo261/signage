@@ -1,0 +1,5 @@
+# PAM voor de speler in cage (install.sh --web): een gewone sessie, zodat logind het scherm toewijst.
+auth    required pam_unix.so nullok
+account required pam_unix.so
+session required pam_unix.so
+session required pam_systemd.so

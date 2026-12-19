@@ -6,6 +6,8 @@
 #   sudo ./install.sh https://signage.voorbeeld.nl
 #   sudo ./install.sh https://signage.voorbeeld.nl --no-hotspot   # geen eigen wifi-hotspot
 #   sudo ./install.sh https://signage.voorbeeld.nl --hotspot      # hotspot ook buiten een Raspberry Pi
+#   sudo ./install.sh https://signage.voorbeeld.nl --web          # ook live webpagina's (Pi 4/5, mini-pc)
+#   sudo ./install.sh https://signage.voorbeeld.nl --no-web       # webpagina's weer uit
 #
 # Daarna opnieuw opstarten. De tv toont dan een koppelcode.
 set -euo pipefail
@@ -17,10 +19,13 @@ fi
 
 SERVER_URL=""
 HOTSPOT=auto
+WEB=auto
 for arg in "$@"; do
   case "$arg" in
     --no-hotspot) HOTSPOT=0 ;;
     --hotspot) HOTSPOT=1 ;;
+    --web) WEB=1 ;;
+    --no-web) WEB=0 ;;
     -*) echo "Onbekende optie: $arg" >&2; exit 1 ;;
     *) SERVER_URL="$arg" ;;
   esac
@@ -57,12 +62,33 @@ if [[ $HOTSPOT -eq 1 ]] && ! systemctl is-active --quiet NetworkManager; then
   HOTSPOT=0
 fi
 
+# Live webpagina's: alleen met --web, of als de speler dat al deed (opnieuw installeren houdt het zo).
+WEB_DROPIN=/etc/systemd/system/signage-player.service.d/web.conf
+if [[ $WEB == auto ]]; then
+  WEB=0
+  [[ -f $WEB_DROPIN ]] && WEB=1
+fi
+MEM_MB=$(( $(awk '/MemTotal/ {print $2}' /proc/meminfo) / 1024 ))
+if [[ $WEB -eq 1 && $MEM_MB -lt 1500 ]]; then
+  echo "    Dit apparaat heeft ${MEM_MB} MB geheugen; voor webpagina's is minstens 2 GB nodig (Pi 4/5 of mini-pc)." >&2
+  echo "    De speler toont alleen video; webpagina-dia's worden een momentopname of overgeslagen." >&2
+  WEB=0
+fi
+
 # ---------- Pakketten ----------
 
 echo "==> Pakketten installeren"
 apt-get update
 apt-get install -y --no-install-recommends mpv v4l-utils python3 curl sudo fonts-inter ||
   apt-get install -y --no-install-recommends mpv v4l-utils python3 curl sudo
+
+if [[ $WEB -eq 1 ]]; then
+  echo "==> Browser voor live webpagina's (Chromium in cage)"
+  apt-get install -y --no-install-recommends cage grim
+  # Raspberry Pi OS noemt het pakket chromium-browser, Debian en nieuwere Pi OS chromium.
+  apt-get install -y --no-install-recommends chromium || apt-get install -y --no-install-recommends chromium-browser
+  apt-get install -y --no-install-recommends fonts-noto-color-emoji || true
+fi
 
 echo "==> Gebruiker en mappen"
 id signage >/dev/null 2>&1 || useradd --system --create-home --home-dir /var/lib/signage --shell /usr/sbin/nologin signage
@@ -97,6 +123,16 @@ if [[ ! -f /etc/signage/player.json ]]; then
 }
 JSON
 fi
+# Webpagina's aan of uit in player.json: mpv tekent in cage via Wayland in plaats van rechtstreeks (DRM).
+python3 - "$WEB" <<'PY'
+import json, sys
+path = "/etc/signage/player.json"
+conf = json.load(open(path))
+web = sys.argv[1] == "1"
+conf["web"] = web
+conf["mpv_args"] = ["--vo=gpu", "--gpu-context=wayland" if web else "--gpu-context=drm", "--hwdec=auto-safe"]
+json.dump(conf, open(path, "w"), indent=2)
+PY
 [[ -f $CONF_DIR/signage.txt ]] || printf '# Adres van de signage-server\nserver_url=%s\n' "$SERVER_URL" > "$CONF_DIR/signage.txt"
 
 # Eén wachtwoord voor de hotspot én de instelpagina (poort 8080). Zet het op een sticker op de speler.
@@ -143,6 +179,14 @@ fi
 
 echo "==> Dienst en nachtelijke herstart"
 install -m 644 "$SRC/systemd/signage-player.service" /etc/systemd/system/signage-player.service
+if [[ $WEB -eq 1 ]]; then
+  # De speler start in cage (Wayland-kiosk) op tty1, zodat mpv en Chromium samen het scherm delen.
+  install -d /etc/systemd/system/signage-player.service.d
+  install -m 644 "$SRC/systemd/web.conf" "$WEB_DROPIN"
+  install -m 644 "$SRC/systemd/pam-dialoop-cage" /etc/pam.d/dialoop-cage
+else
+  rm -f "$WEB_DROPIN" /etc/pam.d/dialoop-cage
+fi
 echo "0 4 * * * root /sbin/shutdown -r now" > /etc/cron.d/signage-reboot
 # De beheerder kan de speler op afstand opnieuw laten opstarten; alleen dit ene commando mag.
 echo "signage ALL=(root) NOPASSWD: /usr/bin/systemctl reboot" > /etc/sudoers.d/signage-reboot
@@ -158,4 +202,5 @@ systemctl enable signage-player.service
 echo
 echo "Wachtwoord van de speler (instelpagina$([[ $HOTSPOT -eq 1 ]] && echo " en hotspot")): $PASSWORD"
 echo "    Ook opgeslagen in $CONF_DIR/speler-wachtwoord.txt. Zet het op een sticker op de speler."
+[[ $WEB -eq 1 ]] && echo "Live webpagina's staan aan (Chromium in cage)."
 echo "Klaar. Start opnieuw op met: sudo reboot"

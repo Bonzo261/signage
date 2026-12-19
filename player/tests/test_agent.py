@@ -21,6 +21,8 @@ class FakeServer(BaseHTTPRequestHandler):
     statuses = []
     command = None
     screenshots = []
+    web = None
+    capabilities = []
 
     def log_message(self, *args):
         pass
@@ -48,6 +50,7 @@ class FakeServer(BaseHTTPRequestHandler):
         self._json(200, {"playerId": "p1", "secret": self.known_secret, "pairingCode": "ABC234"})
 
     def do_GET(self):
+        FakeServer.capabilities.append(self.headers.get("x-player-capabilities"))
         if self.headers.get("authorization") != f"Bearer {self.known_secret}":
             return self._json(401, {"error": "onbekend"})
         if self.path == "/api/player/manifest":
@@ -60,7 +63,7 @@ class FakeServer(BaseHTTPRequestHandler):
                     "name": "Tv",
                     "timezone": "Europe/Amsterdam",
                     "version": "v1",
-                    "clips": [{"id": "s1", "sha256": CLIP_SHA, "durationMs": 3000, "url": f"/api/player/clips/{CLIP_SHA}.mp4", "footer": True}],
+                    "clips": [{"id": "s1", "sha256": CLIP_SHA, "durationMs": 3000, "url": f"/api/player/clips/{CLIP_SHA}.mp4", "footer": True, **({"web": FakeServer.web} if FakeServer.web else {})}],
                     "clock": {"enabled": True, "position": "footer"},
                     "schedule": {"on": "07:00", "off": "21:00", "days": [1, 2, 3, 4, 5, 6, 7]},
                     "command": FakeServer.command,
@@ -127,6 +130,8 @@ class PlayerTestBase(unittest.TestCase):
         FakeServer.statuses = []
         FakeServer.command = None
         FakeServer.screenshots = []
+        FakeServer.web = None
+        FakeServer.capabilities = []
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), FakeServer)
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         self.tmp = tempfile.TemporaryDirectory()
@@ -304,3 +309,104 @@ class CommandTest(PlayerTestBase):
             player.check_playback()  # 100 s later nog steeds stil
         self.assertIn(("kill",), self.mpv.calls)
         self.assertIn(("start",), self.mpv.calls)
+
+
+class FakeBrowser:
+    def __init__(self):
+        self.calls = []
+        self.url = None
+
+    def show(self, url, zoom=1.0):
+        self.calls.append(("show", url, zoom))
+        self.url = url
+
+    def stop(self):
+        if self.url:
+            self.calls.append(("stop",))
+        self.url = None
+
+
+class WebTest(PlayerTestBase):
+    def active_player(self, browser):
+        FakeServer.paired = True
+        player = Player(self.config, self.mpv, self.cec, browser)
+        player.poll()
+        player.poll()
+        player.apply()
+        player.apply_schedule(datetime(2026, 12, 19, 12, 0))
+        return player
+
+    def test_speler_zonder_browser_meldt_alleen_video(self):
+        self.active_player(None)
+        self.assertEqual(set(FakeServer.capabilities), {"video"})
+
+    def test_toont_webpagina_zolang_de_momentopname_speelt(self):
+        FakeServer.web = {"url": "https://voorbeeld.nl/dashboard", "zoom": 1.5}
+        browser = FakeBrowser()
+        player = self.active_player(browser)
+        self.assertEqual(set(FakeServer.capabilities), {"video,web"})
+        # De momentopname-clip speelt: de pagina komt erboven.
+        self.mpv.props.update({"idle-active": False, "path": str(player.clips_dir / f"{CLIP_SHA}.mp4")})
+        player.sync_web()
+        self.assertEqual(browser.calls, [("show", "https://voorbeeld.nl/dashboard", 1.5)])
+        # Tv uit volgens schema: pagina dicht.
+        player.tv_on = False
+        player.sync_web()
+        self.assertEqual(browser.calls[-1], ("stop",))
+        # Een andere clip: geen pagina.
+        player.tv_on = True
+        player.sync_web()
+        self.mpv.props["path"] = str(player.clips_dir / ("0" * 64 + ".mp4"))
+        player.sync_web()
+        self.assertEqual(browser.calls[-1], ("stop",))
+
+    def test_clip_zonder_web_toont_geen_pagina(self):
+        browser = FakeBrowser()
+        player = self.active_player(browser)
+        self.mpv.props.update({"idle-active": False, "path": str(player.clips_dir / f"{CLIP_SHA}.mp4")})
+        player.sync_web()
+        self.assertEqual(browser.calls, [])
+
+
+class BrowserTest(unittest.TestCase):
+    def test_start_en_stopt_de_browser(self):
+        import os
+        import stat
+
+        from signage_player.browser import Browser, find_browser, web_capable
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "chromium"
+            log = Path(tmp) / "args.txt"
+            fake.write_text(f"#!/bin/sh\necho \"$@\" >> {log}\nexec sleep 30\n")
+            fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+            self.assertEqual(find_browser(str(fake)), str(fake))
+            self.assertIsNone(find_browser(str(Path(tmp) / "bestaat-niet")))
+            self.assertFalse(web_capable(True, str(fake), {}))
+            self.assertTrue(web_capable(True, str(fake), {"WAYLAND_DISPLAY": "wayland-0"}))
+            self.assertFalse(web_capable(False, str(fake), {"WAYLAND_DISPLAY": "wayland-0"}))
+
+            import time
+
+            def started(n):
+                for _ in range(50):
+                    if log.exists() and log.read_text().count("--kiosk") >= n:
+                        return
+                    time.sleep(0.1)
+
+            b = Browser(str(fake), Path(tmp) / "profiel")
+            b.show("https://a.nl", 1.25)
+            started(1)
+            first = b.proc
+            b.show("https://a.nl", 1.25)  # staat al open: niets doen
+            self.assertIs(b.proc, first)
+            b.show("https://b.nl", 1.0)
+            started(2)
+            self.assertIsNot(b.proc, first)
+            self.assertIsNotNone(first.poll())
+            b.stop()
+            self.assertFalse(b.alive())
+            lines = log.read_text().splitlines()
+            self.assertIn("--force-device-scale-factor=1.25", lines[0])
+            self.assertTrue(lines[0].endswith("https://a.nl"))
+            self.assertTrue(lines[1].endswith("https://b.nl"))

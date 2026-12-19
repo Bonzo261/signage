@@ -11,6 +11,7 @@ Hoofdlus van de speler.
 - Bewaakt mpv: hangt het of loopt het beeld niet meer, dan start de speler het opnieuw. Met
   WatchdogSec in de systemd-dienst herstart systemd de hele speler als de hoofdlus vastloopt.
 - Biedt een instelpagina (poort 8080) om het serveradres te wijzigen of opnieuw te koppelen.
+- Toont live webpagina's met Chromium als de speler daarvoor is ingericht (install.sh --web).
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import __version__
+from .browser import Browser, find_browser, web_capable
 from .cec import Cec
 from .mpv import Mpv
 from .schedule import tv_should_be_on
@@ -45,6 +47,7 @@ log = logging.getLogger("signage")
 AGENT_VERSION = f"{__version__}+{code_version()}"
 POLL_SECONDS = 30
 TICK_SECONDS = 2
+WEB_TICK_SECONDS = 0.5
 HOTSPOT_IP = "10.41.0.1"
 # mpv opnieuw starten na zoveel mislukte opdrachten op rij (2 s per keer) ...
 MPV_MAX_FAILURES = 5
@@ -76,6 +79,9 @@ class Config:
     cec_device: str = "/dev/cec0"
     password_file: Path = Path("/boot/firmware/speler-wachtwoord.txt")
     setup_port: int = 8080  # 0 = geen instelpagina
+    # Live webpagina's tonen (install.sh --web): vereist Chromium en dat de speler in cage draait.
+    web: bool = False
+    browser: str | None = None
 
     @property
     def settings_file(self) -> Path:
@@ -107,6 +113,8 @@ class Config:
             cec_device=raw.get("cec_device", "/dev/cec0"),
             password_file=Path(raw.get("password_file", "/boot/firmware/speler-wachtwoord.txt")),
             setup_port=int(raw.get("setup_port", 8080)),
+            web=bool(raw.get("web", False)),
+            browser=raw.get("browser"),
         )
 
 
@@ -117,13 +125,16 @@ class ApiError(Exception):
 
 
 class Server:
-    def __init__(self, base_url: str):
+    def __init__(self, base_url: str, capabilities: list[str] | None = None):
         self.base_url = base_url
+        self.capabilities = ",".join(capabilities or ["video"])
 
     def _request(self, method: str, path: str, secret: str | None = None, body: dict | None = None, timeout: float = 15):
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base_url + path, data=data, method=method)
         req.add_header("x-agent-version", AGENT_VERSION)
+        # Wat deze speler kan; de server laat webpagina's anders weg of stuurt een momentopname.
+        req.add_header("x-player-capabilities", self.capabilities)
         if data is not None:
             req.add_header("content-type", "application/json")
         if secret:
@@ -185,15 +196,18 @@ def read_json(path: Path) -> dict | None:
 
 
 class Player:
-    def __init__(self, config: Config, mpv: Mpv, cec: Cec):
+    def __init__(self, config: Config, mpv: Mpv, cec: Cec, browser: Browser | None = None):
         self.config = config
         self.mpv = mpv
         self.cec = cec
+        # Alleen op een speler die webpagina's kan tonen.
+        self.browser = browser
+        self.capabilities = ["video", "web"] if browser else ["video"]
         self.clips_dir = config.data_dir / "clips"
         self.state_file = config.data_dir / "state.json"
         self.manifest_file = config.data_dir / "manifest.json"
         self.clips_dir.mkdir(parents=True, exist_ok=True)
-        self.server = Server(config.server_url) if config.server_url else None
+        self.server = Server(config.server_url, self.capabilities) if config.server_url else None
         self.state = read_json(self.state_file) or {}
         self.manifest: dict | None = read_json(self.manifest_file)
         self.playing_version: str | None = None
@@ -255,10 +269,11 @@ class Player:
         if url:
             write_json(self.config.settings_file, {"server_url": url})
             self.config.server_url = url
-            self.server = Server(url)
+            self.server = Server(url, self.capabilities)
             log.info("Nieuw serveradres: %s", url)
         if url or repair:
             self.forget_pairing()
+            self.stop_browser()
             self.mpv.stop()
             self.playing_version = None
             self.last_error = None
@@ -316,6 +331,7 @@ class Player:
         if manifest["state"] == "pending":
             self.manifest = None
             self.manifest_file.unlink(missing_ok=True)
+            self.stop_browser()
             self.mpv.stop()
             self.mpv.configure_clock(False, "top-right")
             self.playing_version = None
@@ -382,6 +398,7 @@ class Player:
             if kind == "screenshot":
                 ok, message = self.take_screenshot()
             elif kind == "clear-cache":
+                self.stop_browser()
                 self.mpv.stop()
                 for f in self.clips_dir.iterdir():
                     f.unlink(missing_ok=True)
@@ -399,6 +416,7 @@ class Player:
                 if kind == "reboot":
                     subprocess.run(REBOOT_COMMAND, capture_output=True, timeout=30, check=True)
                     return
+                self.stop_browser()
                 self.mpv.stop()
                 raise SystemExit(0)  # systemd (Restart=always) start de speler opnieuw
             else:
@@ -422,13 +440,17 @@ class Player:
         """Schermafbeelding van wat mpv toont (met klok en meldingen) als JPEG naar de server."""
         target = self.config.data_dir / "screenshot.jpg"
         target.unlink(missing_ok=True)
-        try:
-            self.mpv.command("screenshot-to-file", str(target), "window", timeout=15)
-        except (RuntimeError, OSError):
-            # Niet elke uitvoer kan het hele venster vastleggen; dan alleen de video.
-            self.mpv.command("screenshot-to-file", str(target), "video", timeout=15)
+        if self.browser and shutil.which("grim"):
+            # In cage: het hele scherm, ook een webpagina die boven mpv staat.
+            subprocess.run(["grim", "-t", "jpeg", "-q", "85", str(target)], capture_output=True, timeout=20, check=False)
         if not target.exists():
-            return False, "mpv maakte geen schermafbeelding"
+            try:
+                self.mpv.command("screenshot-to-file", str(target), "window", timeout=15)
+            except (RuntimeError, OSError):
+                # Niet elke uitvoer kan het hele venster vastleggen; dan alleen de video.
+                self.mpv.command("screenshot-to-file", str(target), "video", timeout=15)
+        if not target.exists():
+            return False, "Er kon geen schermafbeelding worden gemaakt"
         self.server.upload_screenshot(self.state["secret"], target.read_bytes())
         target.unlink(missing_ok=True)
         return True, None
@@ -515,6 +537,23 @@ class Player:
             self.mpv.command("playlist-remove", 0)
             self.remove_first_when_advanced = False
 
+    def sync_web(self) -> None:
+        """Webpagina tonen zolang de momentopname-clip van een webpagina-dia speelt; anders sluiten."""
+        if not self.browser:
+            return
+        page = None
+        if self.manifest and self.tv_on is not False and not self.message:
+            sha = self.current_clip()
+            page = next((c["web"] for c in self.manifest.get("clips", []) if sha and c.get("sha256") == sha and c.get("web")), None)
+        if page:
+            self.browser.show(page["url"], float(page.get("zoom") or 1))
+        else:
+            self.browser.stop()
+
+    def stop_browser(self) -> None:
+        if self.browser:
+            self.browser.stop()
+
     def apply_schedule(self, now: datetime | None = None) -> None:
         m = self.manifest
         if not m:
@@ -583,6 +622,7 @@ class Player:
                     self.poll()
                 self.apply()
                 self.apply_schedule()
+                self.sync_web()
                 self.check_playback()
                 self.mpv_failures = 0
             except (OSError, RuntimeError, TimeoutError, ConnectionError, ValueError) as err:
@@ -593,7 +633,8 @@ class Player:
                     self.restart_mpv("reageert niet meer")
             except Exception:  # noqa: BLE001 - de speler mag nooit stoppen
                 log.exception("Onverwachte fout in de hoofdlus")
-            time.sleep(TICK_SECONDS)
+            # Met webpagina's vaker kijken, zodat de pagina snel na het begin van zijn clip verschijnt.
+            time.sleep(WEB_TICK_SECONDS if self.browser else TICK_SECONDS)
 
 
 def main() -> None:
@@ -606,7 +647,11 @@ def main() -> None:
     config = Config.load(args.config, args.boot_config)
     config.data_dir.mkdir(parents=True, exist_ok=True)
     mpv = Mpv(config.data_dir / "mpv.sock", config.mpv_args, Path(__file__).resolve().parent.parent / "mpv")
-    player = Player(config, mpv, Cec(config.cec_device))
+    exe = find_browser(config.browser)
+    browser = Browser(exe, config.data_dir / "browser") if web_capable(config.web, exe) else None
+    if config.web and not browser:
+        log.warning("Webpagina's staan aan, maar %s; de speler toont alleen video", "Chromium ontbreekt" if not exe else "de speler draait niet in cage")
+    player = Player(config, mpv, Cec(config.cec_device), browser)
     if config.setup_port:
         try:
             SetupServer(player, config.password_file, config.setup_port).start()

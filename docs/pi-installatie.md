@@ -84,6 +84,11 @@ instelpagina. Het staat ook in `speler-wachtwoord.txt` op de SD-kaart.
 
 Geen hotspot nodig? Installeer dan zo: `curl -fsSL https://signage.voorbeeld.nl/install | sudo bash -s -- --no-hotspot`
 
+Live webpagina's tonen (alleen Pi 4/5 met minstens 2 GB, of een mini-pc)? Zet er `--web` achter:
+`curl -fsSL https://signage.voorbeeld.nl/install | sudo bash -s -- --web`. Dat installeert ook Chromium
+en [cage](https://github.com/cage-kiosk/cage); de speler start dan in cage op tty1, zodat mpv en Chromium
+samen het scherm delen. Met `--no-web` gaat het weer uit. Opties kun je combineren.
+
 Start daarna opnieuw op:
 
 ```sh
