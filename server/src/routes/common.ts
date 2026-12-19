@@ -12,7 +12,10 @@ export function send(reply: FastifyReply, req: FastifyRequest, title: string, bo
 }
 
 /** Doorsturen na een formulier (303), met een optionele melding. */
-export const go = (reply: FastifyReply, url: string, msg?: string) => reply.redirect(msg ? `${url}?msg=${encodeURIComponent(msg)}` : url, 303);
+export const go = (reply: FastifyReply, url: string, msg?: string) => {
+  const [path, hash] = url.split("#");
+  return reply.redirect(`${path}${msg ? `?msg=${encodeURIComponent(msg)}` : ""}${hash ? `#${hash}` : ""}`, 303);
+};
 
 /** Onderdelen die alleen een beheerder mag gebruiken; een redacteur werkt alleen aan dia's en media. */
 export const ADMIN_ONLY_PREFIXES = ["/players", "/settings", "/users", "/integrations"];
