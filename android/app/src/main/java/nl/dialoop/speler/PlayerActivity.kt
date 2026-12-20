@@ -179,8 +179,8 @@ class PlayerActivity : Activity(), PlayerUi {
         messageView.visibility = View.GONE
     }
 
-    override fun configureClock(enabled: Boolean, position: String, footerShas: Set<String>, screen: String, timezone: String) {
-        clock.configure(enabled, position, footerShas, screen, timezone)
+    override fun configureClock(enabled: Boolean, position: String, footerShas: Set<String>, screen: String, timezone: String, hiddenShas: Set<String>) {
+        clock.configure(enabled, position, footerShas, screen, timezone, hiddenShas)
     }
 
     override fun setCurrentClip(sha: String?) {

@@ -41,8 +41,8 @@ Gekoppeld:
   "version": "3f2a…",
   "urgent": false,
   "clips": [
-    {"id": "…", "sha256": "…", "durationMs": 10000, "url": "/api/player/clips/<sha256>.mp4", "footer": true},
-    {"id": "…", "sha256": "…", "durationMs": 20000, "url": "/api/player/clips/<sha256>.mp4", "footer": false,
+    {"id": "…", "sha256": "…", "durationMs": 10000, "url": "/api/player/clips/<sha256>.mp4", "footer": true, "clock": true},
+    {"id": "…", "sha256": "…", "durationMs": 20000, "url": "/api/player/clips/<sha256>.mp4", "footer": false, "clock": false,
      "web": {"url": "https://app.powerbi.com/view?r=…", "zoom": 1.25}}
   ],
   "clock": {"enabled": true, "position": "footer"},
@@ -58,9 +58,13 @@ Gekoppeld:
   `urgent` true is (spoedmelding) of net false werd: schakel dan meteen om.
 - `schedule`: tussen `on` en `off` op de genoemde dagen (1 = maandag) hoort de tv aan te staan; daarbuiten
   in standby. `null` = altijd aan. Tijden in `timezone`.
-- `clock`: toon een klok als `enabled`. `position` is een hoek (`top-left`, `top-right`, `bottom-left`,
-  `bottom-right`) of `footer`: midden in de blauwe balk onderin de dia (1920x1080: balk van y 960 tot 1080),
-  wit zonder rand. Dat geldt voor clips met `"footer": true`; op een clip zonder balk staat de klok rechtsonder.
+- `clock`: toon een klok als `enabled` (ingesteld bij de presentatie, per speler uit te zetten). `position`
+  is een hoek (`top-left`, `top-right`, `bottom-left`, `bottom-right`) of `footer`: midden in de blauwe balk
+  onderin de dia (1920x1080: balk van y 960 tot 1080), wit zonder rand. Dat geldt voor clips met
+  `"footer": true`; op een clip zonder balk staat de klok rechtsonder. Een hoek onderin staat op een clip
+  met `"footer": true` 120 px hoger, net boven de balk.
+- `clips[].clock`: `false` als de klok op die dia uit staat; teken hem dan niet zolang die clip speelt.
+  Ontbreekt het veld (oudere server), dan staat de klok op elke clip.
 - `screen`: `liggend`, `staand-rechtsom` (tv een kwartslag rechtsom gedraaid) of `staand-linksom`. De clips
   zijn altijd 1920x1080; bij een staand scherm staat de staande dia (1080x1920) er al gedraaid in, zodat de
   speler niets hoeft te draaien. Wat de speler zelf over het beeld tekent (zoals de klok) draait hij mee:

@@ -28,8 +28,8 @@ type PlayerRow = {
   pairing_expires_at: Date | null;
   name: string | null;
   presentation_id: string | null;
+  /** false: dit scherm toont nooit een klok; anders zoals de presentatie. */
   clock_enabled: boolean;
-  clock_position: string;
   schedule: unknown;
   command: { id: string; type: PlayerCommand } | null;
   capabilities: string[];
@@ -121,13 +121,16 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
       return { state: "pending", pairingCode: code, agent: await agentInfo() };
     }
 
-    let clips: Array<{ id: string; sha256: string; durationMs: number; url: string; footer: boolean; web?: { url: string; zoom: number } }> = [];
+    let clips: Array<{ id: string; sha256: string; durationMs: number; url: string; footer: boolean; clock: boolean; web?: { url: string; zoom: number } }> = [];
     let urgent = false;
     let screen = "liggend";
+    // Klok: aan en plek per presentatie; per speler kan hij uit (players.clock_enabled = false).
+    let clock = { enabled: false, position: "footer" };
     if (player.presentation_id) {
       const list = await currentPlaylist(db, player.presentation_id, player.org_id, config.timezone);
       urgent = list.urgent !== null;
       screen = list.orientation;
+      clock = { enabled: list.clock.enabled && player.clock_enabled, position: list.clock.position };
       clips = list.slides.flatMap((s) => {
         // Webpagina: live op een speler met browser (de clip met de momentopname loopt eronder en
         // bepaalt hoe lang hij blijft staan), anders de momentopname, of overslaan.
@@ -140,18 +143,19 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
             durationMs: s.clip_duration_ms!,
             url: `/api/player/clips/${s.clip_sha}.mp4`,
             footer: s.footer,
+            // false: op deze dia staat de klok uit.
+            clock: s.show_clock,
             ...(mode === "live" ? { web: { url: s.web!.url, zoom: s.web!.zoom } } : {}),
           },
         ];
       });
     }
-    const clock = { enabled: player.clock_enabled, position: player.clock_position };
     const schedule = player.schedule ?? null;
     return {
       state: "active",
       name: player.name,
       timezone: config.timezone,
-      version: manifestVersion({ clips: clips.map((c) => [c.sha256, c.footer, c.web ?? null]), clock, schedule, urgent, screen }),
+      version: manifestVersion({ clips: clips.map((c) => [c.sha256, c.footer, c.clock, c.web ?? null]), clock, schedule, urgent, screen }),
       // Bij een spoedmelding schakelt de speler meteen om, zonder de huidige clip af te spelen.
       urgent,
       // Spelersoftware op deze server; wijkt de versie af, dan werkt de speler zichzelf bij.

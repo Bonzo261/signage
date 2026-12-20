@@ -59,6 +59,14 @@ class ClockSpecTest {
     }
 
     @Test
+    fun hoekOnderinStaatBovenDeBalk() {
+        assertEquals(1048f - 120f, clockSpec("bottom-left", "liggend", inBar = true).y)
+        assertEquals(1048f, clockSpec("bottom-left", "liggend", inBar = false).y)
+        // Bovenin verandert niets door de balk.
+        assertEquals(32f, clockSpec("top-right", "liggend", inBar = true).y)
+    }
+
+    @Test
     fun staandRechtsomDraaitMee() {
         // Punt (x, y) op de staande dia wordt (y, 1080 - x); tekst 90 graden linksom.
         val s = clockSpec("footer", "staand-rechtsom", inBar = true)
@@ -83,7 +91,7 @@ class ManifestTest {
         val m = Manifest.parse(
             """
             {"state":"active","name":"Tv ingang","timezone":"Europe/Amsterdam","version":"v1","urgent":false,
-             "clips":[{"id":"a","sha256":"aa","durationMs":10000,"url":"/api/player/clips/aa.mp4","footer":true},
+             "clips":[{"id":"a","sha256":"aa","durationMs":10000,"url":"/api/player/clips/aa.mp4","footer":true,"clock":false},
                       {"id":"b","sha256":"bb","durationMs":20000,"url":"/api/player/clips/bb.mp4","footer":false,
                        "web":{"url":"https://example.org/","zoom":1.25}}],
              "clock":{"enabled":true,"position":"footer"},
@@ -94,6 +102,9 @@ class ManifestTest {
         assertTrue(m.active)
         assertEquals(2, m.clips.size)
         assertNull(m.clips[0].web)
+        // Klok uit op deze dia; ontbreekt "clock", dan aan.
+        assertFalse(m.clips[0].clock)
+        assertTrue(m.clips[1].clock)
         assertEquals(WebPage("https://example.org/", 1.25), m.clips[1].web)
         assertTrue(m.clockEnabled)
         assertEquals("footer", m.clockPosition)
