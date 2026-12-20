@@ -30,6 +30,7 @@ import { userRoutes } from "./users.js";
 import { integrationRoutes } from "./integrations.js";
 import { billingRoutes } from "./billing.js";
 import { backupRoutes } from "./backup.js";
+import { openCommentCounts, shareAdminRoutes, shareSections } from "./share.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -184,6 +185,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   await backupRoutes(app, { db });
   await integrationRoutes(app, { db });
   await menuRoutes(app, { db });
+  await shareAdminRoutes(app, { db });
 
   const setSessionCookie = (reply: FastifyReply, token: string) =>
     reply.setCookie(SESSION_COOKIE, token, { path: "/", httpOnly: true, sameSite: "lax", secure: config.secureCookies, maxAge: 30 * 86400 });
@@ -345,6 +347,9 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       : { rows: [] };
     // Schermen met deze presentatie waar de klok uit staat (bij Spelers).
     const { rows: noClock } = await db.query("SELECT name FROM players WHERE presentation_id = $1 AND org_id = $2 AND NOT clock_enabled ORDER BY name", [pres.id, pres.org_id]);
+    // Deellinks en opmerkingen van kijkers.
+    const review = await shareSections(db, req, pres.id);
+    const openComments = await openCommentCounts(db, pres.id, pres.org_id);
     const webNote = (s: Record<string, any>) => {
       const web = webSlide(s.template, s.fields);
       if (!web) return "";
@@ -364,6 +369,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       pres.name,
       html`<p><a href="/presentations">← Presentaties</a></p><h1>${pres.name}</h1>
       <p class="row"><a class="btn" href="/presentations/${pres.id}/play" target="_blank">Voorbeeld afspelen</a>
+        <a class="btn secondary" href="#delen">Delen voor review</a>
         <a class="btn secondary" href="/presentations/${pres.id}/export.json">Exporteren</a></p>
       ${busy ? html`<p class="muted">Dia's worden gemaakt; deze pagina ververst vanzelf.</p>` : ""}
       ${urgent
@@ -376,6 +382,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         (s, i) => html`<div class="card row slide ${s.enabled ? "" : "off"}">
           <a href="/slides/${s.id}"><img class="thumb" src="/slides/${s.id}/preview.png?v=${s.render_hash ?? "none"}" alt=""></a>
           <div class="grow"><a href="/slides/${s.id}"><strong>${s.label}</strong></a> ${slideState(s, today)}
+            ${openComments.get(s.id) ? html` <a class="badge warn" href="#opmerkingen">${openComments.get(s.id) === 1 ? "1 opmerking" : `${openComments.get(s.id)} opmerkingen`}</a>` : ""}
             <div class="muted">${getTemplate(s.template).label} · ${s.duration_s ?? (getTemplate(s.template).video || (getTemplate(s.template).videoFrame && s.fields.video) ? (s.clip_duration_ms ? Math.round(s.clip_duration_ms / 1000) : "?") : pres.default_duration_s)} s
             ${s.show_from || s.show_until ? html` · tonen ${s.show_from ? html`vanaf ${s.show_from} ` : ""}${s.show_until ? html`t/m ${s.show_until}` : ""}` : ""}
             ${s.show_days?.length ? html` · alleen ${s.show_days.map((d: number) => DAY_NAMES[d - 1]).join(", ")}` : ""}
@@ -388,6 +395,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <form class="inline" method="post" action="/slides/${s.id}/move"><input type="hidden" name="dir" value="down"><button class="secondary" type="submit" ${i === slides.length - 1 ? raw("disabled") : ""} aria-label="Omlaag">↓</button></form>
         </div>`,
       )}
+      ${review.comments}
       <h2>Klok</h2>
       <form class="card" method="post" action="/presentations/${pres.id}/clock">
         <label><input type="checkbox" name="clock_enabled" value="1" ${pres.clock_enabled ? raw("checked") : ""}> Klok tonen op alle dia's</label>
@@ -404,6 +412,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         <div class="row"><div class="grow"><label for="us">Dia</label><select id="us" name="slide_id">${slides.map((s) => html`<option value="${s.id}" ${s.id === pres.urgent_slide_id ? raw("selected") : ""}>${s.label}</option>`)}</select></div>
           <div><label for="uf">Hoe lang</label><select id="uf" name="for"><option value="1h">1 uur</option><option value="3h">3 uur</option><option value="today" selected>Rest van vandaag</option><option value="manual">Tot ik hem stop</option></select></div></div>
         <p><button type="submit" ${slides.length ? "" : raw("disabled")}>Spoedmelding tonen</button></p></form>
+      ${review.shares}
       <h2>Dia toevoegen</h2>
       <form class="card" method="post" action="/presentations/${pres.id}/slides">
         <label for="template">Soort dia</label><select id="template" name="template">${Object.values(templates).map((t) => html`<option value="${t.id}">${t.label}: ${t.description}</option>`)}</select>

@@ -12,6 +12,13 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
 
 - De Android-speler is te downloaden vanaf je eigen Dialoop-server: open `https://<jouw-server>/apk` in de
   browser van het apparaat of in de app *Downloader*. De server-image bevat steeds de APK van dezelfde versie.
+- **Delen voor review**: bij een presentatie maak je een deellink (`/bekijk/<code>`) waarmee iemand de
+  presentatie in de browser bekijkt zoals op de tv, zonder in te loggen en zonder speler. Kies hoe lang de
+  link geldig is (1, 7 of 30 dagen of tot je hem intrekt) en of de kijker ook dia's ziet die uit staan.
+  De kijker kan per dia een opmerking achterlaten; die staan bij de presentatie onder *Opmerkingen van
+  kijkers*, met een teller bij de dia en een knop *Afgehandeld*. Links zijn in te trekken.
+- **Voorbeeld afspelen** heeft nu knoppen voor vorige dia, pauze en volgende dia (ook met de pijltjestoetsen
+  en de spatiebalk), en video's spelen nu ook in Safari op iPhone en iPad.
 
 ## [0.4.0] - 2026-12-20
 
