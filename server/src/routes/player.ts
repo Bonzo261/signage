@@ -30,6 +30,8 @@ type PlayerRow = {
   presentation_id: string | null;
   /** false: dit scherm toont nooit een klok; anders zoals de presentatie. */
   clock_enabled: boolean;
+  /** Stand van het apparaat: auto (standsensor), normaal of omgekeerd (op z'n kop). */
+  rotation: string;
   schedule: unknown;
   command: { id: string; type: PlayerCommand } | null;
   capabilities: string[];
@@ -151,11 +153,12 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
       });
     }
     const schedule = player.schedule ?? null;
+    const rotation = player.rotation ?? "auto";
     return {
       state: "active",
       name: player.name,
       timezone: config.timezone,
-      version: manifestVersion({ clips: clips.map((c) => [c.sha256, c.footer, c.clock, c.web ?? null]), clock, schedule, urgent, screen }),
+      version: manifestVersion({ clips: clips.map((c) => [c.sha256, c.footer, c.clock, c.web ?? null]), clock, schedule, urgent, screen, rotation }),
       // Bij een spoedmelding schakelt de speler meteen om, zonder de huidige clip af te spelen.
       urgent,
       // Spelersoftware op deze server; wijkt de versie af, dan werkt de speler zichzelf bij.
@@ -165,6 +168,8 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
       schedule,
       // Staand scherm: de clips zijn al gedraaid; de speler draait alleen de klok mee.
       screen,
+      // Stand van het apparaat (Android-speler): auto, normaal of omgekeerd.
+      rotation,
       // Opdracht van de beheerder (herstarten, schermafbeelding, enz.); niet in `version`.
       command: player.command ? { id: player.command.id, type: player.command.type } : null,
     };

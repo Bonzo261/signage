@@ -96,7 +96,7 @@ class ManifestTest {
                        "web":{"url":"https://example.org/","zoom":1.25}}],
              "clock":{"enabled":true,"position":"footer"},
              "schedule":{"on":"07:00","off":"21:30","days":[1,2,3]},
-             "screen":"staand-rechtsom","command":{"id":"c1","type":"screenshot"},"agent":{}}
+             "screen":"staand-rechtsom","rotation":"omgekeerd","command":{"id":"c1","type":"screenshot"},"agent":{}}
             """.trimIndent(),
         )
         assertTrue(m.active)
@@ -110,6 +110,7 @@ class ManifestTest {
         assertEquals("footer", m.clockPosition)
         assertEquals(setOf(1, 2, 3), m.schedule?.days)
         assertEquals("staand-rechtsom", m.screen)
+        assertEquals("omgekeerd", m.rotation)
         assertEquals(Command("c1", "screenshot"), m.command)
     }
 
@@ -118,6 +119,7 @@ class ManifestTest {
         val m = Manifest.parse("""{"state":"pending","pairingCode":"ABC234","agent":{}}""")
         assertFalse(m.active)
         assertEquals("ABC234", m.pairingCode)
+        assertEquals("auto", m.rotation)
         assertTrue(m.clips.isEmpty())
         assertNull(m.schedule)
         assertNull(m.command)

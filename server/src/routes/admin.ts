@@ -56,6 +56,13 @@ const ORIENTATIONS: Array<[string, string]> = [
   ["staand-linksom", "Staand: tv een kwartslag linksom gedraaid"],
 ];
 
+/** Stand van het apparaat per speler (zie migratie 016); alleen de Android-speler doet hier iets mee. */
+const ROTATIONS: Array<[string, string]> = [
+  ["auto", "Automatisch (volgens de standsensor)"],
+  ["normaal", "Liggend"],
+  ["omgekeerd", "Liggend, op z'n kop (180 graden gedraaid)"],
+];
+
 /**
  * Werkt het voorbeeld bij terwijl je typt of iets kiest, zonder op te slaan: het formulier gaat
  * (na een korte pauze) naar data-live-url, en het plaatje dat terugkomt vervangt het voorbeeld.
@@ -1036,6 +1043,10 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
             <div class="grow"><label>Presentatie</label><select name="presentation_id">${presOptions(pl.presentation_id)}</select></div></div>
           <label><input type="checkbox" name="clock_enabled" value="1" ${pl.clock_enabled ? raw("checked") : ""}> Klok tonen zoals ingesteld bij de presentatie</label>
           <div class="help">Of de klok aan staat en waar hij komt, stel je in bij de presentatie (onder Klok). Haal dit vinkje weg als dit scherm nooit een klok mag tonen.</div>
+          <label>Beeld draaien</label><select name="rotation">${ROTATIONS.map(
+            ([v, l]) => html`<option value="${v}" ${v === (pl.rotation ?? "auto") ? raw("selected") : ""}>${l}</option>`,
+          )}</select>
+          <div class="help">Voor de Android-speler. Staat het beeld op z'n kop, kies dan een andere stand. Een staand scherm stel je in bij de presentatie.</div>
           <label><input type="checkbox" name="schedule_enabled" value="1" ${sch ? raw("checked") : ""}> Tv automatisch aan en uit (via HDMI-CEC)</label>
           <div class="row"><div><label>Aan om</label><input type="time" name="on" value="${sch?.on ?? "07:00"}"></div><div><label>Uit om</label><input type="time" name="off" value="${sch?.off ?? "21:00"}"></div>
             <div><label>Dagen</label>${DAY_NAMES.map((d, i) => html`<label style="display:inline;font-weight:400;margin-right:8px"><input type="checkbox" name="days" value="${i + 1}" ${!sch || sch.days.includes(i + 1) ? raw("checked") : ""}> ${d}</label>`)}</div></div>
@@ -1130,6 +1141,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         presentation_id: z.preprocess((v) => (v === "" ? null : v), uuid.nullable()),
         on: time,
         off: time,
+        rotation: z.enum(ROTATIONS.map(([v]) => v) as [string, ...string[]]).default("auto"),
       })
       .safeParse(b);
     if (!parsed.success) return go(reply, "/players", "Controleer de velden van de speler.");
@@ -1141,8 +1153,8 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const days = ([] as string[]).concat(b.days ?? []).map(Number).filter((d) => d >= 1 && d <= 7);
     const schedule = b.schedule_enabled === "1" ? { on: parsed.data.on, off: parsed.data.off, days: [...new Set(days)].sort() } : null;
     const { rowCount } = await db.query(
-      "UPDATE players SET name = $3, presentation_id = $4, clock_enabled = $5, schedule = $6 WHERE id = $1 AND org_id = $2",
-      [req.params.id, orgId, parsed.data.name, parsed.data.presentation_id, b.clock_enabled === "1", schedule],
+      "UPDATE players SET name = $3, presentation_id = $4, clock_enabled = $5, schedule = $6, rotation = $7 WHERE id = $1 AND org_id = $2",
+      [req.params.id, orgId, parsed.data.name, parsed.data.presentation_id, b.clock_enabled === "1", schedule, parsed.data.rotation],
     );
     if (!rowCount) return reply.code(404).send("Niet gevonden");
     return go(reply, "/players", "Opgeslagen.");

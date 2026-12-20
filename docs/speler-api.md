@@ -48,6 +48,7 @@ Gekoppeld:
   "clock": {"enabled": true, "position": "footer"},
   "schedule": {"on": "07:00", "off": "21:30", "days": [1, 2, 3, 4, 5, 6, 7]},
   "screen": "liggend",
+  "rotation": "auto",
   "command": null,
   "agent": {"version": "…", "sha256": "…", "url": "/install/player.tar.gz"}
 }
@@ -71,6 +72,9 @@ Gekoppeld:
   bij `staand-rechtsom` wordt punt (x, y) op de staande dia punt (y, 1080 - x) op het scherm, tekst 90°
   linksom; bij `staand-linksom` punt (1920 - y, x), tekst 90° rechtsom. De klok in de balk staat bij een
   staand scherm rechts in de balk (x 955, y 1860 op de staande dia).
+- `rotation`: stand van het apparaat, in te stellen per speler bij Spelers: `auto` (liggend, de goede kant
+  boven volgens de standsensor), `normaal` (vast liggend) of `omgekeerd` (liggend, 180° gedraaid). Alleen de
+  Android-speler doet hier iets mee; een speler die het veld niet kent, laat het beeld zoals het is.
 - `web` (alleen bij een speler die webpagina's kan tonen): toon deze pagina live over het hele scherm
   zolang deze clip speelt, met `zoom` als schaal (1 = 100%). De clip zelf is een momentopname van de
   pagina; speel hem gewoon af, dan bepaalt hij hoe lang de pagina blijft staan en is er iets te zien

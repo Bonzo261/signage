@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
@@ -83,6 +84,13 @@ object Kiosk {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val info = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
         return info?.activityInfo?.packageName == context.packageName
+    }
+
+    /** Schermstand bij de instelling van de speler (manifest `rotation`): altijd liggend. */
+    fun orientation(rotation: String?) = when (rotation) {
+        "normaal" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        "omgekeerd" -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+        else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
     fun canDrawOverlays(context: Context) = Settings.canDrawOverlays(context)

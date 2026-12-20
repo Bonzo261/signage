@@ -133,6 +133,20 @@ describe("van aanmelden tot afspelen", () => {
     page = await app.inject({ method: "GET", url: `/presentations/${pres[0].id}`, headers: { cookie } });
     expect(page.body).toContain("Klok uitgezet op Tv ingang");
 
+    // Beeld draaien per speler: komt als rotation in het manifest en verandert de versie.
+    m = await manifest(player.secret);
+    expect(m.json().rotation).toBe("auto");
+    const version3 = m.json().version;
+    await post(app, cookie, `/players/${player.playerId}`, { name: "Tv ingang", presentation_id: pres[0].id, on: "07:30", off: "21:00", rotation: "omgekeerd" });
+    m = await manifest(player.secret);
+    expect(m.json().rotation).toBe("omgekeerd");
+    expect(m.json().version).not.toBe(version3);
+    page = await app.inject({ method: "GET", url: "/players", headers: { cookie } });
+    expect(page.body).toContain("Beeld draaien");
+    // Onbekende stand: niet opgeslagen.
+    await post(app, cookie, `/players/${player.playerId}`, { name: "Tv ingang", presentation_id: pres[0].id, on: "07:30", off: "21:00", rotation: "schuin" });
+    expect((await manifest(player.secret)).json().rotation).toBe("omgekeerd");
+
     // Ongeldige plek: de oude blijft staan.
     await post(app, cookie, `/presentations/${pres[0].id}/clock`, { clock_enabled: "1", clock_position: "midden" });
     expect((await db.query("SELECT clock_position FROM presentations WHERE id = $1", [pres[0].id])).rows[0].clock_position).toBe("bottom-left");
