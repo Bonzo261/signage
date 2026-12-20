@@ -56,6 +56,11 @@ header nav{display:flex;gap:4px;flex-wrap:wrap;align-items:center}header nav.mai
 .me .menu .who{font-size:13px;color:var(--muted);padding:6px 12px 4px}.me .menu hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
 .me .menu a,.me .menu button{display:block;width:100%;text-align:left;padding:8px 12px;border-radius:6px;border:0;background:none;color:var(--ink);font:inherit;font-weight:600;text-decoration:none}
 .me .menu a:hover,.me .menu button:hover,.me .menu a[aria-current=page]{background:var(--soft);color:var(--navy)}
+@media(max-width:700px){header{gap:8px 12px;padding:10px 14px}header .brand span{font-size:20px}
+header .org,header .org-pick select{max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.me{order:2;margin-left:auto}header nav.main{order:3;width:100%;margin-right:0}
+.me .menu{min-width:0;width:min(260px,calc(100vw - 28px))}.me .menu .who{overflow-wrap:anywhere}}
+@media(max-width:480px){.me .nm{display:none}.me summary{padding-right:10px}}
 .subnav{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:-8px 0 20px}.subnav a{padding:8px 14px;font-weight:600;color:var(--muted);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}
 .subnav a:hover{color:var(--navy)}.subnav a[aria-current=page]{color:var(--navy);border-bottom-color:var(--coral)}
 header nav a{color:var(--ink);text-decoration:none;font-weight:600;padding:8px 10px;border-radius:8px;border-bottom:2px solid transparent}
@@ -144,7 +149,7 @@ const initials = (name: string) =>
 /** Menu onder je naam rechtsboven: account, handleiding, uitloggen en (voor de platformbeheerder) platformbeheer. */
 function personMenu(user: SessionUser, path: string): Raw {
   const role = user.platformAdmin ? "Platformbeheerder" : user.role === "admin" ? "Beheerder" : "Redacteur";
-  return html`<details class="me"><summary aria-label="Menu van ${user.name}"><span class="av" aria-hidden="true">${initials(user.name)}</span>${user.name.split(/\s+/)[0]}</summary>
+  return html`<details class="me"><summary aria-label="Menu van ${user.name}"><span class="av" aria-hidden="true">${initials(user.name)}</span><span class="nm">${user.name.split(/\s+/)[0]}</span></summary>
     <div class="menu"><div class="who">${user.email} · ${role}</div>
       ${user.platformAdmin ? html`${navLink("/platform", "Platformbeheer", path, !!currentTab(SECTIONS.platform, path))}<hr>` : ""}
       ${navLink("/account", "Account", path)}${navLink("/handleiding", "Handleiding", path)}<hr>
