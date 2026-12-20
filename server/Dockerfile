@@ -1,7 +1,11 @@
 # Bouwen vanuit de hoofdmap van de repo: docker build -f server/Dockerfile .
 FROM node:22-bookworm-slim
 # Chromium maakt momentopnamen van webpagina-dia's (voor spelers zonder browser).
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates chromium fonts-liberation fonts-noto-color-emoji && rm -rf /var/lib/apt/lists/*
+# pg_dump (versie 16, net als de database in docker-compose.yml) maakt de backups; die komt uit de PostgreSQL-repository.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates chromium fonts-liberation fonts-noto-color-emoji postgresql-common \
+ && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+ && apt-get install -y --no-install-recommends postgresql-client-16 \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY server/package.json server/package-lock.json ./
 RUN npm ci --omit=dev
