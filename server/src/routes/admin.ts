@@ -10,7 +10,7 @@ import { createOrganization } from "../orgs.js";
 import { normalizePairingCode } from "../pairing.js";
 import { todayIn } from "../playlist.js";
 import { MAX_VIDEO_BYTES, storeUpload } from "../media.js";
-import { mediaPath, previewPath, screenshotPath } from "../storage.js";
+import { clipPath, mediaPath, previewPath, screenshotPath } from "../storage.js";
 import { mailConfigured, parseEmails, sendMail } from "../mail.js";
 import { PLAYER_COMMANDS, type PlayerCommand } from "./player.js";
 import { STYLE_FIELDS, getTemplate, isStyleField, pick, resolveFields, templates, type FieldDef, type FieldGroup, type LiveData } from "../templates.js";
@@ -153,6 +153,11 @@ function fieldInput(f: FieldDef, value: string, media: MediaOption[], inherit: s
             : html`<textarea id="${id}" name="${id}">${value}</textarea>`;
   const cond = f.showIf ? raw(` data-show-field="f_${f.showIf.field}" data-show-values="${f.showIf.values.join(",")}"`) : "";
   return html`<div class="field"${cond}><label for="${id}">${f.label}</label>${input}${f.help ? html`<div class="help">${f.help}</div>` : ""}</div>`;
+}
+
+/** Knop om een dia te verwijderen, met een bevestiging die de naam van de dia noemt. */
+function deleteSlideForm(s: { id: string; label: string }, text = "Verwijderen") {
+  return html`<form class="inline" method="post" action="/slides/${s.id}/delete" data-confirm="Dia “${s.label}” verwijderen? Dit kun je niet ongedaan maken. Wil je hem alleen tijdelijk van het scherm halen, zet hem dan uit." onsubmit="return confirm(this.dataset.confirm)"><button class="danger" type="submit">${text}</button></form>`;
 }
 
 function slideState(s: { enabled: boolean; show_from: string | null; show_until: string | null; render_status: string }, today: string) {
@@ -393,6 +398,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <form class="inline" method="post" action="/slides/${s.id}/toggle"><button class="secondary" type="submit">${s.enabled ? "Uitzetten" : "Aanzetten"}</button></form>
           <form class="inline" method="post" action="/slides/${s.id}/move"><input type="hidden" name="dir" value="up"><button class="secondary" type="submit" ${i === 0 ? raw("disabled") : ""} aria-label="Omhoog">↑</button></form>
           <form class="inline" method="post" action="/slides/${s.id}/move"><input type="hidden" name="dir" value="down"><button class="secondary" type="submit" ${i === slides.length - 1 ? raw("disabled") : ""} aria-label="Omlaag">↓</button></form>
+          ${deleteSlideForm(s)}
         </div>`,
       )}
       ${review.comments}
@@ -654,7 +660,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <div class="muted" id="live-note">${s.render_status === "done" ? (s.render_error ? html`Let op: ${s.render_error}` : getTemplate(s.template).feed ? `Zo staat de dia nu op de tv. ${{ weather: "Het weer", agenda: "De agenda", web: "De momentopname", news: "Het nieuws", menu: "De menukaart" }[getTemplate(s.template).feed!]} ${getTemplate(s.template).feed === "menu" ? "wordt bijgewerkt zodra je hem wijzigt" : "ververst vanzelf"}.` : "Zo staat de dia nu op de tv. Wijzigingen zie je hier direct.") : s.render_status === "error" ? html`Fout: ${s.render_error}` : "De versie voor de tv wordt gemaakt…"}</div></div>
       </div>
       <p class="row"><form class="inline" method="post" action="/slides/${s.id}/duplicate"><button class="secondary" type="submit">Dupliceren</button></form>
-        <form class="inline" method="post" action="/slides/${s.id}/delete" onsubmit="return confirm('Dia verwijderen?')"><button class="danger" type="submit">Dia verwijderen</button></form></p>`,
+        ${deleteSlideForm(s, "Dia verwijderen")}</p>`,
     );
   });
 
@@ -769,9 +775,25 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   app.post<{ Params: { id: string } }>("/slides/:id/delete", async (req, reply) => {
     const s = await loadSlide(req, req.params.id);
     if (!s) return reply.code(404).send("Niet gevonden");
-    await db.query("DELETE FROM slides WHERE id = $1", [s.id]);
-    fs.rm(previewPath(s.id), { force: true }, () => {});
-    return go(reply, `/presentations/${s.presentation_id}`, "Dia verwijderd.");
+    const client = await db.connect();
+    let clipUnused = false;
+    try {
+      await client.query("BEGIN");
+      // Open opmerkingen van kijkers over deze dia gelden als afgehandeld; ze blijven bewaard met "Dia verwijderd".
+      await client.query("UPDATE share_comments SET resolved_at = now() WHERE slide_id = $1 AND resolved_at IS NULL", [s.id]);
+      await client.query("DELETE FROM slides WHERE id = $1", [s.id]);
+      if (s.clip_sha) clipUnused = !(await client.query("SELECT 1 FROM slides WHERE clip_sha = $1 LIMIT 1", [s.clip_sha])).rowCount;
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+    await fs.promises.rm(previewPath(s.id), { force: true }).catch(() => {});
+    // Het filmpje is gedeeld tussen dia's met precies dezelfde inhoud; alleen weggooien als geen dia het meer gebruikt.
+    if (clipUnused) await fs.promises.rm(clipPath(s.clip_sha), { force: true }).catch(() => {});
+    return go(reply, `/presentations/${s.presentation_id}`, `Dia "${s.label}" verwijderd.`);
   });
 
   app.get<{ Params: { id: string } }>("/slides/:id/preview.png", async (req, reply) => {

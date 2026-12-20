@@ -168,6 +168,10 @@ Handig om te weten:
 - **Volgorde**: met de pijltjes ↑ en ↓ in de lijst zet je een dia eerder of later.
 - **Aan of uit**: met **Aanzetten** of **Uitzetten** in de lijst haal je een dia van het scherm zonder hem
   te verwijderen. Dat gaat direct; er hoeft niets opnieuw gemaakt te worden.
+- **Verwijderen**: met **Verwijderen** in de lijst (of **Dia verwijderen** onder in de editor) gooi je een
+  dia weg, ook een van de voorbeelddia's. Je moet het eerst bevestigen, want het kan niet ongedaan worden
+  gemaakt. Twijfel je, zet de dia dan uit. Opmerkingen van kijkers over die dia blijven bewaard onder
+  *Afgehandeld*, met *Dia verwijderd* erbij.
 - **Duur**: hoe lang een dia in beeld blijft, stel je per dia in bij **Duur in seconden**. Leeg laten
   betekent de standaardduur van de presentatie (onderaan de presentatie, bij **Instellingen**).
 - **Dupliceren**: maakt een kopie die uit staat. Handig voor een variant, bijvoorbeeld een andere tekst
