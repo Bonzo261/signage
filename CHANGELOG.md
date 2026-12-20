@@ -3,24 +3,16 @@
 Alle noemenswaardige wijzigingen in Dialoop staan hier, de nieuwste bovenaan. Versienummers volgen
 [semantic versioning](https://semver.org/lang/nl/). Een versie uitbrengen: zet het nummer in
 `server/package.json` en `player/signage_player/__init__.py`, vul dit bestand aan en push een git-tag
-(`git tag v0.3.0 && git push --tags`, zonder punt na de v), of maak een release op GitHub. GitHub Actions
-maakt dan de server-image `:0.3.0` en `:0.3`, en zet bij een release de Android-APK erbij.
+(`git tag v0.4.0 && git push --tags`, zonder punt na de v), of maak een release op GitHub. GitHub Actions
+maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-APK erbij.
 
 ## [Nog niet uitgebracht]
 
-### Nieuw
+## [0.4.0] - 2026-12-20
 
-- **Automatische backups** bij Platformbeheer > Backups: elke dag of week een volledige backup (hele
-  database plus alle foto's, video's en lettertypen) naar S3-compatibele opslag (Backblaze B2, Wasabi,
-  Hetzner, Amazon S3, ...), WebDAV (Nextcloud, Stack, NAS) of een gekoppelde map. Optioneel versleuteld met
-  een wachtwoord (te ontsleutelen met `openssl`), oude backups worden opgeruimd, verbinding testen, mail
-  als een automatische backup mislukt, *Nu een backup maken* en *Backup downloaden*. **Terugzetten** vanuit
-  dezelfde pagina: kies een backup op de opslag of upload een bestand, bevestig met TERUGZETTEN en het
-  wachtwoord. De server maakt eerst een backup van de huidige stand, zet de database in één transactie terug,
-  daarna de media, en maakt alle dia's opnieuw. Terugzetten op een nieuwe server staat in de handleiding.
-- **Backup van een organisatie** bij Instellingen > Backup: de beheerder downloadt alle presentaties,
-  dia's, huisstijl, menukaart en media (ook video's) als één bestand, en zet dat terug als nieuwe
-  presentaties, eventueel met huisstijl en menukaart.
+**Let op:** de Raspberry Pi-speler en de Android-speler zijn nog steeds niet op echte hardware getest.
+
+### Nieuw
 
 - **Menukaart voor horeca**: één prijslijst per organisatie (categorieën, producten, omschrijving, label,
   één tot drie prijzen per product zoals klein/groot) bij **Menukaart** in het menu bovenin, voor
@@ -28,21 +20,42 @@ maakt dan de server-image `:0.3.0` en `:0.3`, en zet bij een release de Android-
   Nieuwe dia **Menukaart** die de gekozen categorieën in de huisstijl toont, liggend en staand, en zelf het
   aantal kolommen en de lettergrootte kiest. Wijzigt de menukaart, dan worden alle menudia's binnen een
   minuut bijgewerkt. Menu's per tijdstip met de bestaande planning per dia. API: `GET /api/v1/menu` en
-  `POST /api/v1/menu/items/<id>` (uitverkocht, verborgen, prijs) voor kassasystemen.
-
+  `POST /api/v1/menu/items/<id>` (uitverkocht, verborgen, prijs) voor kassasystemen. (#30)
 - **Startsjablonen per branche**: bij aanmelden en in Platformbeheer kies je een branche (algemeen,
   zwemschool, friettent of cafetaria, restaurant, school, sportschool of wachtkamer huisarts). De nieuwe
   organisatie krijgt een complete presentatie met voorbeelddia's, een passende huisstijl (kleuren,
   lettertypen, opmaak) en bij horeca, school en sportschool een gevulde menukaart. De naam van de
   organisatie staat al in de teksten; de restaurantkaarten zijn op tijd gepland. Een bestaande organisatie
-  kan een branche als extra presentatie toevoegen bij **Presentaties**. Zonder keuze krijgt een nieuwe
-  organisatie de vier algemene dia's in plaats van de vier zwemschooldia's van eerst.
+  kan een branche als extra presentatie toevoegen bij **Presentaties**. (#31)
+- **Automatische backups** bij Platformbeheer > Backups: elke dag of week een volledige backup (hele
+  database plus alle foto's, video's en lettertypen) naar S3-compatibele opslag (Backblaze B2, Wasabi,
+  Hetzner, Amazon S3, ...), WebDAV (Nextcloud, Stack, NAS) of een gekoppelde map. Optioneel versleuteld met
+  een wachtwoord (te ontsleutelen met `openssl`), oude backups worden opgeruimd, verbinding testen, mail
+  als een automatische backup mislukt, *Nu een backup maken* en *Backup downloaden*. (#32)
+- **Volledige backup terugzetten** vanuit dezelfde pagina: kies een backup op de opslag of upload een
+  bestand, bevestig met TERUGZETTEN en het wachtwoord. De server maakt eerst een backup van de huidige
+  stand, zet de database in één transactie terug, daarna de media, en maakt alle dia's opnieuw.
+  Terugzetten op een nieuwe server staat in de handleiding. (#32)
+- **Backup van een organisatie** bij Instellingen > Backup: de beheerder downloadt alle presentaties,
+  dia's, huisstijl, menukaart en media (ook video's) als één bestand, en zet dat terug als nieuwe
+  presentaties, eventueel met huisstijl en menukaart. (#32)
+
+### Gewijzigd
+
+- **Nieuwe organisatie zonder branchekeuze** krijgt de vier algemene voorbeelddia's in plaats van de vier
+  zwemschooldia's van eerst. (#31)
+- **Handleiding bijgewerkt** met hoofdstukken over de menukaart, startsjablonen per branche en backups
+  (ook terugzetten op een nieuwe server). (#30, #31, #32)
 
 ### Bijwerken vanaf 0.3.0
 
 - Nieuwe databasemigraties `013_menu.sql` en `014_backups.sql`; die draaien vanzelf bij het starten van de server.
 - De server-image bevat nu `pg_dump` (PostgreSQL 16) voor de backups. Haal de nieuwe image op met
-  `docker compose pull`.
+  `docker compose pull`. Draai je de database niet met `postgres:16` uit het voorbeeld-compose-bestand,
+  controleer dan dat het ook PostgreSQL 16 is.
+- Wil je backups naar een map op de server (of een NAS), koppel die map dan in `docker-compose.yml` bij
+  `server` en `worker` (bijvoorbeeld `- /mnt/nas/dialoop:/backups`). Voor S3 of WebDAV hoeft er niets te veranderen.
+- Spelers en de Android-app hoeven niets te doen.
 
 ## [0.3.0] - 2026-12-19
 
