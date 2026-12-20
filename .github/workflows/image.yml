@@ -4,13 +4,15 @@ name: Server-image
 # - bij elke push naar main als :latest en :sha-<commit>
 # - bij een versie-tag (bijv. v1.2.0) ook als :1.2.0 en :1.2
 # Bij een pull request wordt de image alleen gebouwd (controle dat de Dockerfile werkt), niet gepusht.
+# Eerst wordt de APK van de Android-speler gebouwd (zelfde commit, zelfde versie); die gaat mee in de image
+# en is op de server te downloaden via /apk.
 
 on:
   push:
     branches: [main]
     tags: ["v*"]
   pull_request:
-    paths: ["server/**", "player/**", ".github/workflows/image.yml"]
+    paths: ["server/**", "player/**", "android/**", "docs/handleiding/**", ".github/workflows/image.yml", ".github/workflows/android-apk.yml"]
   workflow_dispatch:
 
 permissions:
@@ -22,10 +24,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  apk:
+    uses: ./.github/workflows/android-apk.yml
+    secrets: inherit
+
   build:
+    needs: apk
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+
+      - name: APK in de bouwmap zetten
+        uses: actions/download-artifact@v4
+        with:
+          pattern: dialoop-speler-*
+          path: android/dist
+          merge-multiple: true
 
       - uses: docker/setup-qemu-action@v4
         if: github.event_name != 'pull_request'

@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../src/db.js";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { codeVersion } from "../src/player-package.js";
 import { setupTestApp } from "./helpers.js";
@@ -66,5 +68,33 @@ describe("speler installeren vanaf de server", () => {
     expect(codeVersion(dir)).toBe(fromPython);
     const res = await app.inject({ method: "GET", url: "/install/player.tar.gz" });
     expect(res.headers["x-player-version"]).toBe(fromPython);
+  });
+
+  it("biedt de APK van de Android-speler aan op /apk, zonder in te loggen", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "apk-"));
+    const old = process.env.ANDROID_APK_DIR;
+    process.env.ANDROID_APK_DIR = dir;
+    try {
+      let res = await app.inject({ method: "GET", url: "/apk" });
+      expect(res.statusCode).toBe(404);
+      expect(res.body).toContain("Android-speler");
+
+      await writeFile(path.join(dir, "README.md"), "geen apk");
+      await writeFile(path.join(dir, "dialoop-speler-0.5.0.apk"), "PK-nep-apk");
+      for (const url of ["/apk", "/install/android.apk"]) {
+        res = await app.inject({ method: "GET", url });
+        expect(res.statusCode).toBe(200);
+        expect(res.headers["content-type"]).toBe("application/vnd.android.package-archive");
+        expect(res.headers["content-disposition"]).toBe('attachment; filename="dialoop-speler-0.5.0.apk"');
+        expect(res.headers["x-apk-version"]).toBe("0.5.0");
+        expect(res.body).toBe("PK-nep-apk");
+      }
+      res = await app.inject({ method: "GET", url: "/apk/versie" });
+      expect(res.json()).toEqual({ version: "0.5.0", size: 10, url: "/apk" });
+    } finally {
+      if (old === undefined) delete process.env.ANDROID_APK_DIR;
+      else process.env.ANDROID_APK_DIR = old;
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

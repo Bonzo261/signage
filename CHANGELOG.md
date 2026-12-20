@@ -8,6 +8,11 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
 
 ## [Nog niet uitgebracht]
 
+### Nieuw
+
+- De Android-speler is te downloaden vanaf je eigen Dialoop-server: open `https://<jouw-server>/apk` in de
+  browser van het apparaat of in de app *Downloader*. De server-image bevat steeds de APK van dezelfde versie.
+
 ## [0.4.0] - 2026-12-20
 
 **Let op:** de Raspberry Pi-speler en de Android-speler zijn nog steeds niet op echte hardware getest.
