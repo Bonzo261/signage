@@ -7,6 +7,7 @@ import type { Db } from "../db.js";
 import { detectImageType, mediaPath, writeAtomic } from "../storage.js";
 import { BUILTIN_FONTS } from "../fonts.js";
 import { getTemplate, templates } from "../templates.js";
+import { CLOCK_POSITIONS } from "../presentation-playlist.js";
 import { go, uuid } from "./common.js";
 
 /**
@@ -28,6 +29,9 @@ export const exportSchema = z.object({
     default_duration_s: z.number().int().min(3).max(600),
     // Liggend of staand scherm; ontbreekt in oudere bestanden.
     orientation: z.enum(["liggend", "staand-rechtsom", "staand-linksom"]).default("liggend"),
+    // Klok op de dia's; ontbreekt in oudere bestanden (dan uit).
+    clock_enabled: z.boolean().default(false),
+    clock_position: z.enum(CLOCK_POSITIONS.map(([v]) => v) as [string, ...string[]]).default("footer"),
   }),
   brand: z
     .object({
@@ -54,6 +58,8 @@ export const exportSchema = z.object({
         show_days: z.array(z.number().int().min(1).max(7)).max(7).nullable().default(null),
         show_time_from: time,
         show_time_until: time,
+        // Klok op deze dia; ontbreekt in oudere bestanden (dan aan).
+        show_clock: z.boolean().default(true),
       }),
     )
     .max(200),
@@ -63,12 +69,12 @@ export const exportSchema = z.object({
 export type PresentationExport = z.infer<typeof exportSchema>;
 
 export async function exportPresentation(db: Db, orgId: string, presentationId: string): Promise<PresentationExport | null> {
-  const pres = (await db.query("SELECT name, default_duration_s, orientation FROM presentations WHERE id = $1 AND org_id = $2", [presentationId, orgId])).rows[0];
+  const pres = (await db.query("SELECT name, default_duration_s, orientation, clock_enabled, clock_position FROM presentations WHERE id = $1 AND org_id = $2", [presentationId, orgId])).rows[0];
   if (!pres) return null;
   const org = (await db.query("SELECT brand_primary, brand_accent, logo_media_id, slide_style, font_heading, font_body FROM organizations WHERE id = $1", [orgId])).rows[0];
   const builtin = (f: string) => (BUILTIN_FONTS[f] ? f : "inter");
   const { rows: slides } = await db.query(
-    "SELECT label, template, fields, enabled, show_from, show_until, duration_s, show_days, show_time_from, show_time_until FROM slides WHERE presentation_id = $1 ORDER BY position",
+    "SELECT label, template, fields, enabled, show_from, show_until, duration_s, show_days, show_time_from, show_time_until, show_clock FROM slides WHERE presentation_id = $1 ORDER BY position",
     [presentationId],
   );
 
@@ -85,7 +91,13 @@ export async function exportPresentation(db: Db, orgId: string, presentationId: 
   return {
     format: EXPORT_FORMAT,
     version: 1,
-    presentation: { name: pres.name, default_duration_s: pres.default_duration_s, orientation: pres.orientation },
+    presentation: {
+      name: pres.name,
+      default_duration_s: pres.default_duration_s,
+      orientation: pres.orientation,
+      clock_enabled: pres.clock_enabled,
+      clock_position: pres.clock_position,
+    },
     brand: {
       primary: org.brand_primary,
       accent: org.brand_accent,
@@ -128,12 +140,9 @@ export async function importPresentation(db: Db, orgId: string, data: Presentati
     }
 
     const name = data.presentation.name;
-    const { rows } = await client.query("INSERT INTO presentations (org_id, name, default_duration_s, orientation) VALUES ($1, $2, $3, $4) RETURNING id", [
-      orgId,
-      name,
-      data.presentation.default_duration_s,
-      data.presentation.orientation,
-    ]);
+    const { rows } = await client.query("INSERT INTO presentations (org_id, name, default_duration_s, orientation, clock_enabled, clock_position) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+      [orgId, name, data.presentation.default_duration_s, data.presentation.orientation, data.presentation.clock_enabled, data.presentation.clock_position],
+    );
     const presentationId: string = rows[0].id;
     for (const [i, s] of data.slides.entries()) {
       const def = getTemplate(s.template);
@@ -151,10 +160,10 @@ export async function importPresentation(db: Db, orgId: string, data: Presentati
       const days = s.show_days?.length ? [...new Set(s.show_days)].sort() : null;
       await client.query(
         `INSERT INTO slides (org_id, presentation_id, position, label, template, fields, enabled, show_from, show_until, duration_s,
-                             show_days, show_time_from, show_time_until)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+                             show_days, show_time_from, show_time_until, show_clock)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
         [orgId, presentationId, i, s.label, s.template, fields, s.enabled && !missing, s.show_from, s.show_until, s.duration_s,
-         days && days.length < 7 ? days : null, s.show_time_from, s.show_time_until],
+         days && days.length < 7 ? days : null, s.show_time_from, s.show_time_until, s.show_clock],
       );
     }
 

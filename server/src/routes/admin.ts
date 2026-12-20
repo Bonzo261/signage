@@ -14,7 +14,7 @@ import { mediaPath, previewPath, screenshotPath } from "../storage.js";
 import { mailConfigured, parseEmails, sendMail } from "../mail.js";
 import { PLAYER_COMMANDS, type PlayerCommand } from "./player.js";
 import { STYLE_FIELDS, getTemplate, isStyleField, pick, resolveFields, templates, type FieldDef, type FieldGroup, type LiveData } from "../templates.js";
-import { webMode, webSlide } from "../presentation-playlist.js";
+import { CLOCK_POSITIONS, webMode, webSlide } from "../presentation-playlist.js";
 import { branchPicker, html, raw } from "../views.js";
 import { applyBranch, getBranch } from "../branches.js";
 import { renderSlidePng, videoFrame, type VideoFit } from "../render.js";
@@ -336,6 +336,8 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const { rows: presPlayers } = slides.some((s) => webSlide(s.template, s.fields))
       ? await db.query("SELECT name, capabilities FROM players WHERE presentation_id = $1 AND org_id = $2 ORDER BY name", [pres.id, pres.org_id])
       : { rows: [] };
+    // Schermen met deze presentatie waar de klok uit staat (bij Spelers).
+    const { rows: noClock } = await db.query("SELECT name FROM players WHERE presentation_id = $1 AND org_id = $2 AND NOT clock_enabled ORDER BY name", [pres.id, pres.org_id]);
     const webNote = (s: Record<string, any>) => {
       const web = webSlide(s.template, s.fields);
       if (!web) return "";
@@ -355,7 +357,6 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       pres.name,
       html`<p><a href="/presentations">← Presentaties</a></p><h1>${pres.name}</h1>
       <p class="row"><a class="btn" href="/presentations/${pres.id}/play" target="_blank">Voorbeeld afspelen</a>
-        <a class="btn secondary" href="/presentations/${pres.id}/play?klok=footer" target="_blank">Voorbeeld met klok</a>
         <a class="btn secondary" href="/presentations/${pres.id}/export.json">Exporteren</a></p>
       ${busy ? html`<p class="muted">Dia's worden gemaakt; deze pagina ververst vanzelf.</p>` : ""}
       ${urgent
@@ -371,7 +372,8 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
             <div class="muted">${getTemplate(s.template).label} · ${s.duration_s ?? (getTemplate(s.template).video || (getTemplate(s.template).videoFrame && s.fields.video) ? (s.clip_duration_ms ? Math.round(s.clip_duration_ms / 1000) : "?") : pres.default_duration_s)} s
             ${s.show_from || s.show_until ? html` · tonen ${s.show_from ? html`vanaf ${s.show_from} ` : ""}${s.show_until ? html`t/m ${s.show_until}` : ""}` : ""}
             ${s.show_days?.length ? html` · alleen ${s.show_days.map((d: number) => DAY_NAMES[d - 1]).join(", ")}` : ""}
-            ${s.show_time_from || s.show_time_until ? html` · ${s.show_time_from ?? "00:00"}-${s.show_time_until ?? "24:00"}` : ""}</div>
+            ${s.show_time_from || s.show_time_until ? html` · ${s.show_time_from ?? "00:00"}-${s.show_time_until ?? "24:00"}` : ""}
+            ${pres.clock_enabled && !s.show_clock ? " · zonder klok" : ""}</div>
             ${webNote(s)}
             ${s.render_error ? html`<div class="help">${s.render_error}</div>` : ""}</div>
           <form class="inline" method="post" action="/slides/${s.id}/toggle"><button class="secondary" type="submit">${s.enabled ? "Uitzetten" : "Aanzetten"}</button></form>
@@ -379,6 +381,15 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <form class="inline" method="post" action="/slides/${s.id}/move"><input type="hidden" name="dir" value="down"><button class="secondary" type="submit" ${i === slides.length - 1 ? raw("disabled") : ""} aria-label="Omlaag">↓</button></form>
         </div>`,
       )}
+      <h2>Klok</h2>
+      <form class="card" method="post" action="/presentations/${pres.id}/clock">
+        <label><input type="checkbox" name="clock_enabled" value="1" ${pres.clock_enabled ? raw("checked") : ""}> Klok tonen op alle dia's</label>
+        <label for="clockpos">Plek</label><select id="clockpos" name="clock_position">${CLOCK_POSITIONS.map(
+          ([v, l]) => html`<option value="${v}" ${v === pres.clock_position ? raw("selected") : ""}>${l}</option>`,
+        )}</select>
+        <div class="help">De klok staat op elk scherm met deze presentatie op dezelfde plek. Op een dia waar je hem niet wilt, zet je hem uit bij die dia (vinkje "Klok tonen op deze dia").</div>
+        ${noClock.length ? html`<div class="help">Klok uitgezet op ${noClock.map((p: { name: string }) => p.name).join(", ")} (bij <a href="/players">Spelers</a>).</div>` : ""}
+        <p><button type="submit">Opslaan</button></p></form>
       <h2>Spoedmelding</h2>
       <form class="card" method="post" action="/presentations/${pres.id}/urgent">
         <p class="muted">Toon met één klik één dia op alle schermen met deze presentatie, bijvoorbeeld "Bad vandaag gesloten".
@@ -430,6 +441,15 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       await db.query("UPDATE slides SET render_status = 'pending', updated_at = now() WHERE presentation_id = $1 AND duration_s IS NULL", [pres.id]);
     }
     return go(reply, `/presentations/${pres.id}`, "Opgeslagen.");
+  });
+
+  app.post<{ Params: { id: string } }>("/presentations/:id/clock", async (req, reply) => {
+    const pres = await loadPresentation(req, req.params.id);
+    if (!pres) return reply.code(404).send("Niet gevonden");
+    const b = req.body as Record<string, string>;
+    const position = CLOCK_POSITIONS.some(([v]) => v === b.clock_position) ? b.clock_position : pres.clock_position;
+    await db.query("UPDATE presentations SET clock_enabled = $2, clock_position = $3 WHERE id = $1", [pres.id, b.clock_enabled === "1", position]);
+    return go(reply, `/presentations/${pres.id}`, b.clock_enabled === "1" ? "Opgeslagen. De schermen tonen de klok binnen een minuut." : "Opgeslagen. De klok staat uit.");
   });
 
   app.post<{ Params: { id: string } }>("/presentations/:id/delete", async (req, reply) => {
@@ -562,7 +582,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   async function loadSlide(req: FastifyRequest, id: string) {
     if (!uuid.safeParse(id).success) return null;
     const { rows } = await db.query(
-      "SELECT s.*, p.default_duration_s, p.name AS presentation_name, p.orientation FROM slides s JOIN presentations p ON p.id = s.presentation_id WHERE s.id = $1 AND s.org_id = $2",
+      "SELECT s.*, p.default_duration_s, p.name AS presentation_name, p.orientation, p.clock_enabled FROM slides s JOIN presentations p ON p.id = s.presentation_id WHERE s.id = $1 AND s.org_id = $2",
       [id, req.user!.orgId],
     );
     return rows[0] ?? null;
@@ -606,6 +626,10 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <div class="row"><div><label for="tf">Tonen vanaf (tijd)</label><input id="tf" type="time" name="show_time_from" value="${s.show_time_from ?? ""}"></div>
             <div><label for="tu">Tonen tot (tijd)</label><input id="tu" type="time" name="show_time_until" value="${s.show_time_until ?? ""}"></div></div>
           <div class="help">Geen dagen aangevinkt = elke dag. Tijden leeg = de hele dag. Bijvoorbeeld: Aquavitaal alleen op ma en vr van 08:00 tot 11:00.</div>
+          <label><input type="checkbox" name="show_clock" value="1" ${s.show_clock ? raw("checked") : ""}> Klok tonen op deze dia</label>
+          <div class="help">${s.clock_enabled
+            ? "Haal het vinkje weg als de klok op deze dia in de weg staat."
+            : html`De klok staat nu uit voor de hele presentatie. Zet hem aan bij <a href="/presentations/${s.presentation_id}">${s.presentation_name}</a>, onder Klok.`}</div>
           <label for="dur">Duur in seconden</label><input id="dur" type="number" name="duration_s" min="3" max="600" value="${s.duration_s ?? ""}" placeholder="${def.video ? "lengte van de video" : def.videoFrame && s.fields.video ? "lengte van de video" : `${s.default_duration_s} (standaard)`}">
           <p><button type="submit">Opslaan</button></p>
           <script>${raw(SHOW_IF_SCRIPT)}${raw(LIVE_SCRIPT)}</script>
@@ -643,7 +667,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const fields = await parseFields(def.fields, form, req.user!.orgId, true);
     await db.query(
       `UPDATE slides SET label = $2, fields = $3, enabled = $4, show_from = $5, show_until = $6, duration_s = $7,
-              show_days = $8, show_time_from = $9, show_time_until = $10, render_status = 'pending', updated_at = now() WHERE id = $1`,
+              show_days = $8, show_time_from = $9, show_time_until = $10, show_clock = $11, render_status = 'pending', updated_at = now() WHERE id = $1`,
       [
         s.id,
         parsed.data.label,
@@ -655,6 +679,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         days.length && days.length < 7 ? days : null,
         parsed.data.show_time_from,
         parsed.data.show_time_until,
+        form.show_clock === "1",
       ],
     );
     return go(reply, `/slides/${s.id}`, "Opgeslagen. Het voorbeeld wordt bijgewerkt.");
@@ -688,9 +713,9 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     await db.query("UPDATE slides SET position = position + 1 WHERE presentation_id = $1 AND position > $2", [s.presentation_id, s.position]);
     const { rows } = await db.query(
       `INSERT INTO slides (org_id, presentation_id, position, label, template, fields, enabled, show_from, show_until, duration_s,
-                           show_days, show_time_from, show_time_until)
+                           show_days, show_time_from, show_time_until, show_clock)
        SELECT org_id, presentation_id, position + 1, left(label || ' (kopie)', 100), template, fields, false, show_from, show_until, duration_s,
-              show_days, show_time_from, show_time_until
+              show_days, show_time_from, show_time_until, show_clock
          FROM slides WHERE id = $1 RETURNING id`,
       [s.id],
     );
@@ -972,7 +997,6 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     };
     const presOptions = (selected: string | null) =>
       html`<option value="">Geen</option>${presentations.map((p) => html`<option value="${p.id}" ${p.id === selected ? raw("selected") : ""}>${p.name}</option>`)}`;
-    const positions = { footer: "In de balk onderin", "top-left": "Linksboven", "top-right": "Rechtsboven", "bottom-left": "Linksonder", "bottom-right": "Rechtsonder" };
     const org = (await db.query("SELECT alert_emails, alert_after_min FROM organizations WHERE id = $1", [orgId])).rows[0];
     const pending = players.some((pl) => pl.command);
     const when = (d: string | Date) => new Date(d).toLocaleString("nl-NL", { timeZone: config.timezone, weekday: "short", hour: "2-digit", minute: "2-digit" });
@@ -1010,8 +1034,8 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           ${remote(pl)}
           <div class="row"><div class="grow"><label>Naam</label><input type="text" name="name" value="${pl.name}" required></div>
             <div class="grow"><label>Presentatie</label><select name="presentation_id">${presOptions(pl.presentation_id)}</select></div></div>
-          <div class="row"><label><input type="checkbox" name="clock_enabled" value="1" ${pl.clock_enabled ? raw("checked") : ""}> Klok tonen</label>
-            <select name="clock_position" style="width:auto">${Object.entries(positions).map(([v, l]) => html`<option value="${v}" ${v === pl.clock_position ? raw("selected") : ""}>${l}</option>`)}</select></div>
+          <label><input type="checkbox" name="clock_enabled" value="1" ${pl.clock_enabled ? raw("checked") : ""}> Klok tonen zoals ingesteld bij de presentatie</label>
+          <div class="help">Of de klok aan staat en waar hij komt, stel je in bij de presentatie (onder Klok). Haal dit vinkje weg als dit scherm nooit een klok mag tonen.</div>
           <label><input type="checkbox" name="schedule_enabled" value="1" ${sch ? raw("checked") : ""}> Tv automatisch aan en uit (via HDMI-CEC)</label>
           <div class="row"><div><label>Aan om</label><input type="time" name="on" value="${sch?.on ?? "07:00"}"></div><div><label>Uit om</label><input type="time" name="off" value="${sch?.off ?? "21:00"}"></div>
             <div><label>Dagen</label>${DAY_NAMES.map((d, i) => html`<label style="display:inline;font-weight:400;margin-right:8px"><input type="checkbox" name="days" value="${i + 1}" ${!sch || sch.days.includes(i + 1) ? raw("checked") : ""}> ${d}</label>`)}</div></div>
@@ -1104,7 +1128,6 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       .object({
         name: z.string().trim().min(1).max(100),
         presentation_id: z.preprocess((v) => (v === "" ? null : v), uuid.nullable()),
-        clock_position: z.enum(["footer", "top-left", "top-right", "bottom-left", "bottom-right"]),
         on: time,
         off: time,
       })
@@ -1118,8 +1141,8 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const days = ([] as string[]).concat(b.days ?? []).map(Number).filter((d) => d >= 1 && d <= 7);
     const schedule = b.schedule_enabled === "1" ? { on: parsed.data.on, off: parsed.data.off, days: [...new Set(days)].sort() } : null;
     const { rowCount } = await db.query(
-      "UPDATE players SET name = $3, presentation_id = $4, clock_enabled = $5, clock_position = $6, schedule = $7 WHERE id = $1 AND org_id = $2",
-      [req.params.id, orgId, parsed.data.name, parsed.data.presentation_id, b.clock_enabled === "1", parsed.data.clock_position, schedule],
+      "UPDATE players SET name = $3, presentation_id = $4, clock_enabled = $5, schedule = $6 WHERE id = $1 AND org_id = $2",
+      [req.params.id, orgId, parsed.data.name, parsed.data.presentation_id, b.clock_enabled === "1", schedule],
     );
     if (!rowCount) return reply.code(404).send("Niet gevonden");
     return go(reply, "/players", "Opgeslagen.");

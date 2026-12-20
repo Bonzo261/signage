@@ -139,12 +139,16 @@ describe("planning per dia", () => {
     expect(decodeURIComponent(String(bad.headers.location))).toContain("Controleer");
 
     await post(app, cookie, `/slides/${slideId}`, { label: "Aquavitaal", f_headline: "Aquavitaal", enabled: "1", show_days: ["2"], show_time_from: "18:00" });
+    await post(app, cookie, `/presentations/${presentationId}/clock`, { clock_enabled: "1", clock_position: "top-left" });
     const exported = await exportPresentation(db, orgId, presentationId);
     const aqua = exported!.slides.find((s) => s.label === "Aquavitaal")!;
-    expect(aqua).toMatchObject({ show_days: [2], show_time_from: "18:00", show_time_until: null });
+    // Klok: aan bij de presentatie, uit op deze dia (geen vinkje meegestuurd); gaat mee in de export.
+    expect(aqua).toMatchObject({ show_days: [2], show_time_from: "18:00", show_time_until: null, show_clock: false });
+    expect(exported!.presentation).toMatchObject({ clock_enabled: true, clock_position: "top-left" });
     const newId = await importPresentation(db, orgId, exported!, { applyBrand: false });
-    const imported = (await db.query("SELECT show_days, show_time_from FROM slides WHERE presentation_id = $1 AND label = 'Aquavitaal'", [newId])).rows[0];
-    expect(imported).toEqual({ show_days: [2], show_time_from: "18:00" });
+    const imported = (await db.query("SELECT show_days, show_time_from, show_clock FROM slides WHERE presentation_id = $1 AND label = 'Aquavitaal'", [newId])).rows[0];
+    expect(imported).toEqual({ show_days: [2], show_time_from: "18:00", show_clock: false });
+    expect((await db.query("SELECT clock_enabled, clock_position FROM presentations WHERE id = $1", [newId])).rows[0]).toEqual({ clock_enabled: true, clock_position: "top-left" });
   });
 
   it("een video-dia komt zonder video binnen en staat dan uit", async () => {

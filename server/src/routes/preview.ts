@@ -2,7 +2,7 @@ import fs from "node:fs";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { config } from "../config.js";
 import type { Db } from "../db.js";
-import { currentPlaylist } from "../presentation-playlist.js";
+import { CLOCK_POSITIONS, currentPlaylist } from "../presentation-playlist.js";
 import { clipPath } from "../storage.js";
 import { escapeHtml } from "../views.js";
 import { uuid } from "./common.js";
@@ -14,11 +14,11 @@ import { uuid } from "./common.js";
 export async function previewRoutes(app: FastifyInstance, { db }: { db: Db }) {
   async function playlist(req: FastifyRequest, presentationId: string) {
     if (!uuid.safeParse(presentationId).success) return null;
-    const pres = await db.query("SELECT id, name FROM presentations WHERE id = $1 AND org_id = $2", [presentationId, req.user!.orgId]);
+    const pres = await db.query("SELECT id, name, clock_enabled, clock_position FROM presentations WHERE id = $1 AND org_id = $2", [presentationId, req.user!.orgId]);
     if (!pres.rows[0]) return null;
     const list = await currentPlaylist(db, presentationId, req.user!.orgId, config.timezone);
-    const clips = list.slides.map((s) => ({ label: s.label, url: `/clips/${s.clip_sha}.mp4`, footer: s.footer }));
-    return { name: pres.rows[0].name as string, clips, screen: list.orientation };
+    const clips = list.slides.map((s) => ({ label: s.label, url: `/clips/${s.clip_sha}.mp4`, footer: s.footer, clock: s.show_clock }));
+    return { name: pres.rows[0].name as string, clips, screen: list.orientation, clock: list.clock };
   }
 
   app.get<{ Params: { id: string } }>("/presentations/:id/playlist.json", async (req, reply) => {
@@ -30,8 +30,10 @@ export async function previewRoutes(app: FastifyInstance, { db }: { db: Db }) {
   app.get<{ Params: { id: string }; Querystring: { klok?: string } }>("/presentations/:id/play", async (req, reply) => {
     const list = await playlist(req, req.params.id);
     if (!list) return reply.code(404).send("Niet gevonden");
-    const positions = ["footer", "top-left", "top-right", "bottom-left", "bottom-right"];
-    const clock = positions.includes(req.query.klok ?? "") ? req.query.klok! : null;
+    // Klok zoals ingesteld bij de presentatie; ?klok=<plek> of ?klok=uit om dat hier te overschrijven.
+    const positions = CLOCK_POSITIONS.map(([v]) => v);
+    const asked = req.query.klok;
+    const clock = asked && positions.includes(asked) ? asked : asked === "uit" || !list.clock.enabled ? null : list.clock.position;
     // JSON in een <script>: '<' escapen zodat een dia-naam het script niet kan afsluiten.
     const data = JSON.stringify({ playlistUrl: `/presentations/${req.params.id}/playlist.json`, clips: list.clips, clock, screen: list.screen }).replace(/</g, "\\u003c");
     // Staand scherm: de clips staan gedraaid in een liggend beeld; hier draaien we ze terug.
@@ -82,12 +84,16 @@ async function refresh() {
 setInterval(refresh, 30000);
 const clockEl = document.getElementById("clock");
 function tick() { const d = new Date(), d2 = (n) => String(n).padStart(2, "0"); clockEl.textContent = d2(d.getHours()) + ":" + d2(d.getMinutes()); }
-// Zelfde plek als op de tv (mpv/clock.lua): in de balk als de dia die heeft, anders in een hoek.
+// Zelfde plek als op de tv (mpv/clock.lua): in een hoek, of midden in de balk als de dia die heeft.
+// Onderin op een dia met balk staat hij net boven de balk. Op een dia waar de klok uit staat: geen klok.
 function placeClock() {
   if (!cfg.clock) return;
+  const clip = clips[i];
+  clockEl.style.display = clip && clip.clock === false ? "none" : "";
   const W = cfg.screen === "liggend" ? 1920 : 1080, H = cfg.screen === "liggend" ? 1080 : 1920;
   const s = Math.min(innerWidth / W, innerHeight / H), ox = (innerWidth - W * s) / 2, oy = (innerHeight - H * s) / 2;
-  const inBar = cfg.clock === "footer" && clips[i] && clips[i].footer;
+  const bar = !!(clip && clip.footer);
+  const inBar = cfg.clock === "footer" && bar;
   const pos = cfg.clock === "footer" ? (inBar ? "bar" : "bottom-right") : cfg.clock;
   const st = clockEl.style;
   st.left = st.right = st.top = st.bottom = st.transform = "";
@@ -95,8 +101,9 @@ function placeClock() {
   if (pos === "bar") {
     st.fontSize = 56 * s + "px"; st.left = ox + (cfg.screen === "liggend" ? W / 2 : W - 125) * s + "px"; st.top = oy + (H - 60) * s + "px"; st.transform = "translate(-50%,-50%)";
   } else {
+    const bottom = pos.startsWith("bottom");
     st.fontSize = 64 * s + "px";
-    st[pos.startsWith("top") ? "top" : "bottom"] = oy + 32 * s + "px";
+    st[bottom ? "bottom" : "top"] = oy + (32 + (bottom && bar ? 120 : 0)) * s + "px";
     st[pos.endsWith("left") ? "left" : "right"] = ox + 40 * s + "px";
   }
 }

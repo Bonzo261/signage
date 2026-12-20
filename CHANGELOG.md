@@ -8,6 +8,15 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
 
 ## [Nog niet uitgebracht]
 
+### Nieuw
+
+- **Klok instelbaar per presentatie**: onderaan de presentatie bij *Klok* zet je de klok aan op alle dia's
+  en kies je de plek: een vaste hoek, of midden in de balk onderin. In een hoek onderin staat de klok op een
+  dia met balk net boven de balk. Per dia kun je de klok uitzetten (*Klok tonen op deze dia*), en per
+  speler kan hij helemaal uit. Bestaande instellingen van de spelers worden overgenomen. Werkt op de Pi
+  (bijgewerkt via de automatische update), in *Voorbeeld afspelen* en in de nieuwe Android-app; een oudere
+  Android-app toont de klok gewoon op elke dia.
+
 ## [0.4.0] - 2026-12-20
 
 **Let op:** de Raspberry Pi-speler en de Android-speler zijn nog steeds niet op echte hardware getest.

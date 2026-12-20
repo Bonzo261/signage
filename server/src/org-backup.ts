@@ -15,6 +15,7 @@ import type { Db } from "./db.js";
 import { FONT_CHOICES } from "./fonts.js";
 import { storeUpload } from "./media.js";
 import { mediaPath } from "./storage.js";
+import { CLOCK_POSITIONS } from "./presentation-playlist.js";
 import { templates } from "./templates.js";
 
 export const ORG_BACKUP_FORMAT = "dialoop-organisatie";
@@ -35,9 +36,9 @@ function tar(args: string[]): Promise<void> {
 export async function createOrgBackup(db: Db, orgId: string, dir: string): Promise<{ file: string; name: string }> {
   const org = (await db.query("SELECT * FROM organizations WHERE id = $1", [orgId])).rows[0];
   if (!org) throw new Error("Organisatie niet gevonden");
-  const { rows: pres } = await db.query("SELECT id, name, default_duration_s, orientation FROM presentations WHERE org_id = $1 ORDER BY created_at", [orgId]);
+  const { rows: pres } = await db.query("SELECT id, name, default_duration_s, orientation, clock_enabled, clock_position FROM presentations WHERE org_id = $1 ORDER BY created_at", [orgId]);
   const { rows: slides } = await db.query(
-    `SELECT presentation_id, label, template, fields, enabled, show_from, show_until, duration_s, show_days, show_time_from, show_time_until
+    `SELECT presentation_id, label, template, fields, enabled, show_from, show_until, duration_s, show_days, show_time_from, show_time_until, show_clock
        FROM slides WHERE org_id = $1 ORDER BY presentation_id, position`,
     [orgId],
   );
@@ -81,6 +82,8 @@ export async function createOrgBackup(db: Db, orgId: string, dir: string): Promi
         name: p.name,
         default_duration_s: p.default_duration_s,
         orientation: p.orientation,
+        clock_enabled: p.clock_enabled,
+        clock_position: p.clock_position,
         slides: slides.filter((s) => s.presentation_id === p.id).map(({ presentation_id: _, ...s }) => s),
       })),
       menu: cats.map((c) => ({
@@ -126,6 +129,9 @@ const manifestSchema = z.object({
         name: z.string().trim().min(1).max(100),
         default_duration_s: z.number().int().min(3).max(600),
         orientation: z.enum(["liggend", "staand-rechtsom", "staand-linksom"]),
+        // Klok; ontbreekt in oudere backups (dan uit).
+        clock_enabled: z.boolean().default(false),
+        clock_position: z.enum(CLOCK_POSITIONS.map(([v]) => v) as [string, ...string[]]).default("footer"),
         slides: z
           .array(
             z.object({
@@ -139,6 +145,7 @@ const manifestSchema = z.object({
               show_days: z.array(z.number().int().min(1).max(7)).max(7).nullable().default(null),
               show_time_from: time,
               show_time_until: time,
+              show_clock: z.boolean().default(true),
             }),
           )
           .max(500),
@@ -242,12 +249,9 @@ export async function restoreOrgBackup(db: Db, orgId: string, archive: string, o
 
       let slideCount = 0;
       for (const p of data.presentations) {
-        const { rows } = await client.query("INSERT INTO presentations (org_id, name, default_duration_s, orientation) VALUES ($1, $2, $3, $4) RETURNING id", [
-          orgId,
-          p.name,
-          p.default_duration_s,
-          p.orientation,
-        ]);
+        const { rows } = await client.query("INSERT INTO presentations (org_id, name, default_duration_s, orientation, clock_enabled, clock_position) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+          [orgId, p.name, p.default_duration_s, p.orientation, p.clock_enabled, p.clock_position],
+        );
         let pos = 0;
         for (const s of p.slides) {
           if (!templates[s.template]) {
@@ -257,10 +261,10 @@ export async function restoreOrgBackup(db: Db, orgId: string, archive: string, o
           const days = s.show_days?.length ? [...new Set(s.show_days)].sort() : null;
           await client.query(
             `INSERT INTO slides (org_id, presentation_id, position, label, template, fields, enabled, show_from, show_until, duration_s,
-                                 show_days, show_time_from, show_time_until)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+                                 show_days, show_time_from, show_time_until, show_clock)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
             [orgId, rows[0].id, pos++, s.label, s.template, remap(s.fields), s.enabled, s.show_from, s.show_until, s.duration_s,
-             days && days.length < 7 ? days : null, s.show_time_from, s.show_time_until],
+             days && days.length < 7 ? days : null, s.show_time_from, s.show_time_until, s.show_clock],
           );
           slideCount++;
         }

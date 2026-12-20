@@ -12,6 +12,8 @@ data class Clip(
     val url: String,
     val footer: Boolean,
     val web: WebPage?,
+    /** false: op deze dia staat de klok uit. Oudere servers sturen dit niet: dan aan. */
+    val clock: Boolean = true,
 )
 
 data class TvSchedule(val on: String, val off: String, val days: Set<Int>)
@@ -55,6 +57,7 @@ data class Manifest(
                         url = c.getString("url"),
                         footer = c.optBoolean("footer", false),
                         web = web,
+                        clock = c.optBoolean("clock", true),
                     )
                 }
             }
