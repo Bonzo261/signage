@@ -16,6 +16,9 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
   speler kan hij helemaal uit. Bestaande instellingen van de spelers worden overgenomen. Werkt op de Pi
   (bijgewerkt via de automatische update), in *Voorbeeld afspelen* en in de nieuwe Android-app; een oudere
   Android-app toont de klok gewoon op elke dia.
+- **Promofilmpje op de homepage**: de tv bovenaan speelt nu een filmpje van 27 seconden (dia typen, tv
+  koppelen, spoedmelding op alle schermen) in plaats van de wisselende plaatjes. Zonder geluid; met
+  *minder beweging* aan in het systeem start het niet vanzelf. (#34)
 
 ## [0.4.0] - 2026-12-20
 

@@ -113,7 +113,21 @@ describe("homepage", () => {
     expect(res.body).toContain('href="/handleiding"');
     expect(res.body).not.toContain("mailto:");
     // De dia's in de tv op de homepage bestaan echt.
-    for (const [, src] of res.body.matchAll(/src="(\/handleiding\/img\/[^"]+)"/g)) expect((await get(src!)).statusCode).toBe(200);
+    for (const [, src] of res.body.matchAll(/(?:src|poster)="(\/handleiding\/img\/[^"]+)"/g)) expect((await get(src!)).statusCode).toBe(200);
+  });
+
+  it("toont het promofilmpje in de tv en serveert het in stukken", async () => {
+    const res = await get("/");
+    expect(res.body).toContain('<video id="promo" src="/handleiding/img/dialoop-promo.mp4"');
+    const whole = await get("/handleiding/img/dialoop-promo.mp4");
+    expect(whole.headers["content-type"]).toBe("video/mp4");
+    const size = Number(whole.headers["content-length"]);
+    const part = await app.inject({ method: "GET", url: "/handleiding/img/dialoop-promo.mp4", headers: { range: "bytes=0-99" } });
+    expect(part.statusCode).toBe(206);
+    expect(part.headers["content-range"]).toBe(`bytes 0-99/${size}`);
+    expect(part.rawPayload.length).toBe(100);
+    const tail = await app.inject({ method: "GET", url: "/handleiding/img/dialoop-promo.mp4", headers: { range: `bytes=${size}-` } });
+    expect(tail.statusCode).toBe(416);
   });
 
   it("toont een contactknop als CONTACT_EMAIL is ingesteld", async () => {

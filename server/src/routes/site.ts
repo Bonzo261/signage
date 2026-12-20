@@ -101,10 +101,23 @@ export async function siteRoutes(app: FastifyInstance, { db }: { db: Db }) {
   app.get<{ Params: { file: string } }>("/handleiding/img/:file", async (req, reply) => {
     const file = req.params.file;
     const full = path.join(paths.handleiding(), "img", file);
-    if (!/^[a-z0-9-]+\.png$/.test(file) || !fs.existsSync(full)) return reply.code(404).send("Niet gevonden");
-    return reply.type("image/png").header("cache-control", "public, max-age=86400").send(fs.createReadStream(full));
+    const ext = /^[a-z0-9-]+\.(png|jpg|mp4)$/.exec(file)?.[1];
+    if (!ext || !fs.existsSync(full)) return reply.code(404).send("Niet gevonden");
+    reply.type(IMG_TYPES[ext]!).header("cache-control", "public, max-age=86400").header("accept-ranges", "bytes");
+    // Browsers (vooral Safari) vragen een video in stukken op; zonder Range-antwoord speelt hij niet.
+    const size = fs.statSync(full).size;
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
+    if (range && (range[1] || range[2])) {
+      const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+      const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+      if (start > end || start >= size) return reply.code(416).header("content-range", `bytes */${size}`).send();
+      return reply.code(206).header("content-range", `bytes ${start}-${end}/${size}`).header("content-length", end - start + 1).send(fs.createReadStream(full, { start, end }));
+    }
+    return reply.header("content-length", size).send(fs.createReadStream(full));
   });
 }
+
+const IMG_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", mp4: "video/mp4" };
 
 // ---------- Homepage ----------
 
@@ -154,13 +167,10 @@ a:focus-visible,.btn:focus-visible,summary:focus-visible{outline:3px solid var(-
 .hero p.lead{font-size:20px;color:var(--muted);margin:0 0 32px;max-width:30em}.hero .ctas{display:flex;gap:12px;flex-wrap:wrap}
 .hero small{display:block;margin-top:16px;color:var(--muted)}
 .tv{position:relative}.tv .screen{position:relative;aspect-ratio:16/9;background:#000;border:12px solid #16181f;border-radius:14px;box-shadow:0 30px 60px -20px rgba(27,42,107,.45);overflow:hidden}
-.tv .screen img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;animation:dia 16s infinite}
-.tv .screen img:nth-child(1){animation-delay:0s}.tv .screen img:nth-child(2){animation-delay:4s}.tv .screen img:nth-child(3){animation-delay:8s}.tv .screen img:nth-child(4){animation-delay:12s}
-@keyframes dia{0%{opacity:0}3%{opacity:1}25%{opacity:1}28%{opacity:0}100%{opacity:0}}
+.tv .screen video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tv .stand{width:22%;height:16px;margin:0 auto;background:#16181f;border-radius:0 0 6px 6px}
 .tv .pi{position:absolute;right:-14px;bottom:30px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:14px;box-shadow:0 10px 30px rgba(27,42,107,.15);display:flex;gap:10px;align-items:center}
 .tv .pi i{width:10px;height:10px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 4px #d7f0dc}
-@media (prefers-reduced-motion:reduce){.tv .screen img{animation:none}.tv .screen img:first-child{opacity:1}}
 section{padding:88px 0}section.alt{background:var(--bg)}
 .kicker{color:var(--coral);font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:13px;margin:0 0 8px}
 section h2{font-size:clamp(28px,3.4vw,40px);margin:0 0 16px}section .sub{font-size:18px;color:var(--muted);max-width:40em;margin:0 0 48px}
@@ -205,8 +215,9 @@ function homepage(opts: { signup: boolean; contact: ContactSettings; price: Pric
     <p class="lead">${BRAND.name} zet je mededelingen, roosters en foto's op de tv in de hal. Je past ze aan vanaf je laptop of telefoon, en binnen een minuut staan ze op het scherm.</p>
     <div class="ctas">${primary}${secondary}</div>
     <small>Gemaakt voor zwemscholen, sportclubs en iedereen met een scherm in de wachtruimte.</small></div>
-  <div class="tv" aria-label="Voorbeeld van dia's op een tv"><div class="screen">${img("dia-welkom", "Dia: Welkom bij de zwemschool")}${img("dia-diplomazwemmen", "Dia: data van het diplomazwemmen")}${img("dia-vakanties", "Dia: vakanties")}${img("dia-bad-gesloten", "Spoedmelding: het bad is vandaag gesloten")}</div>
+  <div class="tv" aria-label="Zo werkt het, op een tv"><div class="screen"><video id="promo" src="/handleiding/img/dialoop-promo.mp4" poster="/handleiding/img/dialoop-promo.jpg" muted loop playsinline preload="metadata" aria-label="Filmpje: dia typen, tv koppelen en een spoedmelding op alle schermen"></video></div>
     <div class="stand"></div><div class="pi"><i></i><span><strong>Tv bij de ingang</strong><br><span style="color:var(--muted)">online, speelt af</span></span></div></div>
+  <script>(function(){var v=document.getElementById("promo");if(matchMedia("(prefers-reduced-motion: reduce)").matches){v.controls=true}else{v.play().catch(function(){v.controls=true})}})()</script>
 </div></div>
 
 <section id="zo-werkt-het"><div class="wrap">
