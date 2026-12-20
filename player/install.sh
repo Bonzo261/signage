@@ -11,6 +11,8 @@
 #
 # Daarna opnieuw opstarten. De tv toont dan een koppelcode.
 set -euo pipefail
+# Stopt het script door een fout, zeg dan waar: anders eindigt het zonder melding.
+trap 'echo "!! Installatie gestopt bij regel $LINENO (exitcode $?). Kopieer de regels hierboven als je hulp vraagt." >&2' ERR
 
 if [[ $EUID -ne 0 ]]; then
   echo "Start dit script met sudo." >&2
@@ -137,7 +139,9 @@ PY
 
 # Eén wachtwoord voor de hotspot én de instelpagina (poort 8080). Zet het op een sticker op de speler.
 if [[ ! -s $CONF_DIR/speler-wachtwoord.txt ]]; then
-  tr -dc 'a-km-np-z2-9' </dev/urandom | head -c 10 > "$CONF_DIR/speler-wachtwoord.txt"
+  # Niet met tr </dev/urandom | head: tr krijgt dan SIGPIPE en door pipefail stopt het script hier zonder melding.
+  python3 -c 'import secrets; a = "abcdefghijkmnpqrstuvwxyz23456789"; print("".join(secrets.choice(a) for _ in range(10)), end="")' \
+    > "$CONF_DIR/speler-wachtwoord.txt"
 fi
 if [[ $CONF_DIR == /etc/signage ]]; then
   chown root:signage "$CONF_DIR/speler-wachtwoord.txt"

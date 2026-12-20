@@ -24,6 +24,12 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
 - **Voorbeeld afspelen** heeft nu knoppen voor vorige dia, pauze en volgende dia (ook met de pijltjestoetsen
   en de spatiebalk), en video's spelen nu ook in Safari op iPhone en iPad.
 
+### Opgelost
+
+- De Pi-installatie (`install.sh`) stopte bij een eerste installatie zonder melding na *Gebruiker en mappen*,
+  waardoor er geen wachtwoord verscheen en de speler niet werd ingesteld. Het script maakt het wachtwoord nu
+  zonder die fout, en meldt voortaan op welke regel het stopt als er toch iets misgaat.
+
 ## [0.4.0] - 2026-12-20
 
 **Let op:** de Raspberry Pi-speler en de Android-speler zijn nog steeds niet op echte hardware getest.
