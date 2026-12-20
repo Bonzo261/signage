@@ -58,5 +58,7 @@ export const paths = {
   /** Map met de spelersoftware (player/ in de repo), die de server aanbiedt via /install. */
   /** Map met de handleiding (docs/handleiding in de repo), getoond op /handleiding. */
   handleiding: () => path.resolve(process.env.HANDLEIDING_DIR ?? path.join(process.cwd(), "..", "docs", "handleiding")),
+  /** Map met de APK van de Android-speler (android/dist in de repo), aangeboden via /apk. */
+  androidApk: () => path.resolve(process.env.ANDROID_APK_DIR ?? path.join(process.cwd(), "..", "android", "dist")),
   player: () => path.resolve(process.env.PLAYER_DIR ?? path.join(process.cwd(), "..", "player")),
 };

@@ -24,10 +24,34 @@ een tablet of tv staand op, kies dan bij de presentatie *staand* (rechtsom of li
 
 ## Installeren
 
-Bij elke release op GitHub staat de APK onder *Assets* als `dialoop-speler-<versie>.apk`. Daarnaast bouwt
+**Vanaf je eigen server** (het makkelijkst): de APK zit in de server-image en staat op
+
+```
+https://<jouw-server>/apk
+```
+
+bijvoorbeeld `https://dialoop.nl/apk`. Typ dat adres op het apparaat zelf:
+
+- **Tablet of smart display** (zoals een Lenovo ThinkSmart of Smart Display met LineageOS): open de browser,
+  typ het adres en open het gedownloade bestand. Sta *onbekende apps installeren* toe voor de browser als
+  Android daarom vraagt.
+- **Android TV of Google TV**: installeer uit de Play Store de app *Downloader* (van AFTVnews), typ het adres
+  daarin en kies **Installeren**. Sta *onbekende apps* toe voor Downloader bij *Instellingen → Apparaatvoorkeuren
+  → Beveiliging en beperkingen* (de naam verschilt per tv).
+
+Er hoeft niemand in te loggen; de APK is geen geheim, alleen je server en koppelcode geven toegang. Het adres
+`/install/android.apk` werkt ook, en `/apk/versie` laat zien welke versie er op de server staat.
+
+De workflow **Server-image** bouwt eerst de APK en zet die in de image, dus de server biedt altijd de app van
+dezelfde commit aan: een image `:0.5.0` bevat APK 0.5.0, `:latest` een ontwikkelversie `dev.<nummer>`. Het
+versienummer van de app (*versiecode*) is het aantal commits, zodat elke nieuwere APK als update over de oude
+heen installeert. Bouw je de image zelf zonder APK, dan meldt `/apk` dat hij er niet is.
+
+**Van GitHub**: bij elke release staat de APK onder *Assets* als `dialoop-speler-<versie>.apk`. Daarnaast bouwt
 GitHub Actions hem bij elke wijziging in `android/` (workflow **Android-speler**); op de pagina van die run
 staat hij onder *Artifacts* als `dialoop-speler-dev.<nummer>`. Pak het zip-bestand uit, dan heb je het
-`.apk`-bestand.
+`.apk`-bestand. Is de repo privé, dan werkt deze download alleen als je ingelogd bent op GitHub; gebruik op het
+apparaat zelf dus het adres van je server.
 
 **Met adb** (USB-foutopsporing of netwerk-adb aan op het apparaat):
 
@@ -36,8 +60,8 @@ adb connect 192.168.1.50:5555          # alleen bij adb via het netwerk
 adb install -r dialoop-speler-0.1.x.apk
 ```
 
-**Zonder computer**: zet het `.apk`-bestand op een USB-stick of download het op het apparaat. Op Android TV
-gaat dat bijvoorbeeld met de app *Downloader*. Sta daarbij "onbekende apps installeren" toe.
+**Met een USB-stick**: zet het `.apk`-bestand op de stick en open het met een bestandsbeheerder op het
+apparaat.
 
 ## Eerste keer instellen
 
@@ -87,7 +111,8 @@ een apparaat zonder accounts, dus meestal direct na een fabrieksreset en vóór 
 Google-account:
 
 ```sh
-adb install -r dialoop-speler-0.1.x.apk
+curl -fLo dialoop-speler.apk https://<jouw-server>/apk
+adb install -r dialoop-speler.apk
 adb shell dpm set-device-owner nl.dialoop.speler/.KioskAdmin
 adb shell am start -n nl.dialoop.speler/.PlayerActivity --es server https://signage.voorbeeld.nl
 ```
@@ -101,8 +126,9 @@ Het apparaat is dan weer gewoon te gebruiken en de app kan worden verwijderd.
 
 ## Bijwerken
 
-Installeer een nieuwe APK over de oude heen (`adb install -r ...`). Koppeling, serveradres en clips blijven
-staan, en de speler start daarna vanzelf weer. De app werkt zichzelf nog niet bij via de server.
+Installeer een nieuwe APK over de oude heen: open `https://<jouw-server>/apk` opnieuw op het apparaat, of
+gebruik `adb install -r ...`. Koppeling, serveradres en clips blijven staan, en de speler start daarna vanzelf
+weer. Na een update van de server staat daar vanzelf de nieuwe APK. De app werkt zichzelf nog niet bij.
 
 ### Eigen sleutel
 
@@ -133,7 +159,7 @@ Dit kan helemaal op GitHub, ook op een telefoon:
 | Webpagina's | Alleen met `install.sh --web` (Pi 4/5, mini-pc) | Altijd, met de ingebouwde WebView |
 | Wifi instellen | Hotspot met instelpagina | In de Android-instellingen van het apparaat |
 | Instellingen | Instelpagina op poort 8080 | Op het apparaat zelf (MENU of OK lang indrukken) |
-| Updates | Vanzelf via de server | Nieuwe APK installeren |
+| Updates | Vanzelf via de server | Nieuwe APK installeren (van `/apk` op de server) |
 | Apparaat herstarten op afstand | Ja | Alleen in kioskmodus |
 
 Een goedkope stick kan traag worden van zware webpagina's, zoals dashboards. Video in Full HD gaat goed.
@@ -144,6 +170,9 @@ Een goedkope stick kan traag worden van zware webpagina's, zoals dashboards. Vid
 cd android
 ./gradlew testDebugUnitTest assembleRelease
 ```
+
+Wil je die APK in een zelfgebouwde server-image hebben, zet hem dan als `android/dist/dialoop-speler-<versie>.apk`
+neer voordat je `docker build -f server/Dockerfile .` draait.
 
 Je hebt JDK 17 en de Android SDK nodig (Android Studio, of `ANDROID_HOME`). De code staat in
 `android/app/src/main/java/nl/dialoop/speler/`. `Controller.kt` is de hoofdlus (zoals `agent.py` op de Pi),

@@ -1,5 +1,8 @@
-import type { FastifyInstance, FastifyRequest } from "fastify";
-import { config } from "../config.js";
+import { createReadStream } from "node:fs";
+import { readdir, stat } from "node:fs/promises";
+import path from "node:path";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { config, paths } from "../config.js";
 import { playerPackage } from "../player-package.js";
 
 /**
@@ -9,7 +12,31 @@ import { playerPackage } from "../player-package.js";
  *
  * /install geeft een klein script dat /install/player.tar.gz ophaalt, uitpakt en install.sh uitvoert
  * met het adres van deze server.
+ *
+ * De Android-speler (APK) staat op /apk: kort genoeg om in de browser van een tablet of in de app
+ * Downloader op Android TV te typen, bijv. https://dialoop.nl/apk.
  */
+
+/** De APK van de Android-speler die in de image zit (android/dist), of null als die er niet is. */
+export async function androidApk(): Promise<{ file: string; name: string; version: string; size: number } | null> {
+  const dir = paths.androidApk();
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch {
+    return null;
+  }
+  let best: { file: string; name: string; version: string; size: number; mtime: number } | null = null;
+  for (const name of names) {
+    const m = /^dialoop-speler-(.+)\.apk$/.exec(name);
+    if (!m) continue;
+    const file = path.join(dir, name);
+    const st = await stat(file).catch(() => null);
+    if (!st?.isFile()) continue;
+    if (!best || st.mtimeMs > best.mtime) best = { file, name, version: m[1], size: st.size, mtime: st.mtimeMs };
+  }
+  return best && { file: best.file, name: best.name, version: best.version, size: best.size };
+}
 
 /** Het adres waarop de Pi deze server bereikt, zoals de browser of curl het gebruikte. */
 function serverOrigin(req: FastifyRequest): string | null {
@@ -53,5 +80,29 @@ bash "$tmp/install.sh" "$SERVER" "$@"
       .header("x-player-version", pkg.version)
       .header("cache-control", "no-store")
       .send(pkg.data);
+  });
+
+  const apk = async (_req: FastifyRequest, reply: FastifyReply) => {
+    const found = await androidApk();
+    if (!found) {
+      return reply
+        .code(404)
+        .type("text/plain; charset=utf-8")
+        .send("De Android-speler staat niet op deze server. Vraag de APK aan je leverancier.");
+    }
+    return reply
+      .type("application/vnd.android.package-archive")
+      .header("content-disposition", `attachment; filename="${found.name}"`)
+      .header("content-length", String(found.size))
+      .header("x-apk-version", found.version)
+      .header("cache-control", "no-store")
+      .send(createReadStream(found.file));
+  };
+  app.get("/apk", apk);
+  app.get("/install/android.apk", apk);
+  app.get("/apk/versie", async (_req, reply) => {
+    const found = await androidApk();
+    if (!found) return reply.code(404).send({ error: "Geen APK op deze server" });
+    return reply.header("cache-control", "no-store").send({ version: found.version, size: found.size, url: "/apk" });
   });
 }

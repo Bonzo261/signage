@@ -17,9 +17,11 @@ COPY player/install.sh player/rollback.sh /opt/signage-player/
 COPY player/mpv /opt/signage-player/mpv
 COPY player/signage_player /opt/signage-player/signage_player
 COPY player/systemd /opt/signage-player/systemd
+# Android-speler (APK), aangeboden via /apk. De workflow Server-image zet hem in android/dist.
+COPY android/dist /opt/dialoop-android
 # Handleiding (Markdown + schermafbeeldingen), getoond op /handleiding.
 COPY docs/handleiding /opt/dialoop-handleiding
-ENV NODE_ENV=production DATA_DIR=/data PLAYER_DIR=/opt/signage-player HANDLEIDING_DIR=/opt/dialoop-handleiding
+ENV NODE_ENV=production DATA_DIR=/data PLAYER_DIR=/opt/signage-player HANDLEIDING_DIR=/opt/dialoop-handleiding ANDROID_APK_DIR=/opt/dialoop-android
 # /data moet van de gebruiker node zijn; een nieuw Docker-volume neemt deze eigenaar over.
 RUN mkdir -p /data && chown node:node /data
 VOLUME /data

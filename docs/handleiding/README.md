@@ -429,10 +429,11 @@ een tv met Android TV of Google TV, of een stick zoals Chromecast met Google TV.
 Pi: dia's afspelen, doorspelen zonder internet, de klok, het schema en de knoppen bij **Op afstand**. Hij toont
 ook [live webpagina's](#live-webpagina). Geluid speelt hij niet af.
 
-1. Haal het installatiebestand (`dialoop-speler-….apk`) op. Je vindt het bij elke versie van Dialoop, of je
-   krijgt het van je leverancier.
-2. Zet het op het apparaat, bijvoorbeeld met een USB-stick of op Android TV met de app *Downloader*, en
-   installeer het. Sta daarbij *onbekende apps installeren* toe.
+1. Open op het apparaat het adres van Dialoop met `/apk` erachter, bijvoorbeeld
+   `https://dialoop.voorbeeld.nl/apk`. Op een tablet doe je dat in de browser. Op Android TV of Google TV
+   installeer je eerst de app *Downloader* uit de Play Store en typ je het adres daarin.
+2. Het installatiebestand (`dialoop-speler-….apk`) wordt gedownload. Open het en kies **Installeren**. Vraagt
+   Android of je *onbekende apps* mag installeren, sta dat dan toe voor de browser of voor Downloader.
 3. Open **Dialoop**: op een tablet in de lijst met apps, op Android TV als tegel bij *Apps*.
 4. Vul het adres van Dialoop in, bijvoorbeeld `https://dialoop.voorbeeld.nl`, en kies **Opslaan en koppelen**.
    Het scherm toont een koppelcode; ga verder bij [Koppelen](#koppelen).
@@ -441,7 +442,7 @@ De instellingen van de app open je met de knop **MENU** of door **OK** lang in t
 afstandsbediening, of door het scherm 3 seconden aan te raken. Kies daar bij **Automatisch starten** hoe de
 app na het aanzetten vanzelf start: als startscherm (tablets), met *weergeven over andere apps* (Android TV
 en Google TV) of in kioskmodus (apparaten bij klanten, ingesteld door je leverancier). Een nieuwe versie
-installeer je gewoon over de oude heen; de koppeling blijft staan.
+installeer je gewoon over de oude heen, weer via `/apk`; de koppeling blijft staan.
 
 Hang je een tablet of tv staand op, kies dan bij de presentatie een [staand scherm](#een-staand-scherm),
 net als bij een Pi.

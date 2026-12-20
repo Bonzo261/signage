@@ -1,0 +1,76 @@
+name: Android-APK bouwen
+
+# Herbruikbaar: bouwt de APK van de Android-speler en zet hem als artifact "dialoop-speler-<versie>" klaar.
+# Gebruikt door "Android-speler" (testen en release) en door "Server-image" (de APK zit in de image en is
+# op de server te downloaden via /apk). Zo heeft de image altijd de APK van dezelfde commit.
+#
+# Versiecode = aantal commits tot nu toe. Dat is hetzelfde getal welke workflow de APK ook bouwt en loopt
+# altijd op, zodat Android een nieuwere APK als update accepteert.
+
+on:
+  workflow_call:
+    outputs:
+      version:
+        description: Versienaam van de APK (X.Y.Z bij een versie-tag, anders dev.<nummer>)
+        value: ${{ jobs.apk.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    outputs:
+      version: ${{ steps.versie.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Versie bepalen
+        id: versie
+        env:
+          TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || (github.ref_type == 'tag' && github.ref_name || '') }}
+        run: |
+          code=$(git rev-list --count HEAD)
+          if [[ "$TAG" =~ ^[vV]?[0-9]+\.[0-9]+\.[0-9]+ ]]; then name="${TAG#[vV]}"; else name="dev.$code"; fi
+          echo "VERSION_NAME=$name" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$code" >> "$GITHUB_ENV"
+          echo "version=$name" >> "$GITHUB_OUTPUT"
+          echo "Versie $name (code $code)"
+      # Eigen sleutel als die er is (workflow "Android-sleutel maken"), anders de testsleutel uit de repo.
+      - name: Sleutel klaarzetten
+        env:
+          WACHTWOORD: ${{ secrets.ANDROID_SLEUTEL_WACHTWOORD }}
+        run: |
+          if [ -f app/release.keystore.enc ] && [ -n "$WACHTWOORD" ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:WACHTWOORD \
+              -in app/release.keystore.enc -out "$RUNNER_TEMP/release.keystore"
+            {
+              echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore"
+              echo "ANDROID_KEY_ALIAS=dialoop"
+            } >> "$GITHUB_ENV"
+            echo "Ondertekend met de eigen sleutel"
+          elif [ -f app/release.keystore.enc ]; then
+            # Een pull request van buiten krijgt geen secrets: dan alleen testen, met de testsleutel.
+            echo "::warning::Eigen sleutel aanwezig maar geen wachtwoord; deze APK heeft de testsleutel."
+          fi
+      - name: Testen en bouwen
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_SLEUTEL_WACHTWOORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_SLEUTEL_WACHTWOORD }}
+        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+      - name: APK hernoemen
+        run: cp app/build/outputs/apk/release/app-release.apk "dialoop-speler-$VERSION_NAME.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dialoop-speler-${{ env.VERSION_NAME }}
+          path: android/dialoop-speler-*.apk
+          if-no-files-found: error

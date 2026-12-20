@@ -3,9 +3,9 @@ name: Android-speler
 on:
   push:
     branches: [main]
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths: ["android/**", ".github/workflows/android.yml", ".github/workflows/android-apk.yml"]
   pull_request:
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths: ["android/**", ".github/workflows/android.yml", ".github/workflows/android-apk.yml"]
   # Bij een GitHub-release: APK met het versienummer van de tag bouwen en bij de release zetten.
   release:
     types: [published]
@@ -13,57 +13,22 @@ on:
 
 jobs:
   apk:
+    uses: ./.github/workflows/android-apk.yml
+    secrets: inherit
+
+  # Bij een release: de APK bij de release zetten.
+  release:
+    if: github.event_name == 'release'
+    needs: apk
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: android
     permissions:
       contents: write
-    env:
-      # Release vX.Y.Z -> X.Y.Z; anders een ontwikkelversie met het buildnummer.
-      VERSION_NAME: ${{ github.event_name == 'release' && github.event.release.tag_name || format('dev.{0}', github.run_number) }}
-      VERSION_CODE: ${{ github.run_number }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/download-artifact@v4
         with:
-          distribution: temurin
-          java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Versie uit de tag
-        if: github.event_name == 'release'
-        run: echo "VERSION_NAME=${VERSION_NAME#[vV]}" >> "$GITHUB_ENV"
-      # Eigen sleutel als die er is (workflow "Android-sleutel maken"), anders de testsleutel uit de repo.
-      - name: Sleutel klaarzetten
-        env:
-          WACHTWOORD: ${{ secrets.ANDROID_SLEUTEL_WACHTWOORD }}
-        run: |
-          if [ -f app/release.keystore.enc ] && [ -n "$WACHTWOORD" ]; then
-            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:WACHTWOORD \
-              -in app/release.keystore.enc -out "$RUNNER_TEMP/release.keystore"
-            {
-              echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore"
-              echo "ANDROID_KEY_ALIAS=dialoop"
-            } >> "$GITHUB_ENV"
-            echo "Ondertekend met de eigen sleutel"
-          elif [ -f app/release.keystore.enc ]; then
-            # Een pull request van buiten krijgt geen secrets: dan alleen testen, met de testsleutel.
-            echo "::warning::Eigen sleutel aanwezig maar geen wachtwoord; deze APK heeft de testsleutel."
-          fi
-      - name: Testen en bouwen
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_SLEUTEL_WACHTWOORD }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_SLEUTEL_WACHTWOORD }}
-        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
-      - name: APK hernoemen
-        run: cp app/build/outputs/apk/release/app-release.apk "dialoop-speler-$VERSION_NAME.apk"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dialoop-speler-${{ env.VERSION_NAME }}
-          path: android/dialoop-speler-*.apk
-          if-no-files-found: error
+          pattern: dialoop-speler-*
+          merge-multiple: true
       - name: APK bij de release zetten
-        if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ github.event.release.tag_name }}" dialoop-speler-*.apk --clobber --repo "${{ github.repository }}"
@@ -77,6 +42,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
+          pattern: dialoop-speler-*
           path: android/apk
           merge-multiple: true
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
