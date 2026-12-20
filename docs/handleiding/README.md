@@ -26,7 +26,8 @@ nodig, behalve bij het [installeren van een speler](#een-speler-aansluiten).
 15. [Gebruikers en rollen](#gebruikers-en-rollen)
 16. [Meerdere organisaties](#meerdere-organisaties)
 17. [Exporteren en importeren](#exporteren-en-importeren)
-18. [Problemen oplossen](#problemen-oplossen)
+18. [Backups](#backups)
+19. [Problemen oplossen](#problemen-oplossen)
 
 ## Inloggen
 
@@ -630,6 +631,97 @@ voor een andere organisatie of als reservekopie.
 
 Video's gaan niet mee in een export. Na het importeren staat een dia met video uit, tot je er opnieuw een
 video in kiest.
+
+## Backups
+
+Er zijn twee soorten backups: die van je eigen organisatie, die elke beheerder kan maken, en de volledige
+backup van het hele platform, voor de platformbeheerder.
+
+### Backup van je organisatie
+
+Ga naar **Instellingen > Backup** en klik op **Backup downloaden**. Je krijgt een `.tar.gz`-bestand met
+alle presentaties en dia's, de huisstijl, de menukaart en alle media, ook video's en eigen lettertypen.
+Gebruikers en spelers zitten er niet in.
+
+**Terugzetten** gaat op dezelfde pagina: kies het bestand en klik op *Terugzetten*. De presentaties uit de
+backup komen erbij als nieuwe presentaties; wat er al stond, blijft staan. Vink aan of je ook de huisstijl
+en de menukaart wilt terugzetten: die vervangen dan de huidige. Wijs de teruggezette presentatie daarna
+toe aan je schermen bij **Spelers**. Je kunt een backup ook in een andere organisatie terugzetten, als
+startpunt voor een tweede vestiging.
+
+### Volledige backup van het platform
+
+Bij **Platformbeheer > Backups** stel je in dat de server zelf een volledige backup maakt en die op een
+andere plek bewaart. Een volledige backup bevat de hele database (organisaties, gebruikers, presentaties,
+spelers, facturen en instellingen) en alle geüploade bestanden. De clips voor de schermen zitten er niet
+in: die maakt de server na het terugzetten opnieuw.
+
+- **Automatische backup**: elke dag of elke week (op zondag), op een uur dat je kiest (Nederlandse tijd).
+- **Bewaar de nieuwste**: hoeveel backups er op de opslag blijven staan. Oudere worden verwijderd; alleen
+  bestanden die `dialoop-backup-…` heten, de rest blijft altijd staan.
+- **Externe opslag**, een van deze drie:
+  - **S3-compatibele opslag**, zoals Backblaze B2, Wasabi, Hetzner Object Storage, Scaleway of Amazon S3.
+    Vul het endpoint, de regio, de bucket, een map in de bucket en een access key en secret key in. Maak
+    bij je aanbieder een aparte bucket en een sleutel die alleen in die bucket mag.
+  - **WebDAV**, zoals Stack, Nextcloud of een Synology- of QNAP-NAS. Vul het volledige adres van de map in
+    (bij Stack: `https://jouwnaam.stackstorage.com/remote.php/webdav/Backups/`),
+    met gebruikersnaam en wachtwoord (bij Nextcloud een app-wachtwoord).
+  - **Map op de server**: een map in de container, bijvoorbeeld een netwerkschijf die je in
+    `docker-compose.yml` bij `server` en `worker` koppelt (`- /mnt/nas/dialoop:/backups`). Een map op dezelfde schijf
+    als de server helpt niet als die schijf kapotgaat.
+- **Wachtwoord om te versleutelen**: aangeraden, want de backup bevat ook e-mailadressen en instellingen
+  van alle organisaties. Bewaar het wachtwoord ook ergens anders: zonder wachtwoord is de backup niet
+  terug te zetten.
+- **Mail bij mislukken**: de platformbeheerders krijgen een mail als een automatische backup mislukt
+  (daarvoor moet de mailserver bij Instellingen ingevuld zijn).
+
+Met **Opslaan en verbinding testen** schrijft de server een klein testbestand naar de opslag, zoekt het terug
+en verwijdert het weer. **Nu een backup maken** maakt er direct een, op de achtergrond; ververs de pagina om
+te zien of hij klaar is. Met **Backup downloaden** krijg je er een op je eigen computer. Onderaan staan de
+laatste backups, met wanneer, hoe groot en of het lukte.
+
+#### Een volledige backup terugzetten
+
+Onder **Terugzetten** op dezelfde pagina staan de backups die op de externe opslag staan, de nieuwste
+bovenaan. Klik bij de backup die je wilt op **Terugzetten…**. Vul het wachtwoord in als de backup versleuteld
+is, typ `TERUGZETTEN` en klik op *Alles terugzetten*. Heb je de backup als bestand, gebruik dan *Een
+backupbestand uploaden en terugzetten*.
+
+Terugzetten vervangt **alles** op het platform door de stand uit de backup: organisaties, gebruikers,
+presentaties, spelers, facturen, instellingen en media. Wat er daarna is veranderd, is weg. Daarom:
+
+- maakt de server eerst een backup van de huidige stand en zet die op de externe opslag (zonder opslag in
+  de map `backups` in de datamap). Ging het terugzetten verkeerd, zet dan die backup terug;
+- gebeurt de database in één keer: lukt het niet (bijvoorbeeld een verkeerd wachtwoord), dan verandert er niets;
+- blijven de schermen hun dia's tonen; daarna maakt de server alle dia's opnieuw;
+- moet je daarna misschien opnieuw inloggen.
+
+De pagina ververst vanzelf en laat zien hoe ver het is en of het lukte.
+
+#### Terugzetten op een nieuwe server
+
+Is de server zelf kapot, dan zet je de backup op een nieuwe server terug. Zet eerst een nieuwe,
+lege installatie neer met dezelfde `docker-compose.yml` en `.env`, start alleen de database
+(`docker compose up -d db`) en dan:
+
+```sh
+# 1. Ontsleutelen (alleen als je een wachtwoord had ingesteld)
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -in dialoop-backup-….tar.gz.enc -out backup.tar.gz
+
+# 2. Uitpakken
+mkdir terugzetten && tar -xzf backup.tar.gz -C terugzetten
+
+# 3. De database terugzetten
+gunzip -c terugzetten/database.sql.gz | docker compose exec -T db psql -U signage -d signage
+
+# 4. De media terugzetten in het datavolume
+docker compose run --rm -v "$PWD/terugzetten/media:/herstel:ro" --entrypoint sh server -c 'mkdir -p /data/media && cp -a /herstel/. /data/media/'
+
+# 5. Alles starten; de server maakt de clips voor de schermen opnieuw
+docker compose up -d
+```
+
+De spelers hoeven niet opnieuw gekoppeld te worden als de server hetzelfde adres houdt.
 
 ## Problemen oplossen
 

@@ -14,6 +14,8 @@ import { loadWeather } from "./weather.js";
 import { loadAgenda } from "./agenda.js";
 import { snapshot, waitOf, zoomOf } from "./webpage.js";
 import { loadMenu } from "./menu.js";
+import { autoBackup } from "./backup.js";
+import { runRestore } from "./backup-restore.js";
 
 type MediaRow = { id: string; stored_name: string; mime: string; sha256: string; duration_ms: number | null };
 
@@ -277,6 +279,8 @@ export async function queueFeedRefresh(db: Db, orgId?: string): Promise<number> 
 export async function runWorker(db: Db, signal?: AbortSignal): Promise<void> {
   await ensureDirs();
   let lastRefresh = 0;
+  // De backup loopt naast het renderen, zodat de schermen er niet op hoeven te wachten.
+  let backupRunning: Promise<void> | null = null;
   while (!signal?.aborted) {
     if (Date.now() - lastRefresh > 60_000) {
       lastRefresh = Date.now();
@@ -285,7 +289,13 @@ export async function runWorker(db: Db, signal?: AbortSignal): Promise<void> {
       await checkPlayers(db).catch((err) => console.error("Schermen controleren mislukt:", err));
       // Op de 1e van de maand de facturen van de vorige maand (als dat aanstaat).
       await autoBilling(db).catch((err) => console.error("Facturen aanmaken mislukt:", err));
+      // Automatische backup volgens het schema, en backups die met "Nu een backup maken" in de wachtrij staan.
+      backupRunning ??= autoBackup(db)
+        .catch((err) => console.error("Backup mislukt:", err))
+        .finally(() => (backupRunning = null));
     }
+    // Een backup terugzetten (vanuit Platformbeheer > Backups): niets renderen tot dat klaar is.
+    if (await runRestore(db).catch((err) => (console.error("Terugzetten mislukt:", err), false))) continue;
     const worked = await renderNext(db).catch((err) => {
       console.error("Worker-fout:", err);
       return false;
