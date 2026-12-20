@@ -40,10 +40,14 @@ private val PORTRAIT_CENTER = mapOf(
     "bottom-left" to (125f to 1856f), "bottom-right" to (955f to 1856f),
 )
 
+/** Hoogte van de balk onderin (server/src/templates.ts, FOOTER_H); een klok in een hoek onderin staat erboven. */
+private const val BAR_H = 120f
+
 fun clockSpec(position: String, screen: String, inBar: Boolean): ClockSpec {
     if (screen == "staand-rechtsom" || screen == "staand-linksom") {
         val footer = position == "footer" && inBar
-        val (px, py) = if (footer) 955f to 1860f else PORTRAIT_CENTER[position] ?: PORTRAIT_CENTER.getValue("bottom-right")
+        val (px, cy) = if (footer) 955f to 1860f else PORTRAIT_CENTER[position] ?: PORTRAIT_CENTER.getValue("bottom-right")
+        val py = if (!footer && inBar && cy > 960f) cy - BAR_H else cy
         val size = if (footer) 56f else 64f
         // Staande dia (1080x1920) gedraaid in de clip: zie docs/speler-api.md.
         return if (screen == "staand-rechtsom") {
@@ -56,16 +60,20 @@ fun clockSpec(position: String, screen: String, inBar: Boolean): ClockSpec {
     return when (position) {
         "top-left" -> ClockSpec(40f, 32f, 0f, -1, -1, 64f, true)
         "top-right" -> ClockSpec(1880f, 32f, 0f, 1, -1, 64f, true)
-        "bottom-left" -> ClockSpec(40f, 1048f, 0f, -1, 1, 64f, true)
-        else -> ClockSpec(1880f, 1048f, 0f, 1, 1, 64f, true)
+        "bottom-left" -> ClockSpec(40f, 1048f - (if (inBar) BAR_H else 0f), 0f, -1, 1, 64f, true)
+        else -> ClockSpec(1880f, 1048f - (if (inBar) BAR_H else 0f), 0f, 1, 1, 64f, true)
     }
 }
 
-/** Klok over de video: wit, met een donkere rand in een hoek, of zonder rand midden in de blauwe balk. */
+/**
+ * Klok over de video: wit, met een donkere rand in een hoek (onderin boven de balk als de dia die heeft),
+ * of zonder rand midden in de blauwe balk. Op dia's in hiddenShas staat hij uit.
+ */
 class ClockView(context: Context) : View(context) {
     private var on = false
     private var position = "top-right"
     private var footerShas: Set<String> = emptySet()
+    private var hiddenShas: Set<String> = emptySet()
     private var screen = "liggend"
     private var zone: ZoneId = ZoneId.of("Europe/Amsterdam")
     private var currentSha: String? = null
@@ -87,10 +95,11 @@ class ClockView(context: Context) : View(context) {
         }
     }
 
-    fun configure(enabled: Boolean, position: String, footerShas: Set<String>, screen: String, timezone: String) {
+    fun configure(enabled: Boolean, position: String, footerShas: Set<String>, screen: String, timezone: String, hiddenShas: Set<String> = emptySet()) {
         on = enabled
         this.position = position
         this.footerShas = footerShas
+        this.hiddenShas = hiddenShas
         this.screen = screen
         zone = runCatching { ZoneId.of(timezone) }.getOrDefault(ZoneId.systemDefault())
         invalidate()
@@ -99,7 +108,7 @@ class ClockView(context: Context) : View(context) {
     fun setCurrent(sha: String?) {
         if (sha != currentSha) {
             currentSha = sha
-            if (on && position == "footer") invalidate()
+            if (on) invalidate()
         }
     }
 
@@ -114,7 +123,7 @@ class ClockView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (!on || width == 0) return
+        if (!on || width == 0 || (currentSha != null && currentSha in hiddenShas)) return
         val text = ZonedDateTime.now(zone).format(fmt)
         val spec = clockSpec(position, screen, currentSha != null && currentSha in footerShas)
         fill.textSize = spec.size

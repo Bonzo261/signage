@@ -106,9 +106,11 @@ class FakeMpv:
     def set_pause(self, paused):
         self.calls.append(("pause", paused))
 
-    def configure_clock(self, enabled, position, footer_clips=None, screen="liggend"):
+    def configure_clock(self, enabled, position, footer_clips=None, screen="liggend", hidden_clips=None):
         call = ("clock", enabled, position, tuple(footer_clips or ()))
-        self.calls.append(call if screen == "liggend" else (*call, screen))
+        if screen != "liggend":
+            call = (*call, screen)
+        self.calls.append((*call, ("zonder klok", tuple(hidden_clips))) if hidden_clips else call)
 
 
 class FakeCec:
@@ -195,6 +197,18 @@ class AgentTest(PlayerTestBase):
         player.manifest = {**base, "version": "v4", "clips": [clip, clip]}
         player.apply()
         self.assertEqual(self.mpv.calls[-2][2], "replace")
+
+    def test_klok_uit_op_sommige_dias(self):
+        player = Player(self.config, self.mpv, self.cec)
+        (Path(self.tmp.name) / "clips" / f"{CLIP_SHA}.mp4").write_bytes(CLIP)
+        other = "b" * 64
+        clips = [
+            {"id": "s1", "sha256": CLIP_SHA, "durationMs": 3000, "url": "x", "footer": True, "clock": True},
+            {"id": "s2", "sha256": other, "durationMs": 3000, "url": "y", "footer": False, "clock": False},
+        ]
+        player.manifest = {"state": "active", "version": "v1", "clock": {"enabled": True, "position": "bottom-right"}, "schedule": None, "clips": clips}
+        player.apply()
+        self.assertIn(("clock", True, "bottom-right", (CLIP_SHA,), ("zonder klok", (other,))), self.mpv.calls)
 
     def test_schema_zet_tv_uit_en_pauzeert(self):
         FakeServer.paired = True

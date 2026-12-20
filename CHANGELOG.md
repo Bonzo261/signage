@@ -10,6 +10,13 @@ maakt dan de server-image `:0.3.0` en `:0.3`, en zet bij een release de Android-
 
 ### Nieuw
 
+- **Klok instelbaar per presentatie**: onderaan de presentatie bij *Klok* zet je de klok aan op alle dia's
+  en kies je de plek: een vaste hoek, of midden in de balk onderin. In een hoek onderin staat de klok op een
+  dia met balk net boven de balk. Per dia kun je de klok uitzetten (*Klok tonen op deze dia*), en per
+  speler kan hij helemaal uit. Bestaande instellingen van de spelers worden overgenomen. Werkt op de Pi
+  (bijgewerkt via de automatische update), in *Voorbeeld afspelen* en in de nieuwe Android-app; een oudere
+  Android-app toont de klok gewoon op elke dia.
+
 - **Automatische backups** bij Platformbeheer > Backups: elke dag of week een volledige backup (hele
   database plus alle foto's, video's en lettertypen) naar S3-compatibele opslag (Backblaze B2, Wasabi,
   Hetzner, Amazon S3, ...), WebDAV (Nextcloud, Stack, NAS) of een gekoppelde map. Optioneel versleuteld met

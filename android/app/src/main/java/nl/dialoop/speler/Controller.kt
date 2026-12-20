@@ -38,7 +38,7 @@ private const val STALL_MS = 90_000L
 interface PlayerUi {
     fun showMessage(text: String, code: String)
     fun clearMessage()
-    fun configureClock(enabled: Boolean, position: String, footerShas: Set<String>, screen: String, timezone: String)
+    fun configureClock(enabled: Boolean, position: String, footerShas: Set<String>, screen: String, timezone: String, hiddenShas: Set<String> = emptySet())
     fun setCurrentClip(sha: String?)
     fun showWeb(page: WebPage?)
     fun setTvOn(on: Boolean)
@@ -411,7 +411,14 @@ class Controller(private val context: Context) {
         if (player.playbackState == Player.STATE_IDLE || player.mediaItemCount == 0) null else player.currentMediaItem?.mediaId
 
     private fun configureClock(m: Manifest) {
-        ui?.configureClock(m.clockEnabled, m.clockPosition, m.clips.filter { it.footer }.map { it.sha256 }.toSet(), m.screen, m.timezone)
+        ui?.configureClock(
+            m.clockEnabled,
+            m.clockPosition,
+            m.clips.filter { it.footer }.map { it.sha256 }.toSet(),
+            m.screen,
+            m.timezone,
+            m.clips.filter { !it.clock }.map { it.sha256 }.toSet(),
+        )
     }
 
     private fun mediaItem(clip: Clip) =

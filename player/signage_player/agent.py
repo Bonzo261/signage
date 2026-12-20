@@ -506,7 +506,12 @@ class Player:
         if not m:
             return
         self.mpv.configure_clock(
-            m["clock"]["enabled"], m["clock"]["position"], [c["sha256"] for c in m["clips"] if c.get("footer")], m.get("screen") or "liggend"
+            m["clock"]["enabled"],
+            m["clock"]["position"],
+            [c["sha256"] for c in m["clips"] if c.get("footer")],
+            m.get("screen") or "liggend",
+            # Dia's waar de klok uit staat (oudere servers sturen "clock" niet: dan overal).
+            [c["sha256"] for c in m["clips"] if c.get("clock") is False],
         )
         if m["version"] != self.playing_version:
             files = [str(self.clips_dir / f"{c['sha256']}.mp4") for c in m["clips"]]

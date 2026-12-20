@@ -1,10 +1,11 @@
 -- Klok over de video. De agent zet hem aan of uit met:
---   script-message signage-clock on|off <plek> [clips] [scherm]
--- <plek> is top-left, top-right, bottom-left, bottom-right of footer. Bij footer staat de
--- klok midden in de balk onderin de dia; [clips] is dan een kommalijst met de sha's van de
--- clips die die balk hebben. Op een dia zonder balk staat hij rechtsonder.
+--   script-message signage-clock on|off <plek> [clips] [scherm] [verborgen]
+-- <plek> is top-left, top-right, bottom-left, bottom-right of footer. [clips] is een kommalijst
+-- met de sha's van de clips die de balk onderin hebben. Bij footer staat de klok midden in die
+-- balk (op een dia zonder balk rechtsonder); bij een hoek onderin staat hij net boven de balk.
 -- [scherm] is liggend (standaard), staand-rechtsom of staand-linksom. Bij een staand scherm
 -- staat de dia (1080x1920) gedraaid in de clip; de klok draait dan mee.
+-- [verborgen] is een kommalijst met sha's van clips waarop de klok uit staat.
 
 local overlay = mp.create_osd_overlay("ass-events")
 overlay.res_x = 1920
@@ -13,6 +14,8 @@ local enabled = false
 local position = "top-right"
 local footer_clips = ""
 local footer_set = {}
+local hidden_clips = ""
+local hidden_set = {}
 local screen = "liggend"
 local timer = nil
 
@@ -23,11 +26,29 @@ local anchor = { [7] = { 40, 32 }, [9] = { 1880, 32 }, [1] = { 40, 1048 }, [3] =
 
 -- Balk onderin is 120 px hoog (server/src/templates.ts, FOOTER_H): midden op y = 1020.
 local BAR_Y = 1020
+local BAR_H = 120
+
+local function current_sha()
+    local path = mp.get_property("path") or ""
+    return path:match("([0-9a-f]+)%.mp4$")
+end
 
 local function current_in_bar()
-    local path = mp.get_property("path") or ""
-    local sha = path:match("([0-9a-f]+)%.mp4$")
+    local sha = current_sha()
     return sha ~= nil and footer_set[sha] == true
+end
+
+local function current_hidden()
+    local sha = current_sha()
+    return sha ~= nil and hidden_set[sha] == true
+end
+
+local function to_set(list)
+    local set = {}
+    for sha in list:gmatch("[0-9a-f]+") do
+        set[sha] = true
+    end
+    return set
 end
 
 -- Staand: plek op de staande dia (1080x1920) naar het scherm (1920x1080), plus draaiing (ASS \frz).
@@ -53,14 +74,19 @@ local function draw_portrait(now)
         overlay.data = string.format("{\\an5\\pos(%d,%d)\\frz%d\\fs56\\b1\\bord0\\shad0\\1c&HFFFFFF&\\fnInter}%s", x, y, rot, now)
     else
         local c = portrait_center[position] or portrait_center["bottom-right"]
-        x, y, rot = portrait_point(c[1], c[2])
+        local cy = c[2]
+        -- Hoek onderin op een dia met balk: net boven de balk.
+        if cy > 960 and current_in_bar() then
+            cy = cy - BAR_H
+        end
+        x, y, rot = portrait_point(c[1], cy)
         overlay.data = string.format("{\\an5\\pos(%d,%d)\\frz%d\\fs64\\b1\\bord4\\3c&H000000&\\1c&HFFFFFF&\\shad0\\fnInter}%s", x, y, rot, now)
     end
     overlay:update()
 end
 
 local function draw()
-    if not enabled then
+    if not enabled or current_hidden() then
         overlay:remove()
         return
     end
@@ -75,31 +101,36 @@ local function draw()
     else
         local a = align[position] or 3
         local p = anchor[a]
+        local y = p[2]
+        -- Hoek onderin op een dia met balk: net boven de balk, niet over de naam erin.
+        if a <= 3 and current_in_bar() then
+            y = y - BAR_H
+        end
         -- Witte tijd met een donkere rand, zodat hij op elke achtergrond leesbaar is.
-        overlay.data = string.format("{\\an%d\\pos(%d,%d)\\fs64\\b1\\bord4\\3c&H000000&\\1c&HFFFFFF&\\shad0\\fnInter}%s", a, p[1], p[2], now)
+        overlay.data = string.format("{\\an%d\\pos(%d,%d)\\fs64\\b1\\bord4\\3c&H000000&\\1c&HFFFFFF&\\shad0\\fnInter}%s", a, p[1], y, now)
     end
     overlay:update()
 end
 
-mp.register_script_message("signage-clock", function(state, pos, clips, scr)
+mp.register_script_message("signage-clock", function(state, pos, clips, scr, hidden)
     local new_enabled = state == "on"
     local new_position = pos or position
     local new_clips = clips or ""
     local new_screen = scr or "liggend"
+    local new_hidden = hidden or ""
     if new_screen ~= "staand-rechtsom" and new_screen ~= "staand-linksom" then
         new_screen = "liggend"
     end
-    if new_enabled == enabled and new_position == position and new_clips == footer_clips and new_screen == screen then
+    if new_enabled == enabled and new_position == position and new_clips == footer_clips and new_screen == screen and new_hidden == hidden_clips then
         return
     end
     enabled = new_enabled
     position = new_position
     screen = new_screen
     footer_clips = new_clips
-    footer_set = {}
-    for sha in new_clips:gmatch("[0-9a-f]+") do
-        footer_set[sha] = true
-    end
+    footer_set = to_set(new_clips)
+    hidden_clips = new_hidden
+    hidden_set = to_set(new_hidden)
     if timer then
         timer:kill()
         timer = nil
@@ -110,9 +141,9 @@ mp.register_script_message("signage-clock", function(state, pos, clips, scr)
     draw()
 end)
 
--- Andere clip: meteen op de goede plek zetten (balk of hoek).
+-- Andere clip: meteen op de goede plek zetten (balk of hoek), of weghalen als hij daar uit staat.
 mp.observe_property("path", "string", function()
-    if enabled and position == "footer" then
+    if enabled then
         draw()
     end
 end)

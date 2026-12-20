@@ -102,10 +102,26 @@ class Mpv:
     def set_pause(self, paused: bool) -> None:
         self.command("set_property", "pause", paused)
 
-    def configure_clock(self, enabled: bool, position: str, footer_clips: list[str] | None = None, screen: str = "liggend") -> None:
-        """Klok aan/uit; bij position "footer" komt hij in de balk van de clips in footer_clips (sha's).
+    def configure_clock(
+        self,
+        enabled: bool,
+        position: str,
+        footer_clips: list[str] | None = None,
+        screen: str = "liggend",
+        hidden_clips: list[str] | None = None,
+    ) -> None:
+        """Klok aan/uit. footer_clips (sha's) hebben de balk onderin: bij position "footer" staat de klok
+        daarin, bij een hoek onderin net erboven. Op de clips in hidden_clips staat de klok uit.
         Bij een staand scherm (screen staand-rechtsom of staand-linksom) draait de klok mee met de dia."""
-        self.command("script-message", "signage-clock", "on" if enabled else "off", position, ",".join(footer_clips or []), screen)
+        self.command(
+            "script-message",
+            "signage-clock",
+            "on" if enabled else "off",
+            position,
+            ",".join(footer_clips or []),
+            screen,
+            ",".join(hidden_clips or []),
+        )
 
     def stop(self) -> None:
         self.command("stop")

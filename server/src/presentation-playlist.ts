@@ -9,11 +9,25 @@ export type PlaylistRow = PlaylistSlide & {
   clip_duration_ms: number | null;
   /** De dia heeft de balk onderin; een klok "in de balk" komt daar dan in. */
   footer: boolean;
+  /** De klok staat op deze dia (false: de klok is voor deze dia uitgezet). */
+  show_clock: boolean;
   /** Live webpagina: adres, zoom en wat spelers zonder browser doen. De clip is de momentopname. */
   web: WebSlide | null;
   /** De clip is alleen een plaatshouder (geen momentopname gelukt). */
   clip_placeholder: boolean;
 };
+
+/** Klok van een presentatie: aan op alle dia's (behalve dia's waar hij uit staat) en de plek. */
+export type PresentationClock = { enabled: boolean; position: string };
+
+/** Plekken voor de klok, met de uitleg in de beheeromgeving. */
+export const CLOCK_POSITIONS: ReadonlyArray<[string, string]> = [
+  ["top-right", "Rechtsboven"],
+  ["top-left", "Linksboven"],
+  ["bottom-right", "Rechtsonder (boven de balk als de dia die heeft)"],
+  ["bottom-left", "Linksonder (boven de balk als de dia die heeft)"],
+  ["footer", "Midden in de balk onderin (dia zonder balk: rechtsonder)"],
+];
 
 export type WebSlide = { url: string; zoom: number; withoutBrowser: "momentopname" | "overslaan" };
 
@@ -49,21 +63,21 @@ export async function currentPlaylist(
   presentationId: string,
   orgId: string,
   timezone: string,
-): Promise<{ slides: PlaylistRow[]; urgent: { label: string; until: Date | null } | null; orientation: string }> {
+): Promise<{ slides: PlaylistRow[]; urgent: { label: string; until: Date | null } | null; orientation: string; clock: PresentationClock }> {
   const { rows } = await db.query(
     `SELECT s.id, s.label, s.position, s.enabled, s.show_from, s.show_until, s.show_days, s.show_time_from, s.show_time_until,
-            s.clip_sha, s.clip_duration_ms, s.clip_placeholder, (s.id = p.urgent_slide_id AND (p.urgent_until IS NULL OR p.urgent_until > now())) AS urgent,
-            p.urgent_until, p.orientation, s.template, s.fields, o.slide_style
+            s.clip_sha, s.clip_duration_ms, s.clip_placeholder, s.show_clock, (s.id = p.urgent_slide_id AND (p.urgent_until IS NULL OR p.urgent_until > now())) AS urgent,
+            p.urgent_until, p.orientation, p.clock_enabled, p.clock_position, s.template, s.fields, o.slide_style
        FROM slides s JOIN presentations p ON p.id = s.presentation_id JOIN organizations o ON o.id = s.org_id
       WHERE s.presentation_id = $1 AND s.org_id = $2`,
     [presentationId, orgId],
   );
-  const all = (rows as Array<Row & { urgent: boolean; urgent_until: Date | null; orientation: string }>).map((r) => ({ ...withFooter(r), urgent: r.urgent, urgent_until: r.urgent_until }));
-  const orientation =
-    (rows[0] as { orientation?: string } | undefined)?.orientation ??
-    (await db.query("SELECT orientation FROM presentations WHERE id = $1", [presentationId])).rows[0]?.orientation ??
-    "liggend";
+  const all = (rows as Array<Row & { urgent: boolean; urgent_until: Date | null; orientation: string; clock_enabled: boolean; clock_position: string }>).map((r) => ({ ...withFooter(r), urgent: r.urgent, urgent_until: r.urgent_until }));
+  const pres: { orientation?: string; clock_enabled?: boolean; clock_position?: string } | undefined =
+    rows[0] ?? (await db.query("SELECT orientation, clock_enabled, clock_position FROM presentations WHERE id = $1", [presentationId])).rows[0];
+  const orientation = pres?.orientation ?? "liggend";
+  const clock: PresentationClock = { enabled: pres?.clock_enabled ?? false, position: pres?.clock_position ?? "footer" };
   const urgent = all.find((r) => r.urgent && r.clip_sha);
-  if (urgent) return { slides: [urgent], urgent: { label: urgent.label, until: urgent.urgent_until }, orientation };
-  return { slides: activeSlides(all, localNow(timezone)), urgent: null, orientation };
+  if (urgent) return { slides: [urgent], urgent: { label: urgent.label, until: urgent.urgent_until }, orientation, clock };
+  return { slides: activeSlides(all, localNow(timezone)), urgent: null, orientation, clock };
 }

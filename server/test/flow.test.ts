@@ -58,7 +58,7 @@ describe("van aanmelden tot afspelen", () => {
     expect(m.json()).toMatchObject({ state: "active", name: "Tv ingang", clips: [] });
 
     // Dia aanpassen en aanzetten; korte duur zodat de test snel is.
-    await post(app, cookie, `/slides/${slides[0].id}`, { label: "Betalen", f_title: "Betalen", f_body: "Via incasso", enabled: "1", duration_s: "3", show_from: "", show_until: "" });
+    await post(app, cookie, `/slides/${slides[0].id}`, { label: "Betalen", f_title: "Betalen", f_body: "Via incasso", enabled: "1", duration_s: "3", show_from: "", show_until: "", show_clock: "1" });
     await renderAll();
 
     m = await manifest(player.secret);
@@ -92,21 +92,50 @@ describe("van aanmelden tot afspelen", () => {
     expect(m.json().clips).toHaveLength(0);
     expect(m.json().version).not.toBe(version1);
 
-    // Klok en schema komen in het manifest.
+    // Klok en schema komen in het manifest. De klok stel je in bij de presentatie.
+    await post(app, cookie, `/slides/${slides[0].id}/toggle`, {});
     await post(app, cookie, `/players/${player.playerId}`, {
       name: "Tv ingang",
       presentation_id: pres[0].id,
       clock_enabled: "1",
-      clock_position: "footer",
       schedule_enabled: "1",
       on: "07:30",
       off: "21:00",
       days: ["1", "2", "3", "4", "5", "6"],
     });
     expect((await manifest(player.secret)).json()).toMatchObject({
-      clock: { enabled: true, position: "footer" },
+      clock: { enabled: false },
       schedule: { on: "07:30", off: "21:00", days: [1, 2, 3, 4, 5, 6] },
     });
+    await post(app, cookie, `/presentations/${pres[0].id}/clock`, { clock_enabled: "1", clock_position: "bottom-left" });
+    m = await manifest(player.secret);
+    expect(m.json()).toMatchObject({ clock: { enabled: true, position: "bottom-left" } });
+    expect(m.json().clips[0].clock).toBe(true);
+    const version2 = m.json().version;
+    page = await app.inject({ method: "GET", url: `/presentations/${pres[0].id}`, headers: { cookie } });
+    expect(page.body).toMatch(/Klok tonen op alle dia(&#39;|&#x27;|')s/);
+
+    // Klok uit op één dia: die clip krijgt clock: false, de klok zelf blijft aan.
+    await post(app, cookie, `/slides/${slides[0].id}`, { label: "Betalen", f_title: "Betalen", f_body: "Via incasso", enabled: "1", duration_s: "3" });
+    await renderAll();
+    m = await manifest(player.secret);
+    expect(m.json().clock.enabled).toBe(true);
+    expect(m.json().clips[0].clock).toBe(false);
+    expect(m.json().version).not.toBe(version2);
+    page = await app.inject({ method: "GET", url: `/presentations/${pres[0].id}`, headers: { cookie } });
+    expect(page.body).toContain("zonder klok");
+    page = await app.inject({ method: "GET", url: `/slides/${slides[0].id}`, headers: { cookie } });
+    expect(page.body).toContain("Klok tonen op deze dia");
+
+    // Op dit scherm nooit een klok: vinkje bij de speler weg.
+    await post(app, cookie, `/players/${player.playerId}`, { name: "Tv ingang", presentation_id: pres[0].id, on: "07:30", off: "21:00" });
+    expect((await manifest(player.secret)).json().clock.enabled).toBe(false);
+    page = await app.inject({ method: "GET", url: `/presentations/${pres[0].id}`, headers: { cookie } });
+    expect(page.body).toContain("Klok uitgezet op Tv ingang");
+
+    // Ongeldige plek: de oude blijft staan.
+    await post(app, cookie, `/presentations/${pres[0].id}/clock`, { clock_enabled: "1", clock_position: "midden" });
+    expect((await db.query("SELECT clock_position FROM presentations WHERE id = $1", [pres[0].id])).rows[0].clock_position).toBe("bottom-left");
 
     // Ontkoppelen: speler moet zich opnieuw aanmelden.
     await post(app, cookie, `/players/${player.playerId}/delete`, {});

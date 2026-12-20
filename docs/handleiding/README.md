@@ -15,19 +15,20 @@ nodig, behalve bij het [installeren van een speler](#een-speler-aansluiten).
 4. [Dia's maken](#dias-maken)
 5. [De opmaak van een dia](#de-opmaak-van-een-dia)
 6. [Wanneer een dia te zien is](#wanneer-een-dia-te-zien-is)
-7. [Foto's en video's](#fotos-en-videos)
-8. [Agenda en webpagina's](#agenda-en-webpaginas)
-9. [Menukaart voor horeca](#menukaart-voor-horeca)
-10. [Een staand scherm](#een-staand-scherm)
-11. [Spoedmelding](#spoedmelding)
-12. [Een speler aansluiten](#een-speler-aansluiten)
-13. [Spelers beheren](#spelers-beheren)
-14. [Koppelingen met andere systemen](#koppelingen-met-andere-systemen)
-15. [Gebruikers en rollen](#gebruikers-en-rollen)
-16. [Meerdere organisaties](#meerdere-organisaties)
-17. [Exporteren en importeren](#exporteren-en-importeren)
-18. [Backups](#backups)
-19. [Problemen oplossen](#problemen-oplossen)
+7. [De klok](#de-klok)
+8. [Foto's en video's](#fotos-en-videos)
+9. [Agenda en webpagina's](#agenda-en-webpaginas)
+10. [Menukaart voor horeca](#menukaart-voor-horeca)
+11. [Een staand scherm](#een-staand-scherm)
+12. [Spoedmelding](#spoedmelding)
+13. [Een speler aansluiten](#een-speler-aansluiten)
+14. [Spelers beheren](#spelers-beheren)
+15. [Koppelingen met andere systemen](#koppelingen-met-andere-systemen)
+16. [Gebruikers en rollen](#gebruikers-en-rollen)
+17. [Meerdere organisaties](#meerdere-organisaties)
+18. [Exporteren en importeren](#exporteren-en-importeren)
+19. [Backups](#backups)
+20. [Problemen oplossen](#problemen-oplossen)
 
 ## Inloggen
 
@@ -56,7 +57,7 @@ redacteur ziet **Presentaties** en **Media**, een beheerder ook **Spelers** en *
 |---|---|
 | **Presentaties** | Je dia's, in de volgorde waarin ze op de tv komen. |
 | **Media** | Foto's, logo's en video's die je in dia's gebruikt. |
-| **Spelers** | De tv's: koppelen, presentatie kiezen, klok en aan/uit-tijden. (Beheerder) |
+| **Spelers** | De tv's: koppelen, presentatie kiezen, klok aan of uit en aan/uit-tijden. (Beheerder) |
 | **Instellingen** | Drie tabbladen: **Huisstijl** (naam, kleuren, logo en de standaardopmaak van alle dia's), **Gebruikers** (wie er mag inloggen) en **Koppelingen** (andere systemen die dia's aanpassen). (Beheerder) |
 
 Rechtsboven staat je naam. Klik erop voor **Account** (je eigen wachtwoord wijzigen), **Handleiding** (deze
@@ -171,7 +172,7 @@ Handig om te weten:
 - **Dupliceren**: maakt een kopie die uit staat. Handig voor een variant, bijvoorbeeld een andere tekst
   voor de zomer.
 - **Voorbeeld afspelen**: bovenaan een presentatie zie je in je browser alle dia's achter elkaar, zoals op
-  de tv. Met **Voorbeeld met klok** zie je ook de klok.
+  de tv, met de klok als die aan staat (zie [De klok](#de-klok)).
 
 ## De opmaak van een dia
 
@@ -208,6 +209,29 @@ Voorbeeld: een dia over *Aquavitaal* alleen op maandag en vrijdag van 08:00 tot 
 
 In de lijst zie je de stand van elke dia: *Op het scherm*, *Uit*, *Vanaf (datum)*, *Verlopen* of
 *Wordt gemaakt…*.
+
+## De klok
+
+De speler kan een klok over de dia's tonen. Dat stel je per presentatie in, onderaan de presentatie bij
+**Klok**:
+
+![Klok instellen bij de presentatie](img/klok-presentatie.png)
+
+- **Klok tonen op alle dia's**: zet de klok aan voor elke dia van deze presentatie, op elk scherm dat
+  deze presentatie toont. De tv's nemen het binnen een minuut over.
+- **Plek**: waar de klok staat. Kies een hoek (rechtsboven, linksboven, rechtsonder of linksonder) als je
+  hem op elke dia op dezelfde plek wilt. In een hoek onderin staat de klok op een dia met de blauwe balk net
+  boven die balk, zodat hij niet over je naam valt. Kies je **Midden in de balk onderin**, dan staat hij in
+  de balk; een dia zonder balk krijgt hem dan rechtsonder.
+- **Klok uit op één dia**: open de dia en haal het vinkje weg bij **Klok tonen op deze dia**. Handig als de
+  klok over een foto of video valt. In de lijst van de presentatie staat bij zo'n dia *zonder klok*.
+- **Nooit een klok op een bepaald scherm**: haal bij [Spelers](#spelers-beheren) het vinkje weg bij
+  **Klok tonen zoals ingesteld bij de presentatie**. Bij de presentatie zie je op welke schermen de klok
+  zo uit staat.
+
+![Klok rechtsonder, net boven de balk](img/klok-rechtsonder.png)
+
+Met **Voorbeeld afspelen** zie je de klok zoals hij op de tv komt.
 
 ## Foto's en video's
 
@@ -458,7 +482,9 @@ de melding hier ook.
 Per speler kun je instellen:
 
 - **Naam** en **presentatie**: kies een andere presentatie en de tv schakelt binnen een halve minuut om.
-- **Klok tonen**: een klok midden in de balk onderin de dia's, of in een hoek van het scherm.
+- **Klok tonen zoals ingesteld bij de presentatie**: staat standaard aan. Of er een klok is en waar, stel
+  je in bij de presentatie (zie [De klok](#de-klok)). Haal het vinkje weg als dit scherm nooit een klok
+  mag tonen.
 - **Tv automatisch aan en uit**: de tijden en dagen waarop de tv aan moet staan. Daarbuiten zet de
   speler de tv in standby. Hiervoor moet HDMI-CEC aan staan in de tv.
 - **Ontkoppelen**: de speler toont dan weer een koppelcode, bijvoorbeeld als je hem aan een andere

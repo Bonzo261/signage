@@ -65,7 +65,7 @@ describe("voorbeeld afspelen", () => {
     const other = await signup(app, "Ander", "a@ander.nl");
     const presId = await firstPresentation("Voorbeeld");
     const { rows } = await db.query("SELECT id FROM slides WHERE presentation_id = $1 AND template = 'info' ORDER BY position LIMIT 1", [presId]);
-    await post(app, cookie, `/slides/${rows[0].id}`, { label: "Betalen", f_title: "Betalen", enabled: "1", duration_s: "3", show_from: "", show_until: "" });
+    await post(app, cookie, `/slides/${rows[0].id}`, { label: "Betalen", f_title: "Betalen", enabled: "1", duration_s: "3", show_from: "", show_until: "", show_clock: "1" });
     const orgId = (await db.query("SELECT org_id FROM presentations WHERE id = $1", [presId])).rows[0].org_id;
     while (await renderNext(db, orgId));
 
@@ -78,6 +78,13 @@ describe("voorbeeld afspelen", () => {
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain(clips[0].url);
     expect(page.body).toContain('"clock":"footer"');
+    // Zonder ?klok= volgt het voorbeeld de presentatie: standaard geen klok.
+    const plain = await app.inject({ method: "GET", url: `/presentations/${presId}/play`, headers: { cookie } });
+    expect(plain.body).toContain('"clock":null');
+    await post(app, cookie, `/presentations/${presId}/clock`, { clock_enabled: "1", clock_position: "top-left" });
+    expect((await app.inject({ method: "GET", url: `/presentations/${presId}/play`, headers: { cookie } })).body).toContain('"clock":"top-left"');
+    expect((await app.inject({ method: "GET", url: `/presentations/${presId}/play?klok=uit`, headers: { cookie } })).body).toContain('"clock":null');
+    expect(list.json().clips[0].clock).toBe(true);
 
     expect((await app.inject({ method: "GET", url: clips[0].url, headers: { cookie } })).statusCode).toBe(200);
     expect((await app.inject({ method: "GET", url: clips[0].url, headers: { cookie: other } })).statusCode).toBe(404);
