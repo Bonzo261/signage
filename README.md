@@ -109,8 +109,19 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   uitlegt en verkoopt (uit te zetten met `HOMEPAGE=false`). De [handleiding](docs/handleiding/README.md) voor
   gebruikers staat op `/handleiding`, met schermafbeeldingen, en is ook zonder inloggen te lezen.
 
-Nieuwe organisaties beginnen met vier basisdia's (Betalen, Diplomazwemmen, Huisregels, Vakanties) die
-uit staan tot de tekst is aangepast.
+- **Menukaart voor horeca.** Eén prijslijst per organisatie (categorieën, producten, tot drie prijzen,
+  uitverkocht en verborgen) bij *Menukaart*, en een menudia die de gekozen categorieën in de huisstijl
+  toont en binnen een minuut bijwerkt als de kaart verandert. Kassasystemen kunnen de kaart lezen en
+  producten op uitverkocht zetten via `GET /api/v1/menu` en `POST /api/v1/menu/items/<id>`.
+- **Backups.** De platformbeheerder laat de server elke dag of week een volledige backup (database en
+  media, optioneel versleuteld) naar S3-compatibele opslag, WebDAV of een map zetten, en kan die in de
+  browser terugzetten. Een beheerder downloadt bij *Instellingen > Backup* de eigen organisatie als één
+  bestand en zet die terug als nieuwe presentaties.
+
+**Startsjablonen per branche.** Een nieuwe organisatie kiest een branche (algemeen, zwemschool, friettent of
+cafetaria, restaurant, school, sportschool of wachtkamer huisarts) en begint met een presentatie met
+voorbeelddia's, een passende huisstijl en waar het past een gevulde menukaart. De voorbeelddia's staan uit
+tot de tekst is aangepast. Zonder keuze zijn het vier algemene dia's.
 
 ## Server
 
