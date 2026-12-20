@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -22,6 +23,10 @@ import android.widget.Toast
 
 /** Instellingen op het apparaat zelf: serveradres, opnieuw koppelen en automatisch starten. Werkt met touch en afstandsbediening. */
 class SettingsActivity : Activity() {
+    private companion object {
+        val BACKGROUND = Color.parseColor("#0B1B2E")
+    }
+
     private val controller get() = (application as App).controller
     private lateinit var status: TextView
     private lateinit var autostart: TextView
@@ -77,7 +82,14 @@ class SettingsActivity : Activity() {
         ).apply { setTextColor(Color.parseColor("#B8C7D9")) })
 
         col.addView(button("Terug naar de speler") { finish() }.apply { requestFocus() })
-        setContentView(ScrollView(this).apply { addView(col) })
+        // Altijd een dichte achtergrond: zonder die tekenen sommige GPU-stuurprogramma's (o.a. LineageOS op de
+        // Lenovo ThinkSmart) het oude beeld niet weg, waardoor tekst en knoppen over elkaar heen schuiven.
+        window.setBackgroundDrawable(ColorDrawable(BACKGROUND))
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(BACKGROUND)
+            isFillViewport = true
+            addView(col)
+        })
     }
 
     override fun onResume() {
