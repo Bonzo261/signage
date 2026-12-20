@@ -10,6 +10,9 @@ maakt dan de server-image `:0.3.0` en `:0.3`, en zet bij een release de Android-
 
 ### Nieuw
 
+- **Promofilmpje op de homepage**: de tv bovenaan speelt nu een filmpje van 27 seconden (dia typen, tv
+  koppelen, spoedmelding op alle schermen) in plaats van de wisselende plaatjes. Zonder geluid; met
+  *minder beweging* aan in het systeem start het niet vanzelf.
 - **Automatische backups** bij Platformbeheer > Backups: elke dag of week een volledige backup (hele
   database plus alle foto's, video's en lettertypen) naar S3-compatibele opslag (Backblaze B2, Wasabi,
   Hetzner, Amazon S3, ...), WebDAV (Nextcloud, Stack, NAS) of een gekoppelde map. Optioneel versleuteld met
