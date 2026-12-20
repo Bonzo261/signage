@@ -57,12 +57,14 @@ export function webMode(s: Pick<PlaylistRow, "web" | "clip_placeholder">, capabi
 /**
  * De dia's die een presentatie nu toont. Staat er een spoedmelding aan, dan alleen die dia
  * (ook als hij normaal uit staat of buiten zijn planning valt), zolang er een clip van is.
+ * Met `everything` alle dia's met een clip, in volgorde (voor een deellink voor review).
  */
 export async function currentPlaylist(
   db: Db,
   presentationId: string,
   orgId: string,
   timezone: string,
+  opts: { everything?: boolean } = {},
 ): Promise<{ slides: PlaylistRow[]; urgent: { label: string; until: Date | null } | null; orientation: string; clock: PresentationClock }> {
   const { rows } = await db.query(
     `SELECT s.id, s.label, s.position, s.enabled, s.show_from, s.show_until, s.show_days, s.show_time_from, s.show_time_until,
@@ -77,6 +79,8 @@ export async function currentPlaylist(
     rows[0] ?? (await db.query("SELECT orientation, clock_enabled, clock_position FROM presentations WHERE id = $1", [presentationId])).rows[0];
   const orientation = pres?.orientation ?? "liggend";
   const clock: PresentationClock = { enabled: pres?.clock_enabled ?? false, position: pres?.clock_position ?? "footer" };
+  // Voor een deellink "alle dia's": ook dia's die uit staan of nu niet aan de beurt zijn, zonder spoedmelding.
+  if (opts.everything) return { slides: all.filter((r) => r.clip_sha && r.clip_duration_ms).sort((a, b) => a.position - b.position), urgent: null, orientation, clock };
   const urgent = all.find((r) => r.urgent && r.clip_sha);
   if (urgent) return { slides: [urgent], urgent: { label: urgent.label, until: urgent.urgent_until }, orientation, clock };
   return { slides: activeSlides(all, localNow(timezone)), urgent: null, orientation, clock };

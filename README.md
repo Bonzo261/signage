@@ -33,6 +33,9 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   streep links en de balk met logo onderin kunnen uit.
 - **Vooraf gerenderd.** De server maakt van elke dia een korte H.264-clip (1080p, 30 fps, met fade).
   De Pi Zero 2 W speelt die vloeiend af met hardware-decodering; er draait geen browser op de Pi.
+- **Delen voor review.** Bij een presentatie maak je een deellink (`/bekijk/<code>`): wie hem opent, ziet de
+  presentatie in de browser zoals op de tv, zonder account, en kan per dia een opmerking achterlaten. Links
+  verlopen vanzelf of trek je in; opmerkingen staan bij de presentatie.
 - **Aan/uit en datums.** Elke dia heeft een schakelaar en een optionele begin- en einddatum. Aan- of
   uitzetten verandert alleen de afspeellijst; er hoeft niets opnieuw gerenderd te worden.
 - **Planning per dia.** Een dia kan ook alleen op bepaalde weekdagen en/of tussen bepaalde tijden

@@ -21,14 +21,15 @@ nodig, behalve bij het [installeren van een speler](#een-speler-aansluiten).
 10. [Menukaart voor horeca](#menukaart-voor-horeca)
 11. [Een staand scherm](#een-staand-scherm)
 12. [Spoedmelding](#spoedmelding)
-13. [Een speler aansluiten](#een-speler-aansluiten)
-14. [Spelers beheren](#spelers-beheren)
-15. [Koppelingen met andere systemen](#koppelingen-met-andere-systemen)
-16. [Gebruikers en rollen](#gebruikers-en-rollen)
-17. [Meerdere organisaties](#meerdere-organisaties)
-18. [Exporteren en importeren](#exporteren-en-importeren)
-19. [Backups](#backups)
-20. [Problemen oplossen](#problemen-oplossen)
+13. [Delen voor review](#delen-voor-review)
+14. [Een speler aansluiten](#een-speler-aansluiten)
+15. [Spelers beheren](#spelers-beheren)
+16. [Koppelingen met andere systemen](#koppelingen-met-andere-systemen)
+17. [Gebruikers en rollen](#gebruikers-en-rollen)
+18. [Meerdere organisaties](#meerdere-organisaties)
+19. [Exporteren en importeren](#exporteren-en-importeren)
+20. [Backups](#backups)
+21. [Problemen oplossen](#problemen-oplossen)
 
 ## Inloggen
 
@@ -172,7 +173,9 @@ Handig om te weten:
 - **Dupliceren**: maakt een kopie die uit staat. Handig voor een variant, bijvoorbeeld een andere tekst
   voor de zomer.
 - **Voorbeeld afspelen**: bovenaan een presentatie zie je in je browser alle dia's achter elkaar, zoals op
-  de tv, met de klok als die aan staat (zie [De klok](#de-klok)).
+  de tv, met de klok als die aan staat (zie [De klok](#de-klok)). Met de pijltjes bovenin ga je naar de
+  vorige of volgende dia, en met de pauzeknop blijft een dia staan. Wil je dat iemand anders meekijkt,
+  zonder account? Zie [Delen voor review](#delen-voor-review).
 
 ## De opmaak van een dia
 
@@ -374,6 +377,58 @@ Moet er iets dringends op alle schermen, zoals *Het bad is vandaag gesloten*? Ge
 Alle tv's met deze presentatie tonen binnen een halve minuut alleen die dia. Bovenaan de presentatie staat
 dan *Spoedmelding actief*, met de knop **Spoedmelding stoppen**. Na afloop gaan de tv's vanzelf terug naar
 de gewone dia's.
+
+## Delen voor review
+
+Wil je dat iemand de dia's bekijkt voordat ze op de tv komen, bijvoorbeeld de directie of de
+marketingafdeling? Maak dan een deellink. Wie de link opent, ziet de presentatie in de browser afspelen
+zoals op de tv, zonder in te loggen en zonder speler. Bij elke dia kan de kijker een opmerking achterlaten.
+Een redacteur en een beheerder kunnen allebei een link maken.
+
+### Een link maken
+
+1. Open de presentatie en klik bovenaan op **Delen voor review** (of scrol naar dat kopje).
+2. Vul bij **Voor wie** in voor wie de link is, bijvoorbeeld *Directie*. Dat zie alleen jij.
+3. Kies hoe lang de link **geldig** is: 1 dag, 7 dagen, 30 dagen of tot je hem intrekt.
+4. Kies **wat de kijker ziet**:
+   - *Wat nu op de tv staat*: dezelfde dia's als op de tv op dit moment.
+   - *Alle dia's, ook die uit staan of nog niet aan de beurt zijn*: handig om nieuwe dia's te laten
+     controleren voordat je ze aanzet.
+5. Klik op **Deellink maken**, dan op **Kopiëren**, en stuur de link door, bijvoorbeeld per mail of app.
+
+![Een deellink bij de presentatie](img/delen-link.png)
+
+Iedereen die de link heeft, kan meekijken. Stuur hem dus alleen naar wie het moet zien. Wijzig je een dia,
+dan ziet de kijker de nieuwe versie vanzelf, net als de tv.
+
+### Wat de kijker ziet
+
+De kijker krijgt eerst een korte uitleg en ziet dan de dia's achter elkaar, met de klok als die aan staat.
+Met de pijltjes bovenin gaat hij naar de vorige of volgende dia. Met **Opmerking** blijft de dia staan en
+opent een vak waarin hij zijn naam en een opmerking over die dia invult. Hij ziet daar ook de opmerkingen
+die eerder via dezelfde link bij die dia zijn geplaatst. Dat werkt ook op een telefoon.
+
+![Een opmerking achterlaten](img/delen-kijken-opmerking.png)
+
+![Op een telefoon](img/delen-mobiel.png)
+
+### De opmerkingen lezen
+
+De opmerkingen staan bij de presentatie onder **Opmerkingen van kijkers**, met de dia, de naam van de
+kijker, het tijdstip en via welke link. Bij een dia met open opmerkingen staat in de lijst bijvoorbeeld
+*2 opmerkingen*. Heb je een opmerking verwerkt, klik dan op **Afgehandeld**. Afgehandelde opmerkingen staan
+eronder ingeklapt; met **Weer openzetten** zet je er een terug.
+
+![Opmerkingen bij de presentatie](img/delen-opmerkingen.png)
+
+### Een link intrekken
+
+Klik bij de link op **Intrekken**. Wie hem daarna opent, ziet *Deze link is ingetrokken*. Een link die
+verlopen is, werkt ook niet meer. Een ingetrokken of verlopen link kun je **verwijderen**; de opmerkingen
+die via die link zijn geplaatst blijven staan.
+
+Een link hoort altijd bij één presentatie van je eigen organisatie. Via de link zie je niets van andere
+presentaties of andere organisaties, en de link verschijnt niet in zoekmachines.
 
 ## Een speler aansluiten
 

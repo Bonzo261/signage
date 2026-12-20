@@ -10,6 +10,7 @@ import { apiRoutes } from "./routes/api.js";
 import { installRoutes } from "./routes/install.js";
 import { playerRoutes } from "./routes/player.js";
 import { siteRoutes } from "./routes/site.js";
+import { sharePublicRoutes } from "./routes/share.js";
 
 export async function buildApp(db: Db, opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 1024 * 1024 });
@@ -40,6 +41,8 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}): Promise
   await app.register(playerRoutes, { db });
   await app.register(apiRoutes, { db });
   await app.register(siteRoutes, { db });
+  // Deellinks voor review: /bekijk/<token>, zonder inloggen.
+  await app.register(sharePublicRoutes, { db });
   await app.register(adminRoutes, { db });
   return app;
 }
