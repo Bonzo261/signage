@@ -8,18 +8,6 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
 
 ## [Nog niet uitgebracht]
 
-### Nieuw
-
-- **Klok instelbaar per presentatie**: onderaan de presentatie bij *Klok* zet je de klok aan op alle dia's
-  en kies je de plek: een vaste hoek, of midden in de balk onderin. In een hoek onderin staat de klok op een
-  dia met balk net boven de balk. Per dia kun je de klok uitzetten (*Klok tonen op deze dia*), en per
-  speler kan hij helemaal uit. Bestaande instellingen van de spelers worden overgenomen. Werkt op de Pi
-  (bijgewerkt via de automatische update), in *Voorbeeld afspelen* en in de nieuwe Android-app; een oudere
-  Android-app toont de klok gewoon op elke dia.
-- **Promofilmpje op de homepage**: de tv bovenaan speelt nu een filmpje van 27 seconden (dia typen, tv
-  koppelen, spoedmelding op alle schermen) in plaats van de wisselende plaatjes. Zonder geluid; met
-  *minder beweging* aan in het systeem start het niet vanzelf. (#34)
-
 ## [0.4.0] - 2026-12-20
 
 **Let op:** de Raspberry Pi-speler en de Android-speler zijn nog steeds niet op echte hardware getest.
@@ -51,23 +39,37 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
 - **Backup van een organisatie** bij Instellingen > Backup: de beheerder downloadt alle presentaties,
   dia's, huisstijl, menukaart en media (ook video's) als één bestand, en zet dat terug als nieuwe
   presentaties, eventueel met huisstijl en menukaart. (#32)
+- **Klok instelbaar per presentatie**: onderaan de presentatie bij *Klok* zet je de klok aan op alle dia's
+  en kies je de plek: een vaste hoek, of midden in de balk onderin. In een hoek onderin staat de klok op een
+  dia met balk net boven de balk. Per dia kun je de klok uitzetten (*Klok tonen op deze dia*), en per
+  speler kan hij helemaal uit. Bestaande instellingen van de spelers worden overgenomen. Werkt op de Pi
+  (bijgewerkt via de automatische update), in *Voorbeeld afspelen* en in de nieuwe Android-app; een oudere
+  Android-app toont de klok gewoon op elke dia. (#35)
+- **Promofilmpje op de homepage**: de tv bovenaan speelt nu een filmpje van 27 seconden (dia typen, tv
+  koppelen, spoedmelding op alle schermen) in plaats van de wisselende plaatjes. Zonder geluid; met
+  *minder beweging* aan in het systeem start het niet vanzelf. (#34)
 
 ### Gewijzigd
 
 - **Nieuwe organisatie zonder branchekeuze** krijgt de vier algemene voorbeelddia's in plaats van de vier
   zwemschooldia's van eerst. (#31)
-- **Handleiding bijgewerkt** met hoofdstukken over de menukaart, startsjablonen per branche en backups
-  (ook terugzetten op een nieuwe server). (#30, #31, #32)
+- **Menu onder je naam op een telefoon**: de knop met je naam staat rechts in de bovenste rij en het menu
+  valt niet meer buiten het scherm; op een smal scherm toont de knop alleen je initialen. (#36)
+- **Handleiding bijgewerkt** met hoofdstukken over de menukaart, startsjablonen per branche, backups
+  (ook terugzetten op een nieuwe server) en de klok. (#30, #31, #32, #35)
 
 ### Bijwerken vanaf 0.3.0
 
-- Nieuwe databasemigraties `013_menu.sql` en `014_backups.sql`; die draaien vanzelf bij het starten van de server.
+- Nieuwe databasemigraties `013_menu.sql`, `014_backups.sql` en `015_clock_settings.sql`; die draaien vanzelf
+  bij het starten van de server. Migratie 015 zet de klok van elke presentatie zoals die bij de spelers
+  stond.
 - De server-image bevat nu `pg_dump` (PostgreSQL 16) voor de backups. Haal de nieuwe image op met
   `docker compose pull`. Draai je de database niet met `postgres:16` uit het voorbeeld-compose-bestand,
   controleer dan dat het ook PostgreSQL 16 is.
 - Wil je backups naar een map op de server (of een NAS), koppel die map dan in `docker-compose.yml` bij
   `server` en `worker` (bijvoorbeeld `- /mnt/nas/dialoop:/backups`). Voor S3 of WebDAV hoeft er niets te veranderen.
-- Spelers en de Android-app hoeven niets te doen.
+- De Raspberry Pi-spelers werken zichzelf bij. Voor de klok per dia op Android installeer je de nieuwe APK
+  van deze release; een oudere app blijft werken en toont de klok op elke dia.
 
 ## [0.3.0] - 2026-12-19
 
