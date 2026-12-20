@@ -641,7 +641,8 @@ const foto: TemplateDef = {
               display: "flex",
               position: "absolute",
               left: 0,
-              width: w,
+              // right i.p.v. width: met width telt de padding er in satori bij op en loopt lange tekst rechts buiten beeld.
+              right: 0,
               color: "#ffffff",
               fontFamily: brand.fonts?.heading ?? brand.fonts?.body ?? "Inter",
               fontWeight: 700,
