@@ -183,6 +183,11 @@ class PlayerActivity : Activity(), PlayerUi {
         clock.configure(enabled, position, footerShas, screen, timezone, hiddenShas)
     }
 
+    override fun setRotation(rotation: String) {
+        val wanted = Kiosk.orientation(rotation)
+        if (requestedOrientation != wanted) requestedOrientation = wanted
+    }
+
     override fun setCurrentClip(sha: String?) {
         clock.setCurrent(sha)
     }

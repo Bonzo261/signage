@@ -40,6 +40,7 @@ interface PlayerUi {
     fun clearMessage()
     fun configureClock(enabled: Boolean, position: String, footerShas: Set<String>, screen: String, timezone: String, hiddenShas: Set<String> = emptySet())
     fun setCurrentClip(sha: String?)
+    fun setRotation(rotation: String)
     fun showWeb(page: WebPage?)
     fun setTvOn(on: Boolean)
     fun screenshot(): Bitmap?
@@ -121,7 +122,10 @@ class Controller(private val context: Context) {
     fun attach(ui: PlayerUi) {
         this.ui = ui
         message?.let { ui.showMessage(it.first, it.second) } ?: ui.clearMessage()
-        manifest?.let { configureClock(it) }
+        manifest?.let {
+            configureClock(it)
+            ui.setRotation(it.rotation)
+        }
         tvOn?.let { ui.setTvOn(it) }
         ui.setCurrentClip(player.currentMediaItem?.mediaId)
         start()
@@ -430,6 +434,7 @@ class Controller(private val context: Context) {
         // Na een afspeelfout even wachten, zodat een kapotte clip de speler niet laat rondtollen.
         if (SystemClock.elapsedRealtime() - errorAt < 5_000) return
         configureClock(m)
+        ui?.setRotation(m.rotation)
         val clips = m.clips.filter { store.clipFile(it.sha256).exists() }
         if (clips.isEmpty()) {
             stopPlayback()

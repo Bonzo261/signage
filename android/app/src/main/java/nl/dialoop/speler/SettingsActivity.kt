@@ -35,6 +35,7 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = Kiosk.orientation(controller.manifest?.rotation)
         val pad = (24 * resources.displayMetrics.density).toInt()
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

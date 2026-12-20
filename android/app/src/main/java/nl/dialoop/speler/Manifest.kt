@@ -33,6 +33,8 @@ data class Manifest(
     val clockPosition: String,
     val schedule: TvSchedule?,
     val screen: String,
+    /** Stand van het apparaat: auto (standsensor), normaal of omgekeerd (liggend op z'n kop). */
+    val rotation: String,
     val command: Command?,
     val raw: String,
 ) {
@@ -83,6 +85,7 @@ data class Manifest(
                 clockPosition = clock?.optString("position")?.ifBlank { null } ?: "top-right",
                 schedule = schedule,
                 screen = o.optString("screen").ifBlank { "liggend" },
+                rotation = o.optString("rotation").ifBlank { "auto" },
                 command = command,
                 raw = text,
             )

@@ -32,7 +32,7 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
             android:exported="true"
             android:launchMode="singleTask"
-            android:screenOrientation="landscape"
+            android:screenOrientation="sensorLandscape"
             android:showWhenLocked="true"
             android:turnScreenOn="true">
             <intent-filter>
@@ -60,6 +60,7 @@
             android:exported="false"
             android:hardwareAccelerated="false"
             android:label="@string/settings"
+            android:screenOrientation="sensorLandscape"
             android:theme="@style/Instellingen"
             android:windowSoftInputMode="adjustResize" />
 
