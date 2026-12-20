@@ -15,6 +15,7 @@ import { loadAgenda } from "./agenda.js";
 import { snapshot, waitOf, zoomOf } from "./webpage.js";
 import { loadMenu } from "./menu.js";
 import { autoBackup } from "./backup.js";
+import { runRestore } from "./backup-restore.js";
 
 type MediaRow = { id: string; stored_name: string; mime: string; sha256: string; duration_ms: number | null };
 
@@ -293,6 +294,8 @@ export async function runWorker(db: Db, signal?: AbortSignal): Promise<void> {
         .catch((err) => console.error("Backup mislukt:", err))
         .finally(() => (backupRunning = null));
     }
+    // Een backup terugzetten (vanuit Platformbeheer > Backups): niets renderen tot dat klaar is.
+    if (await runRestore(db).catch((err) => (console.error("Terugzetten mislukt:", err), false))) continue;
     const worked = await renderNext(db).catch((err) => {
       console.error("Worker-fout:", err);
       return false;

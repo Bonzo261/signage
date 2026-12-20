@@ -5,7 +5,7 @@
  * met AWS Signature V4.
  */
 import crypto from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
@@ -28,6 +28,8 @@ export interface BackupTarget {
   upload(name: string, file: string): Promise<void>;
   list(): Promise<string[]>;
   remove(name: string): Promise<void>;
+  /** Haalt een bestand op en schrijft het naar `file`. */
+  download(name: string, file: string): Promise<void>;
 }
 
 type HttpResult = { status: number; body: Buffer };
@@ -52,6 +54,25 @@ function request(method: string, url: URL, headers: Record<string, string>, body
     if (body && !Buffer.isBuffer(body)) {
       pipeline(createReadStream(body.file), req).catch((err) => req.destroy(err));
     } else req.end(body);
+  });
+}
+
+/** GET naar een bestand op schijf; bij een fout (geen 200) een korte melding. */
+function downloadTo(url: URL, headers: Record<string, string>, file: string, what: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const lib = url.protocol === "https:" ? https : http;
+    const req = lib.request(url, { method: "GET", headers }, (res) => {
+      if (res.statusCode !== 200) {
+        const chunks: Buffer[] = [];
+        res.on("data", (c: Buffer) => chunks.push(c));
+        res.on("end", () => reject(httpError(what, { status: res.statusCode ?? 0, body: Buffer.concat(chunks) })));
+        return;
+      }
+      pipeline(res, createWriteStream(file)).then(resolve, reject);
+    });
+    req.setTimeout(10 * 60_000, () => req.destroy(new Error("Geen antwoord van de opslag (time-out).")));
+    req.on("error", reject);
+    req.end();
   });
 }
 
@@ -152,6 +173,11 @@ class S3Target implements BackupTarget {
     } while (token);
     return names.filter((n) => n && !n.includes("/"));
   }
+  async download(name: string, file: string) {
+    const url = this.url(this.prefix() + name);
+    const headers = signS3({ method: "GET", url, region: this.s.region || "us-east-1", accessKey: this.s.accessKey, secretKey: this.s.secretKey, payloadHash: EMPTY_SHA256 });
+    await downloadTo(url, headers, file, "Ophalen bij S3");
+  }
   async remove(name: string) {
     const res = await this.send("DELETE", this.url(this.prefix() + name), EMPTY_SHA256);
     if (res.status !== 204 && res.status !== 200) throw httpError("Verwijderen bij S3", res);
@@ -196,6 +222,9 @@ class WebdavTarget implements BackupTarget {
     }
     return names.filter(Boolean);
   }
+  async download(name: string, file: string) {
+    await downloadTo(this.file(name), this.headers(), file, "Ophalen bij WebDAV");
+  }
   async remove(name: string) {
     const res = await request("DELETE", this.file(name), this.headers());
     if (res.status !== 204 && res.status !== 200 && res.status !== 404) throw httpError("Verwijderen bij WebDAV", res);
@@ -217,6 +246,9 @@ class FolderTarget implements BackupTarget {
   }
   async list() {
     return (await fs.readdir(this.s.path, { withFileTypes: true })).filter((e) => e.isFile()).map((e) => e.name);
+  }
+  async download(name: string, file: string) {
+    await fs.copyFile(path.join(this.s.path, name), file);
   }
   async remove(name: string) {
     await fs.rm(path.join(this.s.path, name), { force: true });

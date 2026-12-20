@@ -14,8 +14,10 @@ maakt dan de server-image `:0.3.0` en `:0.3`, en zet bij een release de Android-
   database plus alle foto's, video's en lettertypen) naar S3-compatibele opslag (Backblaze B2, Wasabi,
   Hetzner, Amazon S3, ...), WebDAV (Nextcloud, Stack, NAS) of een gekoppelde map. Optioneel versleuteld met
   een wachtwoord (te ontsleutelen met `openssl`), oude backups worden opgeruimd, verbinding testen, mail
-  als een automatische backup mislukt, *Nu een backup maken* en *Backup downloaden*. Terugzetten staat in
-  de handleiding.
+  als een automatische backup mislukt, *Nu een backup maken* en *Backup downloaden*. **Terugzetten** vanuit
+  dezelfde pagina: kies een backup op de opslag of upload een bestand, bevestig met TERUGZETTEN en het
+  wachtwoord. De server maakt eerst een backup van de huidige stand, zet de database in één transactie terug,
+  daarna de media, en maakt alle dia's opnieuw. Terugzetten op een nieuwe server staat in de handleiding.
 - **Backup van een organisatie** bij Instellingen > Backup: de beheerder downloadt alle presentaties,
   dia's, huisstijl, menukaart en media (ook video's) als één bestand, en zet dat terug als nieuwe
   presentaties, eventueel met huisstijl en menukaart.

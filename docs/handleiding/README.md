@@ -682,7 +682,25 @@ laatste backups, met wanneer, hoe groot en of het lukte.
 
 #### Een volledige backup terugzetten
 
-Dit doe je op de server, bijvoorbeeld na een verhuizing of als de server kapot is. Zet eerst een nieuwe,
+Onder **Terugzetten** op dezelfde pagina staan de backups die op de externe opslag staan, de nieuwste
+bovenaan. Klik bij de backup die je wilt op **Terugzetten…**. Vul het wachtwoord in als de backup versleuteld
+is, typ `TERUGZETTEN` en klik op *Alles terugzetten*. Heb je de backup als bestand, gebruik dan *Een
+backupbestand uploaden en terugzetten*.
+
+Terugzetten vervangt **alles** op het platform door de stand uit de backup: organisaties, gebruikers,
+presentaties, spelers, facturen, instellingen en media. Wat er daarna is veranderd, is weg. Daarom:
+
+- maakt de server eerst een backup van de huidige stand en zet die op de externe opslag (zonder opslag in
+  de map `backups` in de datamap). Ging het terugzetten verkeerd, zet dan die backup terug;
+- gebeurt de database in één keer: lukt het niet (bijvoorbeeld een verkeerd wachtwoord), dan verandert er niets;
+- blijven de schermen hun dia's tonen; daarna maakt de server alle dia's opnieuw;
+- moet je daarna misschien opnieuw inloggen.
+
+De pagina ververst vanzelf en laat zien hoe ver het is en of het lukte.
+
+#### Terugzetten op een nieuwe server
+
+Is de server zelf kapot, dan zet je de backup op een nieuwe server terug. Zet eerst een nieuwe,
 lege installatie neer met dezelfde `docker-compose.yml` en `.env`, start alleen de database
 (`docker compose up -d db`) en dan:
 

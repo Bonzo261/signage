@@ -98,7 +98,7 @@ function run(cmd: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<
 }
 
 /** Database-URL los in de delen die pg_dump als omgevingsvariabelen wil (dan staat het wachtwoord niet in de proceslijst). */
-function pgEnv(url: string): NodeJS.ProcessEnv {
+export function pgEnv(url: string): NodeJS.ProcessEnv {
   const u = new URL(url);
   return {
     PGHOST: decodeURIComponent(u.hostname),
@@ -177,8 +177,23 @@ export async function pruneBackups(target: TargetSettings, keep: number): Promis
   return old.length;
 }
 
-/** Zorgt dat er nooit twee backups tegelijk lopen (ook niet met meerdere workers). */
+/** Zorgt dat er nooit twee backups (of een backup en terugzetten) tegelijk lopen, ook niet met meerdere workers. */
 const LOCK_KEY = 74_201_337;
+
+/** Voert `fn` uit met het backupslot; wacht tot een lopende backup klaar is. */
+export async function withBackupLock<T>(db: Db, fn: () => Promise<T>): Promise<T> {
+  const client = await db.connect();
+  try {
+    await client.query("SELECT pg_advisory_lock($1)", [LOCK_KEY]);
+    try {
+      return await fn();
+    } finally {
+      await client.query("SELECT pg_advisory_unlock($1)", [LOCK_KEY]).catch(() => {});
+    }
+  } finally {
+    client.release();
+  }
+}
 
 /**
  * Voert één backup uit (de regel in `backups` met dit id): maken, uploaden, oude opruimen.

@@ -8,7 +8,9 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { autoBackup, backupSettings, createBackupFile, decryptFile, queueScheduledBackup, saveBackupSettings, BACKUP_DEFAULTS, type BackupSettings } from "../src/backup.js";
 import { testTarget } from "../src/backup-targets.js";
+import { readRestoreJob, runRestore } from "../src/backup-restore.js";
 import type { Db } from "../src/db.js";
+import { migrate } from "../src/migrate.js";
 import { multipart, post, setupTestApp, signup } from "./helpers.js";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=", "base64");
@@ -288,5 +290,76 @@ describe("backup van een organisatie", () => {
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain("Backup downloaden");
     expect(page.body).toContain('href="/settings/backup"');
+  });
+});
+
+describe("volledige backup terugzetten", () => {
+  const orgNames = async () => (await db.query("SELECT name FROM organizations ORDER BY name")).rows.map((r) => r.name);
+
+  it("van de opslag, met bevestiging en wachtwoord, na een backup van de huidige stand", async () => {
+    const dir = await tmp();
+    await saveBackupSettings(db, settings({ target: "map", map: { path: dir }, password: "pw-terug" }));
+    await db.query("INSERT INTO backups (trigger) VALUES ('handmatig')");
+    await autoBackup(db);
+    const [naam] = await fs.readdir(dir);
+    // De veiligheidsbackup straks krijgt een latere tijd in zijn naam.
+    await new Promise((r) => setTimeout(r, 1100));
+    expect(naam).toMatch(/\.tar\.gz\.enc$/);
+    const voor = await orgNames();
+    const mediaVoor = (await fs.readdir(path.join(process.env.DATA_DIR!, "media"))).sort();
+
+    // Na de backup verandert er iets.
+    await signup(app, "Na de backup", "na@backup.nl");
+    await fs.rm(path.join(process.env.DATA_DIR!, "media", mediaVoor[0]!));
+
+    const page = await app.inject({ method: "GET", url: "/platform/backups", headers: { cookie: beheer } });
+    expect(page.body).toContain(`/platform/backups/terugzetten?naam=${naam}`);
+    const confirm = await app.inject({ method: "GET", url: `/platform/backups/terugzetten?naam=${naam}`, headers: { cookie: beheer } });
+    expect(confirm.body).toContain("Wachtwoord van de backup");
+
+    // Zonder bevestiging gebeurt er niets; met een verkeerd wachtwoord mislukt het zonder iets te veranderen.
+    let res = await post(app, beheer, "/platform/backups/terugzetten", { naam: naam!, bevestig: "ja", password: "pw-terug" });
+    expect(decodeURIComponent(res.headers.location as string)).toContain("Typ TERUGZETTEN");
+    expect(await runRestore(db)).toBe(false);
+    res = await post(app, beheer, "/platform/backups/terugzetten", { naam: naam!, bevestig: "terugzetten", password: "fout" });
+    expect(decodeURIComponent(res.headers.location as string)).toContain("begonnen");
+    expect(await runRestore(db)).toBe(true);
+    expect(await readRestoreJob()).toMatchObject({ status: "mislukt" });
+    expect(await orgNames()).toContain("Na de backup");
+
+    res = await post(app, beheer, "/platform/backups/terugzetten", { naam: naam!, bevestig: "TERUGZETTEN", password: "pw-terug" });
+    expect(await runRestore(db)).toBe(true);
+    const job = await readRestoreJob();
+    expect(job).toMatchObject({ status: "klaar", source: { kind: "opslag", name: naam } });
+    expect(await orgNames()).toEqual(voor);
+    expect((await fs.readdir(path.join(process.env.DATA_DIR!, "media"))).sort()).toEqual(mediaVoor);
+    // De stand van vlak ervoor staat als extra backup op de opslag.
+    expect(job!.safety).toMatch(new RegExp(`^Map: ${dir}/dialoop-backup-`));
+    expect(await fs.readdir(dir)).toHaveLength(2);
+    expect((await db.query("SELECT count(*)::int AS n FROM slides WHERE render_status <> 'pending'")).rows[0].n).toBe(0);
+    const status = await app.inject({ method: "GET", url: "/platform/backups", headers: { cookie: beheer } });
+    expect(status.body).toContain("teruggezet");
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it("uit een geüpload bestand, ook als de backup van een oudere versie is", async () => {
+    await saveBackupSettings(db, settings({}));
+    // Een backup van "voor migratie 014": zonder de tabel backups.
+    await db.query("DELETE FROM schema_migrations WHERE name = '014_backups.sql'");
+    await db.query("DROP TABLE backups");
+    const dl = await app.inject({ method: "POST", url: "/platform/backups/download", headers: { cookie: beheer } });
+    expect(dl.statusCode).toBe(200);
+    await migrate(db);
+    await signup(app, "Weer weg", "weg@backup.nl");
+
+    const up = multipart({ field: "file", filename: "dialoop-backup.tar.gz", type: "application/gzip", data: dl.rawPayload }, { bevestig: "TERUGZETTEN" });
+    const res = await app.inject({ method: "POST", url: "/platform/backups/terugzetten/upload", headers: { cookie: beheer, ...up.headers }, payload: up.payload });
+    expect(decodeURIComponent(res.headers.location as string)).toContain("begonnen");
+    expect(await runRestore(db)).toBe(true);
+    expect(await readRestoreJob()).toMatchObject({ status: "klaar", source: { kind: "upload" } });
+    expect(await orgNames()).not.toContain("Weer weg");
+    // De migratie heeft de tabel weer aangemaakt.
+    expect((await db.query("SELECT count(*)::int AS n FROM schema_migrations WHERE name = '014_backups.sql'")).rows[0].n).toBe(1);
+    await db.query("SELECT 1 FROM backups");
   });
 });

@@ -4,8 +4,9 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
-import { backupSettings, createBackupFile, saveBackupSettings, targetOf, tmpDir, type BackupSettings } from "../backup.js";
+import { BACKUP_NAME, backupSettings, createBackupFile, saveBackupSettings, targetOf, tmpDir, type BackupSettings } from "../backup.js";
 import { makeTarget, testTarget } from "../backup-targets.js";
+import { readRestoreJob, requestRestore, type RestoreJob } from "../backup-restore.js";
 import { config } from "../config.js";
 import type { Db } from "../db.js";
 import { createOrgBackup, restoreOrgBackup } from "../org-backup.js";
@@ -45,6 +46,18 @@ const fmtSize = (n: number | string | null) => {
 const fmtTime = (d: Date | null) =>
   d ? new Date(d).toLocaleString("nl-NL", { timeZone: config.timezone, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 
+function restoreStatus(job: RestoreJob) {
+  const name = job.source.name;
+  if (job.status === "wachtrij" || job.status === "bezig")
+    return html`<div class="card"><p><span class="badge">bezig</span> <strong>${name}</strong> wordt teruggezet${job.step ? html`: ${job.step}…` : "."}</p>
+      <p class="muted">Dit kan een paar minuten duren. De schermen blijven intussen hun huidige dia's tonen.</p></div>`;
+  if (job.status === "klaar")
+    return html`<div class="card"><p><span class="badge ok">teruggezet</span> ${name} is op ${fmtTime(new Date(job.finishedAt!))} teruggezet.
+      De dia's worden nu opnieuw gemaakt.</p>${job.safety ? html`<p class="muted">De stand van daarvoor staat in ${job.safety}.</p>` : ""}</div>`;
+  return html`<div class="card"><p><span class="badge warn">mislukt</span> Terugzetten van ${name} is mislukt: ${job.error ?? ""}</p>
+    ${job.safety ? html`<p class="muted">De stand van daarvoor staat in ${job.safety}.</p>` : html`<p class="muted">Er is niets veranderd.</p>`}</div>`;
+}
+
 /** Stuurt een bestand als download en ruimt het daarna op. */
 function download(reply: FastifyReply, file: string, name: string, cleanup: string[] = [file]) {
   const stream = createReadStream(file);
@@ -66,7 +79,19 @@ export async function backupRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const secret = (has: string) => (has ? "Laat leeg om het huidige te houden" : "");
     const hours = Array.from({ length: 24 }, (_, h) => h);
     const badge: Record<string, string> = { klaar: "ok", mislukt: "warn", bezig: "", wachtrij: "" };
+    const job = await readRestoreJob();
+    // Backups op de opslag, nieuwste eerst, om terug te zetten.
+    let stored: string[] = [];
+    let listError = "";
+    if (target) {
+      try {
+        stored = (await makeTarget(target).list()).filter((n) => BACKUP_NAME.test(n)).sort().reverse().slice(0, 30);
+      } catch (err) {
+        listError = (err as Error).message;
+      }
+    }
     return html`<h1>Backups</h1>
+      ${job ? restoreStatus(job) : ""}
       <p class="muted">Een volledige backup bevat de hele database (organisaties, gebruikers, presentaties, dia's, spelers, facturen en instellingen)
         en alle geüploade foto's, video's en lettertypen. De clips voor de schermen zitten er niet in: die maakt de server na het terugzetten opnieuw.
         Hoe je een backup terugzet, staat in de <a href="/handleiding#backups">handleiding</a>.</p>
@@ -133,6 +158,29 @@ export async function backupRoutes(app: FastifyInstance, { db }: { db: Db }) {
         <script>${raw(TARGET_SCRIPT)}</script>
       </form>
 
+      <h2 id="terugzetten">Terugzetten</h2>
+      <div class="card">
+        <p>Terugzetten vervangt <strong>alles</strong> op dit platform door de inhoud van de backup: alle organisaties, gebruikers,
+          presentaties, spelers, facturen, instellingen en media. De server maakt eerst een backup van de huidige stand. Daarna moet je
+          misschien opnieuw inloggen. De spelers blijven gekoppeld als ze in de backup voorkomen.</p>
+        ${target
+          ? listError
+            ? html`<p><span class="badge warn">fout</span> De backups op de opslag konden niet worden opgehaald: ${listError}</p>`
+            : stored.length
+              ? html`<table style="width:100%;border-collapse:collapse">${stored.map(
+                  (n) => html`<tr style="border-top:1px solid #e3e8ee"><td style="word-break:break-all">${n}${n.endsWith(".enc") ? " 🔒" : ""}</td>
+                    <td style="text-align:right"><a href="/platform/backups/terugzetten?naam=${encodeURIComponent(n)}">Terugzetten…</a></td></tr>`,
+                )}</table>`
+              : html`<p class="muted">Er staan nog geen backups op ${makeTarget(target).describe()}.</p>`
+          : html`<p class="muted">Stel een externe opslag in om daar een backup uit te kiezen, of upload hieronder een backupbestand.</p>`}
+      </div>
+      <form class="card" method="post" action="/platform/backups/terugzetten/upload" enctype="multipart/form-data">
+        <strong>Een backupbestand uploaden en terugzetten</strong>
+        <label for="ru-pw">Wachtwoord (als de backup versleuteld is)</label><input id="ru-pw" type="password" name="password" autocomplete="off">
+        <label for="ru-ok">Typ TERUGZETTEN om te bevestigen</label><input id="ru-ok" type="text" name="bevestig" autocomplete="off" required>
+        <label for="ru-f">Backupbestand (dialoop-backup-….tar.gz of .tar.gz.enc)</label><input id="ru-f" type="file" name="file" required>
+        <p><button class="danger" type="submit">Uploaden en alles terugzetten</button></p></form>
+
       <h2>Laatste backups</h2>
       ${history.length
         ? html`<table class="card" style="width:100%;border-collapse:collapse">
@@ -146,7 +194,76 @@ export async function backupRoutes(app: FastifyInstance, { db }: { db: Db }) {
         : html`<p class="muted">Nog geen backups.</p>`}`;
   }
 
-  app.get("/platform/backups", async (req, reply) => send(reply, req, "Platformbeheer", await platformPage()));
+  app.get("/platform/backups", async (req, reply) => {
+    const job = await readRestoreJob();
+    const busy = job && (job.status === "wachtrij" || job.status === "bezig");
+    return send(reply, req, "Platformbeheer", await platformPage(), busy ? 5 : undefined);
+  });
+
+  app.get("/platform/backups/terugzetten", async (req, reply) => {
+    const naam = String((req.query as Record<string, unknown>).naam ?? "");
+    if (!BACKUP_NAME.test(naam)) return back("Onbekende backup.", "#terugzetten")(reply);
+    const when = naam.replace(/^dialoop-backup-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})Z.*$/, "$1T$2:$3:$4Z");
+    return send(
+      reply,
+      req,
+      "Platformbeheer",
+      html`<h1>Backup terugzetten</h1>
+        <form class="card" method="post" action="/platform/backups/terugzetten">
+          <p>Je zet <strong>${naam}</strong> terug, de backup van <strong>${fmtTime(new Date(when))}</strong>.</p>
+          <p>Alles wat er nu op het platform staat, wordt vervangen door de stand van toen: organisaties, gebruikers, presentaties, spelers,
+            facturen, instellingen en media. Wat er sindsdien is veranderd, is daarna weg. De server maakt eerst een backup van de huidige stand,
+            zodat je terug kunt. Daarna moet je misschien opnieuw inloggen.</p>
+          <input type="hidden" name="naam" value="${naam}">
+          ${naam.endsWith(".enc") ? html`<label for="rp">Wachtwoord van de backup</label><input id="rp" type="password" name="password" autocomplete="off" required>` : ""}
+          <label for="rb">Typ TERUGZETTEN om te bevestigen</label><input id="rb" type="text" name="bevestig" autocomplete="off" required>
+          <p class="row"><button class="danger" type="submit">Alles terugzetten</button><a href="/platform/backups#terugzetten">Annuleren</a></p></form>`,
+    );
+  });
+
+  const confirmed = (v: unknown) => String(v ?? "").trim().toUpperCase() === "TERUGZETTEN";
+
+  app.post("/platform/backups/terugzetten", async (req, reply) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const naam = String(b.naam ?? "");
+    if (!BACKUP_NAME.test(naam)) return back("Onbekende backup.", "#terugzetten")(reply);
+    if (!confirmed(b.bevestig)) return go(reply, `/platform/backups/terugzetten?naam=${encodeURIComponent(naam)}`, "Typ TERUGZETTEN om te bevestigen.");
+    if (!targetOf(await backupSettings(db))) return back("Er is geen externe opslag ingesteld.", "#terugzetten")(reply);
+    const err = await requestRestore({ kind: "opslag", name: naam }, String(b.password ?? ""), req.user!.email);
+    return back(err ?? "Het terugzetten is begonnen. Deze pagina ververst vanzelf.")(reply);
+  });
+
+  app.post("/platform/backups/terugzetten/upload", async (req, reply) => {
+    const dir = tmpDir();
+    await fs.mkdir(dir, { recursive: true });
+    const file = path.join(dir, `upload-volledig-${Date.now()}`);
+    const fields: Record<string, string> = {};
+    let name = "";
+    try {
+      for await (const part of req.parts({ limits: { fileSize: 50 * 1024 * 1024 * 1024, files: 1 } })) {
+        if (part.type === "file") {
+          // Eerst bevestigen; anders het bestand niet eens opslaan.
+          if (!confirmed(fields.bevestig)) {
+            part.file.resume();
+            continue;
+          }
+          name = part.filename;
+          await pipeline(part.file, createWriteStream(file));
+        } else fields[part.fieldname] = String(part.value ?? "");
+      }
+    } catch (err) {
+      await fs.rm(file, { force: true });
+      return back(`Uploaden mislukt: ${(err as Error).message}`, "#terugzetten")(reply);
+    }
+    if (!confirmed(fields.bevestig)) {
+      await fs.rm(file, { force: true });
+      return back("Typ TERUGZETTEN om te bevestigen.", "#terugzetten")(reply);
+    }
+    if (!name) return back("Kies een backupbestand.", "#terugzetten")(reply);
+    const err = await requestRestore({ kind: "upload", name: name.slice(0, 200), file }, fields.password ?? "", req.user!.email);
+    if (err) await fs.rm(file, { force: true });
+    return back(err ?? "Het terugzetten is begonnen. Deze pagina ververst vanzelf.")(reply);
+  });
 
   const back = (msg: string, anchor = "") => (reply: FastifyReply) => go(reply, `/platform/backups${anchor}`, msg);
 
