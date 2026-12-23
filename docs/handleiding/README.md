@@ -186,10 +186,34 @@ Handig om te weten:
   worden alle dia's van die presentatie opnieuw gemaakt; de schermen nemen dat binnen een paar minuten over.
 - **Dupliceren**: maakt een kopie die uit staat. Handig voor een variant, bijvoorbeeld een andere tekst
   voor de zomer.
+- **In meerdere presentaties**: dezelfde dia op verschillende schermen? Zie
+  [Een dia in meerdere presentaties](#een-dia-in-meerdere-presentaties).
 - **Voorbeeld afspelen**: bovenaan een presentatie zie je in je browser alle dia's achter elkaar, zoals op
   de tv, met de klok als die aan staat (zie [De klok](#de-klok)). Met de pijltjes bovenin ga je naar de
   vorige of volgende dia, en met de pauzeknop blijft een dia staan. Wil je dat iemand anders meekijkt,
   zonder account? Zie [Delen voor review](#delen-voor-review).
+
+### Een dia in meerdere presentaties
+
+Een dia als *Gesloten met kerst* wil je vaak op alle schermen, ook als die elk hun eigen presentatie hebben.
+Je maakt hem dan één keer en gebruikt hem in alle presentaties van je organisatie:
+
+- **Vanuit de dia**: open de dia, kies onderaan bij **Ook gebruiken in** een presentatie en klik op
+  **Toevoegen**.
+- **Vanuit een presentatie**: scrol naar **Dia uit een andere presentatie gebruiken**, kies de dia en klik op
+  **Toevoegen**.
+
+![Een dia die in meerdere presentaties staat](img/dia-meerdere-presentaties.png)
+
+Het blijft één dia. Pas je de tekst, foto, datums, tijden of duur aan, dan verandert hij overal. In de lijst en
+in de editor zie je waar de dia nog meer in staat. Per presentatie kies je alleen:
+
+- of de dia **aan of uit** staat. Moet hij overal op dezelfde dag weg, vul dan een einddatum in;
+- op welke **plek** hij staat. Een toegevoegde dia komt onderaan.
+
+**Verwijderen** haalt de dia alleen uit die ene presentatie. Moet hij op één scherm toch anders worden, klik dan
+in die dia op **Loskoppelen**: hij wordt een eigen kopie en verandert niet meer mee. Ook **Dupliceren** maakt een
+losse kopie.
 
 ## De opmaak van een dia
 
