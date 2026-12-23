@@ -87,6 +87,8 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   "Bad vandaag gesloten", voor 1 uur, 3 uur, de rest van de dag of tot je hem stopt. De speler schakelt
   meteen om en na afloop meteen terug.
 - **Dia dupliceren.** Maak een kopie (uitgezet) om een variant te maken.
+- **Eén dia in meerdere presentaties.** Gebruik dezelfde dia in meer presentaties van je organisatie; een
+  wijziging werkt overal door, aan/uit en de volgorde kies je per presentatie.
 - **Platformbeheer.** Voor wie het systeem aan meerdere organisaties aanbiedt: overzicht van alle
   organisaties (gebruikers, schermen online, laatst ingelogd), nieuwe organisaties aanmaken, per
   organisatie een redacteur of beheerder toevoegen, een organisatie verwijderen (met backup vooraf) en zelf

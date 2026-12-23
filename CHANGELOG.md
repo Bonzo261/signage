@@ -10,6 +10,9 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
 
 ### Nieuw
 
+- **Eén dia in meerdere presentaties**: gebruik een dia als *Gesloten met kerst* in alle presentaties van je
+  organisatie. Je past hem één keer aan en hij verandert overal mee; aan of uit en de volgorde kies je per
+  presentatie. Met **Loskoppelen** maak je er weer een eigen kopie van. Bestaande dia's veranderen niet.
 - **Schermen groeperen**: maak bij Spelers groepen, bijvoorbeeld per locatie. De schermen staan dan per groep
   bij elkaar, met hoeveel er online zijn, en je zet in één keer een presentatie op de hele groep of alle tv's
   aan of uit. De mail bij storing en `GET /api/v1/players` noemen de groep.
