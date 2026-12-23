@@ -212,6 +212,9 @@ const decodeXml = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").r
 
 // ---------- WebDAV ----------
 
+/** Map voor de backups als er geen gekozen is (WebDAV-hoofdmap of SFTP zonder map). */
+export const DEFAULT_FOLDER = "Dialoop-backups";
+
 /**
  * Maakt van wat iemand invult een bruikbaar WebDAV-adres. Bij Stack (TransIP) mag je ook alleen
  * https://naam.stackstorage.com of een map daarachter invullen: dan komt /remote.php/webdav ervoor.
@@ -225,6 +228,8 @@ export function webdavBase(input: string): URL {
     u.search = "";
   }
   if (!u.pathname.endsWith("/")) u.pathname += "/";
+  // Geen map gekozen (de hoofdmap van Stack of Nextcloud): dan een eigen map, niet los in de hoofdmap.
+  if (/^\/remote\.php\/(webdav|dav\/files\/[^/]+)\/$/i.test(u.pathname)) u.pathname += `${DEFAULT_FOLDER}/`;
   return u;
 }
 
@@ -303,7 +308,7 @@ class SftpTarget implements BackupTarget {
     return `SFTP: ${this.s.user}@${this.s.host}${this.s.port && this.s.port !== 22 ? `:${this.s.port}` : ""}${this.dir().startsWith("/") ? "" : ":"}${this.dir()}`;
   }
   private dir() {
-    return this.s.path.replace(/\/+$/, "") || ".";
+    return this.s.path.trim().replace(/\/+$/, "") || DEFAULT_FOLDER;
   }
   private remote(name: string) {
     return path.posix.join(this.dir(), name);

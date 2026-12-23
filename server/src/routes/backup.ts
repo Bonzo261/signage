@@ -142,7 +142,7 @@ export async function backupRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <div class="row"><div class="grow"><label for="wn">Gebruikersnaam</label><input id="wn" type="text" name="webdav_user" value="${s.webdav.user}" autocomplete="off"></div>
             <div class="grow"><label for="wp">Wachtwoord</label><input id="wp" type="password" name="webdav_pass" value="" autocomplete="new-password" placeholder="${secret(s.webdav.pass)}"></div></div>
           <div class="help">Stack (TransIP): https://jouwnaam.stackstorage.com/remote.php/webdav/Backups/ met je Stack-gebruikersnaam en -wachtwoord.
-            Vul je het adres uit de browser in (zoals https://jouwnaam.stackstorage.com/files/Backups), dan maakt de server er zelf het WebDAV-adres van.
+            Vul je het adres uit de browser in (zoals https://jouwnaam.stackstorage.com/files/Backups), dan maakt de server er zelf het WebDAV-adres van. Zonder map komen de backups in een map Dialoop-backups.
             Nextcloud: maak een app-wachtwoord aan (Instellingen > Beveiliging) en gebruik dat hier.</div>
         </div>
         <div data-target="sftp">
@@ -153,7 +153,7 @@ export async function backupRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <label for="fk">Of een privésleutel (OpenSSH-formaat, zonder wachtwoordzin)</label>
           <textarea id="fk" name="sftp_key" rows="3" placeholder="${s.sftp.privateKey ? "Laat leeg om de huidige sleutel te houden" : "-----BEGIN OPENSSH PRIVATE KEY-----"}"></textarea>
           <label for="fp">Map</label><input id="fp" type="text" name="sftp_path" value="${s.sftp.path}" placeholder="/backups/dialoop">
-          <div class="help">Een pad dat met / begint, of een map in je thuismap (zoals backups/dialoop). Bestaat hij niet, dan maakt de server hem aan.
+          <div class="help">Een pad dat met / begint, of een map in je thuismap (zoals backups/dialoop). Leeg = de map Dialoop-backups in je thuismap. Bestaat hij niet, dan maakt de server hem aan.
             ${s.sftp.hostKey
               ? html`Vingerafdruk van de server: <span class="code">${s.sftp.hostKey}</span>. Een server met een andere sleutel wordt geweigerd.
                 <label><input type="checkbox" name="sftp_forget_key" value="1"> Vingerafdruk vergeten (alleen als je de server bewust hebt vervangen)</label>`

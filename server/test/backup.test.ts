@@ -240,7 +240,9 @@ describe("volledige backup", () => {
 
 describe("Stack, WebDAV-mappen en SFTP", () => {
   it("maakt van een Stack-adres uit de browser het WebDAV-adres", () => {
-    expect(webdavBase("https://bonne.stackstorage.com").href).toBe("https://bonne.stackstorage.com/remote.php/webdav/");
+    // Zonder map: een eigen map Dialoop-backups.
+    expect(webdavBase("https://bonne.stackstorage.com").href).toBe("https://bonne.stackstorage.com/remote.php/webdav/Dialoop-backups/");
+    expect(webdavBase("https://cloud.voorbeeld.nl/remote.php/dav/files/bonne").href).toBe("https://cloud.voorbeeld.nl/remote.php/dav/files/bonne/Dialoop-backups/");
     expect(webdavBase("bonne.stackstorage.com/files/Backups/Dialoop").href).toBe("https://bonne.stackstorage.com/remote.php/webdav/Backups/Dialoop/");
     expect(webdavBase("https://bonne.stackstorage.com/remote.php/webdav/Backups").href).toBe("https://bonne.stackstorage.com/remote.php/webdav/Backups/");
     expect(webdavBase("https://cloud.voorbeeld.nl/remote.php/dav/files/b/Backups/").href).toBe("https://cloud.voorbeeld.nl/remote.php/dav/files/b/Backups/");
@@ -288,6 +290,8 @@ describe("Stack, WebDAV-mappen en SFTP", () => {
     const sftp = fakeSftp(root, "bonne", "geheim");
     const port = await sftp.start();
     try {
+      // Zonder map komt er een map Dialoop-backups.
+      expect(makeTarget({ kind: "sftp", sftp: { host: "h", port: 22, user: "u", pass: "p", privateKey: "", path: "", hostKey: "" } }).describe()).toBe("SFTP: u@h:Dialoop-backups");
       const form = { schedule: "uit", hour: "3", keep: "1", target: "sftp", sftp_host: "127.0.0.1", sftp_port: String(port), sftp_user: "bonne", sftp_pass: "geheim", sftp_path: "backups/dialoop" };
       let res = await post(app, beheer, "/platform/backups/test", form);
       expect(decodeURIComponent(res.headers.location as string)).toContain("De verbinding werkt");
