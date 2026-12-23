@@ -55,6 +55,8 @@ export const paths = {
   screenshots: () => path.join(config.dataDir, "screenshots"),
   clips: () => path.join(config.dataDir, "clips"),
   previews: () => path.join(config.dataDir, "previews"),
+  /** Backups die automatisch gemaakt zijn vlak voordat een organisatie werd verwijderd. */
+  deletedOrgs: () => path.join(config.dataDir, "verwijderde-organisaties"),
   /** Map met de spelersoftware (player/ in de repo), die de server aanbiedt via /install. */
   /** Map met de handleiding (docs/handleiding in de repo), getoond op /handleiding. */
   handleiding: () => path.resolve(process.env.HANDLEIDING_DIR ?? path.join(process.cwd(), "..", "docs", "handleiding")),

@@ -1,11 +1,14 @@
+import { createReadStream } from "node:fs";
+import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { addMember, randomToken } from "../auth.js";
-import { config } from "../config.js";
+import { config, paths } from "../config.js";
 import type { Db } from "../db.js";
 import { BRAND } from "../brand.js";
 import { parseEmails, sendMail } from "../mail.js";
 import { createOrganization } from "../orgs.js";
+import { DELETED_BACKUP_NAME, deleteOrganization, deletedOrgBackups } from "../org-delete.js";
 import {
   DEFAULT_PORT,
   PRICE_DEFAULTS,
@@ -48,6 +51,7 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
              (SELECT max(s.created_at) FROM sessions s JOIN memberships m ON m.user_id = s.user_id WHERE m.org_id = o.id) AS last_login
         FROM organizations o ORDER BY o.created_at DESC`);
     const open = await signupOpen(db);
+    const deleted = await deletedOrgBackups();
     const fmt = (d: Date | null) => (d ? new Date(d).toLocaleDateString("nl-NL", { timeZone: config.timezone }) : "nooit");
     return html`<h1>Platformbeheer</h1>
       <p class="muted">Als platformbeheerder werk je in elke organisatie als beheerder, ook als je er geen lid van bent: kies hem bovenin of klik op Openen.
@@ -71,9 +75,18 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
           (o) => html`<tr style="border-top:1px solid #e3e8ee"><td>${o.name}</td><td>${fmt(o.created_at)}</td><td>${o.users}</td>
             <td>${o.online} van ${o.players} online</td><td>${o.slides_on}</td><td>${fmt(o.last_login)}</td>
             <td class="row" style="gap:8px"><a href="/platform/orgs/${o.id}">Gebruikers</a><a href="/platform/orgs/${o.id}/facturatie">Facturatie</a>
-              <form class="inline" method="post" action="/switch-org"><input type="hidden" name="org_id" value="${o.id}"><button class="secondary" type="submit">Openen</button></form></td></tr>`,
+              <form class="inline" method="post" action="/switch-org"><input type="hidden" name="org_id" value="${o.id}"><button class="secondary" type="submit">Openen</button></form>
+              <a href="/platform/orgs/${o.id}/verwijderen" style="color:#b42318">Verwijderen</a></td></tr>`,
         )}
       </table>
+      ${deleted.length
+        ? html`<h2>Backups van verwijderde organisaties</h2>
+          <p class="muted">Vlak voor het verwijderen maakt Dialoop een backup van de organisatie. Wil je haar terug, maak dan een nieuwe organisatie aan
+            en zet de backup terug bij Instellingen &gt; Backup.</p>
+          <div class="card">${deleted.map(
+            (b) => html`<div class="row"><a class="grow" href="/platform/verwijderd/${b.name}">${b.name}</a><span class="muted">${(b.size / 1024 / 1024).toFixed(1)} MB</span></div>`,
+          )}</div>`
+        : ""}
       <h2>Organisatie aanmaken</h2>
       <form class="card" method="post" action="/platform/orgs">
         <div class="row"><div class="grow"><label for="po">Naam van de organisatie</label><input id="po" type="text" name="orgName" required></div>
@@ -172,6 +185,79 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const created = { email: body.data.email.toLowerCase(), role: body.data.role, password: result.status === "created" ? result.password : undefined };
     // Geen redirect: het wachtwoord mag niet in een URL belanden.
     return send(reply, req, "Platformbeheer", (await orgPage(orgId, created))!);
+  });
+
+  // ---- Organisatie verwijderen: bevestigen met de naam, eerst een backup ----
+
+  app.get<{ Params: { id: string } }>("/platform/orgs/:id/verwijderen", async (req, reply) => {
+    if (!uuid.safeParse(req.params.id).success) return reply.code(404).send("Niet gevonden");
+    const { rows } = await db.query(
+      `SELECT o.id, o.name,
+              (SELECT count(*)::int FROM presentations WHERE org_id = o.id) AS presentations,
+              (SELECT count(*)::int FROM slides WHERE org_id = o.id) AS slides,
+              (SELECT count(*)::int FROM media WHERE org_id = o.id) AS media,
+              (SELECT count(*)::int FROM players WHERE org_id = o.id) AS players,
+              (SELECT count(*)::int FROM memberships WHERE org_id = o.id) AS users,
+              (SELECT count(*)::int FROM organizations) AS total
+         FROM organizations o WHERE o.id = $1`,
+      [req.params.id],
+    );
+    const o = rows[0];
+    if (!o) return reply.code(404).send("Niet gevonden");
+    return send(
+      reply,
+      req,
+      "Platformbeheer",
+      html`<p><a href="/platform">&larr; Platformbeheer</a></p>
+        <h1>${o.name} verwijderen</h1>
+        <div class="card">
+          <p>Dit verwijdert de organisatie met alles wat erbij hoort: ${String(o.presentations)} presentaties, ${String(o.slides)} dia's,
+            ${String(o.media)} mediabestanden, de huisstijl, de menukaart en de deellinks.</p>
+          <p>De ${String(o.players)} gekoppelde schermen verdwijnen ook; ze tonen daarna het koppelscherm en moeten opnieuw gekoppeld worden.</p>
+          <p>De ${String(o.users)} gebruikers verliezen hun toegang. Wie nergens anders bij hoort, wordt helemaal verwijderd.
+            Facturen blijven bewaard bij Facturatie.</p>
+          <p class="muted">Vooraf maakt Dialoop een backup van de presentaties, dia's, huisstijl, menukaart en media. Die vind je daarna onderaan Platformbeheer.</p></div>
+        ${o.total <= 1
+          ? html`<div class="card"><strong>Dit is de enige organisatie.</strong> <span class="muted">Maak eerst een andere aan; zonder organisatie kan niemand meer inloggen.</span></div>`
+          : html`<form class="card" method="post" action="/platform/orgs/${o.id}/verwijderen">
+              <label for="dn">Typ de naam van de organisatie ter bevestiging: <strong>${o.name}</strong></label>
+              <input id="dn" type="text" name="name" autocomplete="off" required>
+              <p><button class="danger" type="submit">Definitief verwijderen</button></p></form>`}`,
+    );
+  });
+
+  app.post<{ Params: { id: string } }>("/platform/orgs/:id/verwijderen", async (req, reply) => {
+    if (!uuid.safeParse(req.params.id).success) return reply.code(404).send("Niet gevonden");
+    const back = `/platform/orgs/${req.params.id}/verwijderen`;
+    const { rows } = await db.query("SELECT name, (SELECT count(*)::int FROM organizations) AS total FROM organizations WHERE id = $1", [req.params.id]);
+    const o = rows[0];
+    if (!o) return reply.code(404).send("Niet gevonden");
+    if (o.total <= 1) return go(reply, back, "De enige organisatie kun je niet verwijderen.");
+    const typed = String((req.body as Record<string, unknown>)?.name ?? "").trim();
+    if (typed !== String(o.name).trim()) return go(reply, back, "De naam klopt niet. Er is niets verwijderd.");
+    let result;
+    try {
+      result = await deleteOrganization(db, req.params.id);
+    } catch (err) {
+      return go(reply, back, `Verwijderen mislukt, er is niets verwijderd: ${(err as Error).message}`);
+    }
+    return go(
+      reply,
+      "/platform",
+      `${o.name} is verwijderd${result.users ? `, met ${result.users} gebruiker${result.users === 1 ? "" : "s"} die nergens anders bij hoorde${result.users === 1 ? "" : "n"}` : ""}. De backup staat onderaan deze pagina.`,
+    );
+  });
+
+  app.get<{ Params: { file: string } }>("/platform/verwijderd/:file", async (req, reply) => {
+    if (!DELETED_BACKUP_NAME.test(req.params.file)) return reply.code(404).send("Niet gevonden");
+    const file = path.join(paths.deletedOrgs(), req.params.file);
+    const stream = createReadStream(file);
+    try {
+      await new Promise((ok, fail) => stream.once("open", ok).once("error", fail));
+    } catch {
+      return reply.code(404).send("Niet gevonden");
+    }
+    return reply.header("content-disposition", `attachment; filename="${req.params.file}"`).type("application/gzip").send(stream);
   });
 
   // ---- Instellingen: contactgegevens en prijs op de homepage, mailserver voor meldingen ----

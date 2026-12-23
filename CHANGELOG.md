@@ -15,6 +15,10 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
   QR-code. Die opent `/storing/<code>`, waar iedereen zonder inloggen een storing meldt of iets vraagt over
   dat scherm. Meldingen staan bij **Spelers** en bij **Platformbeheer > Storingen**, en gaan per mail naar
   de organisatie en naar het contactadres van het platform.
+- De platformbeheerder kan een **organisatie verwijderen** (Platformbeheer > Organisaties > Verwijderen), na
+  het intypen van de naam. Vooraf komt er automatisch een backup van de organisatie, die onderaan
+  Platformbeheer te downloaden is. Presentaties, dia's, media (ook de bestanden), spelers, menukaart en
+  deellinks gaan mee; gebruikers die nergens anders bij hoorden ook. Facturen blijven bewaard.
 - De Android-speler is te downloaden vanaf je eigen Dialoop-server: open `https://<jouw-server>/apk` in de
   browser van het apparaat of in de app *Downloader*. De server-image bevat steeds de APK van dezelfde versie.
 - **Delen voor review**: bij een presentatie maak je een deellink (`/bekijk/<code>`) waarmee iemand de

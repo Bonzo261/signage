@@ -670,6 +670,25 @@ menu onder je naam. Het tabblad **Organisaties** toont alle organisaties met hun
   aanmaken en versturen (zie hieronder);
 - op het tabblad **Instellingen** de contactgegevens, de prijs en de mailserver invullen (zie hieronder);
 - met **Openen**, of bovenin met de bedrijfskiezer, in elke organisatie werken als beheerder.
+- een organisatie **verwijderen** (zie hieronder).
+
+#### Een organisatie verwijderen
+
+Klik bij de organisatie op **Verwijderen**. Je ziet wat er verdwijnt: de presentaties, dia's, media, huisstijl,
+menukaart, deellinks en gekoppelde schermen. Typ ter bevestiging de naam van de organisatie en klik op
+**Definitief verwijderen**.
+
+- Vlak ervoor maakt Dialoop een backup van de organisatie (zoals bij **Instellingen > Backup**). Die staat
+  daarna onderaan **Platformbeheer** onder *Backups van verwijderde organisaties*, om te downloaden. Lukt de
+  backup niet, dan wordt er niets verwijderd.
+- Schermen van de organisatie tonen daarna het koppelscherm en moeten opnieuw gekoppeld worden.
+- Gebruikers die alleen bij deze organisatie hoorden, worden ook verwijderd. Wie ook bij een andere
+  organisatie hoort, verliest alleen de toegang tot deze. Platformbeheerders blijven altijd bestaan.
+- Facturen blijven bewaard bij **Facturatie**.
+- De laatste organisatie kun je niet verwijderen.
+
+Spijt? Maak een nieuwe organisatie aan en zet de backup terug bij **Instellingen > Backup**. Gebruikers en
+schermen zitten niet in de backup; die voeg je opnieuw toe.
 
 Als platformbeheerder hoef je zelf geen lid of beheerder van een organisatie te zijn. Je staat dan niet in
 de gebruikerslijst van die organisatie en de eigen beheerder doet het dagelijkse werk. Ben je al lid van
