@@ -20,19 +20,20 @@ nodig, behalve bij het [installeren van een speler](#een-speler-aansluiten).
 9. [Foto's en video's](#fotos-en-videos)
 10. [Agenda en webpagina's](#agenda-en-webpaginas)
 11. [Aftellen, QR-code en pdf](#aftellen-qr-code-en-pdf)
-12. [Menukaart voor horeca](#menukaart-voor-horeca)
-13. [Een staand scherm](#een-staand-scherm)
-14. [Spoedmelding](#spoedmelding)
-15. [Delen voor review](#delen-voor-review)
-16. [Een speler aansluiten](#een-speler-aansluiten)
-17. [Spelers beheren](#spelers-beheren)
-18. [Koppelingen met andere systemen](#koppelingen-met-andere-systemen)
-19. [Gebruikers en rollen](#gebruikers-en-rollen)
-20. [Meerdere organisaties](#meerdere-organisaties)
-21. [PowerPoint importeren](#powerpoint-importeren)
-22. [Exporteren en importeren](#exporteren-en-importeren)
-23. [Backups](#backups)
-24. [Problemen oplossen](#problemen-oplossen)
+12. [Instagram en Canva](#instagram-en-canva)
+13. [Menukaart voor horeca](#menukaart-voor-horeca)
+14. [Een staand scherm](#een-staand-scherm)
+15. [Spoedmelding](#spoedmelding)
+16. [Delen voor review](#delen-voor-review)
+17. [Een speler aansluiten](#een-speler-aansluiten)
+18. [Spelers beheren](#spelers-beheren)
+19. [Koppelingen met andere systemen](#koppelingen-met-andere-systemen)
+20. [Gebruikers en rollen](#gebruikers-en-rollen)
+21. [Meerdere organisaties](#meerdere-organisaties)
+22. [PowerPoint importeren](#powerpoint-importeren)
+23. [Exporteren en importeren](#exporteren-en-importeren)
+24. [Backups](#backups)
+25. [Problemen oplossen](#problemen-oplossen)
 
 ## Inloggen
 
@@ -163,6 +164,8 @@ eventueel een naam (die zie alleen jij) en klik op **Toevoegen**.
 | **Aftellen** | Telt de dagen af tot een datum, zoals *Nog 5 dagen tot diplomazwemmen*. Zie [Aftellen, QR-code en pdf](#aftellen-qr-code-en-pdf). |
 | **QR-code** | Een grote QR-code met tekst ernaast, bijvoorbeeld naar je inschrijfformulier. Zie [Aftellen, QR-code en pdf](#aftellen-qr-code-en-pdf). |
 | **Pdf** | Een poster, rooster of folder als pdf. Meerdere pagina's komen na elkaar. Zie [Aftellen, QR-code en pdf](#aftellen-qr-code-en-pdf). |
+| **Instagram** | De nieuwste berichten van je eigen Instagram-account. Zie [Instagram en Canva](#instagram-en-canva). |
+| **Canva** | Een ontwerp uit Canva, dat mee verandert als je het daar aanpast. Zie [Instagram en Canva](#instagram-en-canva). |
 | **Live webpagina** | Een webpagina over het hele scherm, zoals een dashboard of je eigen website. Zie [Agenda en webpagina's](#agenda-en-webpaginas). |
 | **Menukaart** | Producten en prijzen uit de menukaart van je zaak, bijvoorbeeld op schermen boven de toonbank. Zie [Menukaart voor horeca](#menukaart-voor-horeca). |
 | **Weer** | Het weer van nu en de verwachting voor de komende dagen of uren. Vul een plaats in Nederland in (of coördinaten, zoals `51.68, 5.13`). De dia ververst vanzelf, standaard elk uur. De verwachting komt van MET Norway, het Noorse weerinstituut. |
@@ -404,6 +407,48 @@ Upload de pdf bij **Media** (maximaal 20 MB, zonder wachtwoord) en kies hem in d
   er een paar, bijvoorbeeld `1-3, 5`.
 - Er passen hoogstens 30 pagina's en 10 minuten in één dia. Is het meer, dan staat dat bij de dia.
 - Op een liggende tv past een liggende pagina het best. Een staande A4 wordt klein, en de letters dus ook.
+
+## Instagram en Canva
+
+### Instagram
+
+Met de dia **Instagram** staan de nieuwste berichten van je eigen account op het scherm. Een beheerder koppelt
+het account één keer bij **Instellingen > Koppelingen**. Het moet een **zakelijk account of creator-account**
+zijn; dat stel je gratis in bij Instagram. Dialoop kan je berichten alleen lezen, niet plaatsen of wijzigen.
+
+![Instagram koppelen](img/instagram-koppelen.png)
+
+- Zie je de knop **Instagram koppelen**? Klik erop, log in bij Instagram en geef toestemming.
+- Anders koppel je met een **toegangscode**. Die maakt degene die de Meta-app beheert: open de app op
+  [developers.facebook.com](https://developers.facebook.com/apps), ga naar **Instagram > API setup with
+  Instagram login**, voeg het account toe en klik op **Generate token**. Plak de code bij *Koppelen met een
+  toegangscode*. Hij wordt daarna vanzelf verlengd.
+
+In de dia kies je:
+
+- **Indeling**: één bericht tegelijk met de tekst ernaast, of alleen de foto's naast elkaar. Bij één bericht
+  tegelijk geldt de **duur** per bericht.
+- **Alleen met deze hashtag**: zet bijvoorbeeld `#opdetv` bij de berichten die op het scherm mogen. Leeg = alle
+  nieuwe berichten. Dialoop zoekt in de nieuwste 50.
+- **Verversen**: standaard kijkt de server elk uur. Een bericht dat je op Instagram verwijdert, verdwijnt dan ook.
+
+Van een video of reel zie je het omslagbeeld, van een bericht met meer foto's de eerste. Emoji en de rij
+hashtags aan het eind van de tekst laat Dialoop weg. Met **Ontkoppelen** verdwijnen de berichten van de schermen.
+
+### Canva
+
+Met de dia **Canva** toon je een ontwerp dat in Canva blijft staan. Pas je het daar aan, dan verandert het scherm mee.
+
+1. Maak in Canva een ontwerp van **1920 x 1080** pixels (staand scherm: 1080 x 1920).
+2. Kies **Delen > Meer > Insluiten** en kopieer de link voor slim insluiten.
+3. Plak de link in de dia. Iedereen met die link kan het ontwerp bekijken.
+
+Dit werkt zoals een [live webpagina](#live-webpagina): een speler met een browser toont het ontwerp live en heeft
+daar internet voor nodig, een andere speler toont een momentopname of slaat de dia over.
+
+Heeft het ontwerp meer pagina's, een video of animatie, of moet het altijd zonder internet werken? Download het dan
+in Canva als **PNG**, **pdf** of **MP4**, upload het bij **Media** en gebruik de dia Foto, Pdf of Video. Na een
+wijziging in Canva upload je het opnieuw.
 
 ## Menukaart voor horeca
 
@@ -900,6 +945,9 @@ Via **Platformbeheer > Instellingen** vul je in wat voor het hele platform geldt
 - **Mailserver**: de server, beveiliging (STARTTLS of SSL/TLS), poort, gebruikersnaam, wachtwoord en
   afzender. Daarmee gaan de mails als een scherm offline gaat en als iemand het wachtwoord is vergeten. Met *Testmail naar mij sturen* controleer
   je of het werkt. Het wachtwoord wordt na opslaan niet meer getoond; laat het veld leeg om het te houden.
+- **Instagram**: het app ID en app secret van je Meta-app. Daarmee krijgen beheerders bij Koppelingen de knop
+  *Instagram koppelen*. Zolang Meta de app niet heeft goedgekeurd (App Review en Business Verification), werkt de
+  knop alleen voor accounts met een rol in die app. De adressen die je bij Meta invult, staan op de pagina.
 
 ![Instellingen in platformbeheer](img/platform-instellingen.png)
 

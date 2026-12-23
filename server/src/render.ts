@@ -149,6 +149,8 @@ export function renderHash(input: {
   /** Bij een webpagina-dia: hash van de momentopname, of waarom die niet lukte. */
   web?: string;
   webError?: string;
+  /** Bij een Instagram-dia: het account en de berichten (zonder de foto's). */
+  instagram?: unknown;
   /** Lettertypen uit de huisstijl (BrandFonts.key). */
   fonts?: string;
   /** Liggend of staand, en hoe gedraaid. */

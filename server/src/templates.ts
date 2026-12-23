@@ -5,6 +5,7 @@
  */
 
 import QRCode from "qrcode";
+import { canvaLink } from "./canva.js";
 import { daysUntil, isDay } from "./countdown.js";
 import { IMAGE_SLOTS, cleanFreeFields, initialLayout, itemsFor, shapeBehind, type FreeItem } from "./free.js";
 import { formatPrice } from "./menu.js";
@@ -101,11 +102,21 @@ export type MenuData = {
   }>;
 };
 
+/** De nieuwste berichten van het gekoppelde Instagram-account (zie instagram.ts). */
+export type InstagramData = {
+  username: string;
+  posts: Array<{ id: string; caption: string; date: string; video: boolean; image: string }>;
+  /** Berichten na elkaar: welk bericht er nu op de dia staat (standaard het eerste). */
+  show?: number;
+  /** Alleen in het voorbeeld in de editor: waarom het ophalen mislukte. */
+  error?: string;
+};
+
 /** Momentopname van een webpagina (zie webpage.ts), op schermformaat. */
 export type WebData = { png: Buffer; sha: string };
 
 /** Gegevens die een dia niet zelf bevat: nieuws, weer, agenda, een momentopname van een webpagina, de menukaart, of de dag waarvoor de dia is ('YYYY-MM-DD', bij `daily`). */
-export type LiveData = { news?: NewsData; weather?: WeatherData; agenda?: AgendaData; web?: WebData; webError?: string; menu?: MenuData; today?: string };
+export type LiveData = { news?: NewsData; weather?: WeatherData; agenda?: AgendaData; web?: WebData; webError?: string; menu?: MenuData; instagram?: InstagramData; today?: string };
 
 export type TemplateDef = {
   id: string;
@@ -121,9 +132,9 @@ export type TemplateDef = {
   /**
    * De dia toont gegevens van buiten (een RSS-feed of het weer): de server haalt die op en maakt
    * de dia regelmatig opnieuw. "menu": de menukaart van de organisatie; die dia wordt opnieuw
-   * gemaakt zodra de menukaart verandert.
+   * gemaakt zodra de menukaart verandert. "instagram": het gekoppelde account van de organisatie.
    */
-  feed?: "news" | "weather" | "agenda" | "web" | "menu";
+  feed?: "news" | "weather" | "agenda" | "web" | "menu" | "instagram";
   /** De dia is elke dag anders (aftellen): de worker maakt de clips voor vandaag en de komende dagen (slides.day_clips). */
   daily?: boolean;
   /** De pagina's van een pdf na elkaar in één clip; `build` krijgt een pagina als afbeelding "pdf". */
@@ -1747,6 +1758,169 @@ const WEB_ICON = `data:image/svg+xml;base64,${Buffer.from(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19"/><path d="M12 2.5c2.6 2.6 4 6 4 9.5s-1.4 6.9-4 9.5c-2.6-2.6-4-6-4-9.5s1.4-6.9 4-9.5z"/></svg>`,
 ).toString("base64")}`;
 
+// ---------- Canva ----------
+
+const canva: TemplateDef = {
+  id: "canva",
+  label: "Canva",
+  description: "Een ontwerp uit Canva, via de insluitlink. Pas je het in Canva aan, dan verandert het scherm vanzelf mee.",
+  feed: "web",
+  fields: [
+    {
+      name: "url",
+      label: "Link van het ontwerp",
+      kind: "text",
+      required: true,
+      placeholder: "https://www.canva.com/design/…/view?embed",
+      help: "Open het ontwerp in Canva en kies Delen > Meer > Insluiten. Kopieer de link voor slim insluiten en plak hem hier. Iedereen met die link kan het ontwerp bekijken.",
+    },
+    webWithout,
+    webRefresh,
+    webWait,
+  ],
+  // Verder is het een gewone webpagina-dia: de link wordt bij het opslaan omgezet naar het adres dat alleen het ontwerp toont.
+  clean(f) {
+    const { link_error: _, ...rest } = f;
+    const link = canvaLink(f.url);
+    return "url" in link ? { ...rest, url: link.url } : { ...rest, url: "", link_error: link.error };
+  },
+  build(f, images, brand, data) {
+    const t = theme({}, images, brand, brand.primary);
+    const text = !f.url ? f.link_error || "Plak de link van je Canva-ontwerp" : (data?.webError ?? "De link is goed. Na het opslaan maakt de server een voorbeeld van het ontwerp.");
+    return screen(
+      t,
+      h(
+        "div",
+        { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", position: "absolute", top: 0, left: 0, width: t.w, height: t.h, color: "#ffffff" },
+        h("div", { display: "flex", fontFamily: t.headFont, fontSize: 84, fontWeight: 700, marginBottom: 30 }, "Canva-ontwerp"),
+        h("div", { display: "flex", justifyContent: "center", fontSize: 40, lineHeight: 1.35, opacity: 0.9, textAlign: "center", maxWidth: Math.min(1300, t.w - 2 * t.padX) }, text),
+      ),
+    );
+  },
+};
+
+// ---------- Instagram ----------
+
+const igLayout: FieldDef = {
+  name: "layout",
+  label: "Indeling",
+  kind: "select",
+  options: [
+    ["groot", "Eén bericht tegelijk, met tekst"],
+    ["raster", "Foto's naast elkaar"],
+  ],
+};
+const igCount: FieldDef = {
+  name: "count",
+  label: "Aantal berichten",
+  kind: "select",
+  help: "De nieuwste berichten. Bij één bericht tegelijk geldt de duur van de dia per bericht.",
+  options: [
+    ["6", "6"],
+    ["1", "1"],
+    ["3", "3"],
+    ["4", "4"],
+    ["8", "8"],
+  ],
+};
+const igDate: FieldDef = {
+  name: "show_date",
+  label: "Datum bij het bericht",
+  kind: "select",
+  showIf: { field: "layout", values: ["groot"] },
+  options: [
+    ["ja", "Tonen"],
+    ["nee", "Niet tonen"],
+  ],
+};
+const igRefresh: FieldDef = {
+  name: "refresh",
+  label: "Verversen",
+  kind: "select",
+  help: "Hoe vaak de server kijkt of er nieuwe berichten zijn. Een verwijderd bericht verdwijnt dan ook.",
+  options: [
+    ["60", "Elk uur"],
+    ["30", "Elk half uur"],
+    ["180", "Elke drie uur"],
+  ],
+};
+
+/** Toont deze Instagram-dia de berichten één voor één? */
+export const oneByOne = (f: SlideFields) => pick(f, igLayout) === "groot";
+
+const instagram: TemplateDef = {
+  id: "instagram",
+  label: "Instagram",
+  description: "De nieuwste berichten van je eigen Instagram-account. Ververst vanzelf. Een beheerder koppelt het account bij Instellingen > Koppelingen.",
+  feed: "instagram",
+  initial: { title: "Volg ons op Instagram" },
+  fields: [
+    { name: "title", label: "Titel", kind: "text", placeholder: "Volg ons op Instagram" },
+    igLayout,
+    igCount,
+    { name: "hashtag", label: "Alleen met deze hashtag (optioneel)", kind: "text", placeholder: "#opdetv", help: "Handig om zelf te kiezen wat er op het scherm komt: alleen berichten met deze hashtag in de tekst." },
+    igDate,
+    igRefresh,
+    ...pageStyleFields,
+  ],
+  build(f, images, brand, data) {
+    const t = theme(f, images, brand, LIGHT_BG);
+    const ig = data?.instagram;
+    const heading = (size: number, style: Style = {}) =>
+      f.title ? h("div", { display: "flex", fontFamily: t.headFont, fontSize: size, fontWeight: 700, color: t.heading, lineHeight: 1.1, ...style }, f.title) : null;
+    if (!ig || ig.error || !ig.posts.length) {
+      return page(t, brand, textBlock(t, { width: "100%", alignSelf: "flex-start" }, heading(84, { marginBottom: 40 }), h("div", { display: "flex", fontSize: 46, lineHeight: 1.35, color: t.muted }, ig?.error ?? "De berichten worden opgehaald…")));
+    }
+    const account = (size: number) => h("div", { display: "flex", fontSize: size, fontWeight: 700, color: t.muted }, `@${ig.username}`);
+    // Ruimte binnen de marges (zie page), en binnen het vlak achter de tekst als dat aan staat.
+    const inW = t.w - 2 * t.padX - (t.sideBar ? 28 : 0);
+    const inH = t.h - (t.portrait ? 170 : 150) - (t.footer ? FOOTER_H : 0);
+
+    if (oneByOne(f)) {
+      const post = ig.posts[ig.show ?? 0] ?? ig.posts[0]!;
+      const photo = t.portrait
+        ? framed(t, post.image, { width: inW, height: Math.round(inH * 0.6), flexShrink: 0, marginBottom: 50 })
+        : framed(t, post.image, { width: Math.round(inH * 0.95), height: inH, flexShrink: 0, marginRight: 80 });
+      const size = fitFontSize(post.caption.length, t.portrait ? 44 : 48, 32);
+      const text = textBlock(
+        t,
+        t.portrait ? { alignSelf: "stretch" } : { flexGrow: 1, flexShrink: 1, flexBasis: 0, alignSelf: "center" },
+        heading(t.portrait ? 60 : 64, { marginBottom: 12 }),
+        account(38),
+        post.caption ? h("div", { display: "flex", flexDirection: "column", marginTop: 36 }, paragraphs(post.caption, size, t)) : null,
+        post.date && pick(f, igDate) === "ja" ? h("div", { display: "flex", fontSize: 32, color: t.muted, marginTop: 20 }, post.date) : null,
+      );
+      return page(t, brand, photo, text);
+    }
+
+    // Raster: liggend hoogstens vier naast elkaar, staand twee.
+    const n = ig.posts.length;
+    const cols = t.portrait ? (n <= 3 ? 1 : 2) : n <= 4 ? n : Math.ceil(n / 2);
+    const rows = Math.ceil(n / cols);
+    const gap = 28;
+    const [padW, padH] = t.panel ? [128, 112] : [0, 0];
+    const headH = 130;
+    const w = Math.floor((inW - padW - gap * (cols - 1)) / cols);
+    const cell = Math.floor((inH - padH - headH - gap * (rows - 1)) / rows);
+    return page(
+      t,
+      brand,
+      textBlock(
+        t,
+        { width: "100%", alignSelf: "flex-start" },
+        h("div", { display: "flex", alignItems: "center", justifyContent: "space-between", height: headH - 30, marginBottom: 30 }, heading(t.portrait ? 56 : 72) ?? h("div", { display: "flex" }), account(t.portrait ? 32 : 40)),
+        ...Array.from({ length: rows }, (_, r) =>
+          h(
+            "div",
+            { display: "flex", justifyContent: "center", marginTop: r ? gap : 0 },
+            ...ig.posts.slice(r * cols, (r + 1) * cols).map((p, i) => framed(t, p.image, { width: w, height: cell, flexShrink: 0, marginLeft: i ? gap : 0 })),
+          ),
+        ),
+      ),
+    );
+  },
+};
+
 // ---------- Aftellen ----------
 
 const countUnit: FieldDef = {
@@ -2089,7 +2263,7 @@ const vrij: TemplateDef = {
   },
 };
 
-export const templates: Record<string, TemplateDef> = { info, lijst, foto, mededeling, kader, vrij, menu, nieuws, weer, agenda, aftellen, qr, pdf, webpagina, video };
+export const templates: Record<string, TemplateDef> = { info, lijst, foto, mededeling, kader, vrij, menu, nieuws, weer, agenda, instagram, aftellen, qr, pdf, canva, webpagina, video };
 
 export function getTemplate(id: string): TemplateDef {
   const t = templates[id];

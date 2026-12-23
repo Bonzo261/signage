@@ -261,7 +261,7 @@ export function fetchFeed(url: string): Promise<Feed> {
 }
 
 /** Haalt een foto op en maakt er een JPEG van hoogstens 1280 breed van (ook uit WebP of GIF). */
-function fetchImage(url: string): Promise<{ uri: string; sha: string }> {
+export function fetchImage(url: string): Promise<{ uri: string; sha: string }> {
   return cached(`img:${url}`, async () => {
     const res = await safeGet(url, IMAGE_MAX_BYTES);
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "signage-news-"));
