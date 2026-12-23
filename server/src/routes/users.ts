@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { SESSION_COOKIE, addMember, hashPassword, sha256, verifyPassword } from "../auth.js";
+import { waitText } from "../login-guard.js";
 import type { Db } from "../db.js";
 import { html, raw } from "../views.js";
 import { go, send, uuid } from "./common.js";
@@ -114,7 +115,10 @@ export async function userRoutes(app: FastifyInstance, { db }: { db: Db }) {
     if (!body.success) return go(reply, "/account", "Het nieuwe wachtwoord moet minstens 10 tekens hebben.");
     if (body.data.password !== body.data.repeat) return go(reply, "/account", "De nieuwe wachtwoorden zijn niet gelijk.");
     const { rows } = await db.query("SELECT password_hash FROM users WHERE id = $1", [req.user!.id]);
+    const wait = app.loginGuard.attempt(req.user!.id, req.ip);
+    if (wait) return go(reply, "/account", `Er is te vaak een verkeerd wachtwoord ingevuld. Wacht ${waitText(wait)} en probeer het opnieuw.`);
     if (!(await verifyPassword(body.data.current, rows[0].password_hash))) return go(reply, "/account", "Het huidige wachtwoord klopt niet.");
+    app.loginGuard.success(req.user!.id, req.ip);
     await db.query("UPDATE users SET password_hash = $2 WHERE id = $1", [req.user!.id, await hashPassword(body.data.password)]);
     // Een link uit een eerdere mail "wachtwoord vergeten" werkt daarna niet meer.
     await db.query("DELETE FROM password_resets WHERE user_id = $1", [req.user!.id]);

@@ -15,6 +15,9 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
   er wanneer draait. De speler downloadt alles vooraf en wisselt ook zonder internet. Dat geldt nu ook voor de
   datums, dagen en tijden van losse dia's en voor het einde van een spoedmelding. De Android-app moet hiervoor
   bijgewerkt zijn; een Raspberry Pi werkt zichzelf bij.
+- **Rem op wachtwoorden raden**: na 10 mislukte pogingen op een account moet die bezoeker 15 minuten wachten.
+  Er is ook een grens per IP-adres (50 per 15 minuten) en per account vanaf alle adressen samen (50 per uur).
+  Een nieuw wachtwoord kiezen via *Wachtwoord vergeten?* heft het wachten op dat account op.
 - **Schermen groeperen**: maak bij Spelers groepen, bijvoorbeeld per locatie. De schermen staan dan per groep
   bij elkaar, met hoeveel er online zijn, en je zet in één keer een presentatie op de hele groep of alle tv's
   aan of uit. De mail bij storing en `GET /api/v1/players` noemen de groep.
@@ -31,6 +34,9 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
 
 ### Opgelost
 
+- Aan de responstijd van het inlogscherm was te merken of er een account bij een e-mailadres hoorde.
+- Een bezoeker kon een verzonnen IP-adres meesturen (`X-Forwarded-For`). De server gelooft dat nu alleen nog van
+  de eigen proxy.
 - Het tijdelijke wachtwoord van een nieuwe gebruiker stond in hoofdletters op het scherm, terwijl er ook kleine
   letters in zitten. Wie het overtypte, kon niet inloggen. Je ziet het nu precies zoals het is.
 
