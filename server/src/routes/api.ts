@@ -119,9 +119,10 @@ export async function apiRoutes(app: FastifyInstance, { db }: { db: Db }) {
       let slideId = slide;
       if (text) {
         // Eén vaste dia per presentatie voor tekst via de API; bij nieuwe tekst opnieuw maken
-        // (zonder de oude clip, zodat er nooit oude tekst op het scherm komt).
+        // (zonder de oude clip, zodat er nooit oude tekst op het scherm komt). Een dia die ook in
+        // andere presentaties staat, blijft ongemoeid.
         const fields = { headline: text, ...(subtext ? { subline: subtext } : {}), bg: "kleur", bg_color: "#b3261e", show_logo: "nee" };
-        const existing = await db.query("SELECT id, fields FROM slides WHERE presentation_id = $1 AND label = $2 AND template = 'mededeling' LIMIT 1", [
+        const existing = await db.query("SELECT id, fields FROM slides WHERE presentation_id = $1 AND label = $2 AND template = 'mededeling' AND shared_id IS NULL LIMIT 1", [
           presId,
           API_SLIDE_LABEL,
         ]);
