@@ -8,7 +8,7 @@ import type { Db } from "../db.js";
 import { generatePairingCode, generateSettingsPin } from "../pairing.js";
 import { playerPackage } from "../player-package.js";
 import { manifestVersion } from "../playlist.js";
-import { currentPlaylist, webMode } from "../presentation-playlist.js";
+import { currentPlaylist, usesClip, webMode } from "../presentation-playlist.js";
 import { clipPath, screenshotPath, writeAtomic } from "../storage.js";
 
 /** Opdrachten die de beheerder op afstand aan een speler kan geven. */
@@ -244,7 +244,7 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const sha = req.params.sha;
     if (!/^[a-f0-9]{64}$/.test(sha)) return reply.code(400).send({ error: "Ongeldige clip" });
     // Alleen clips van de eigen organisatie.
-    const own = await db.query("SELECT 1 FROM slides WHERE clip_sha = $1 AND org_id = $2 LIMIT 1", [sha, player.org_id]);
+    const own = await db.query(`SELECT 1 FROM slides WHERE org_id = $2 AND ${usesClip(1)} LIMIT 1`, [sha, player.org_id]);
     if (!own.rowCount) return reply.code(404).send({ error: "Clip niet gevonden" });
     const file = clipPath(sha);
     if (!fs.existsSync(file)) return reply.code(404).send({ error: "Clip niet gevonden" });

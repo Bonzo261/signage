@@ -129,7 +129,7 @@ describe("exporteren en importeren", () => {
     const bad = { format: "signage-presentation", version: 1, presentation: { name: "X", default_duration_s: 10 }, brand: null, slides: [], media: { a: { filename: "x.png", data: "bm90IGFuIGltYWdl" } } };
     const imp = multipart({ field: "file", filename: "x.json", type: "application/json", data: Buffer.from(JSON.stringify(bad)) });
     const res = await app.inject({ method: "POST", url: "/presentations/import", headers: { cookie, ...imp.headers }, payload: imp.payload });
-    expect(decodeURIComponent(res.headers.location as string)).toContain("geen PNG of JPEG");
+    expect(decodeURIComponent(res.headers.location as string)).toContain("geen PNG, JPEG of pdf");
     expect((await db.query("SELECT count(*)::int AS n FROM presentations")).rows[0].n).toBe(before);
   });
 });

@@ -17,7 +17,7 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
 ## Hoe het werkt
 
 - **Dia's uit sjablonen.** De beheerder kiest een sjabloon (Informatie, Lijst of data, Foto, Mededeling,
-  Kader met foto of video, Nieuws (RSS-feed), Weer, Agenda, Live webpagina, Video) en vult tekst, datums en foto's in. Kleuren,
+  Kader met foto of video, Nieuws (RSS-feed), Weer, Agenda, Aftellen, QR-code, Pdf, Live webpagina, Video) en vult tekst, datums en foto's in. Kleuren,
   logo en lettertypen komen uit de huisstijl.
 - **Lettertypen bij Huisstijl.** Kies een lettertype voor koppen en een voor tekst uit elf meegeleverde
   (Inter, Roboto, Open Sans, Lato, Montserrat, Poppins, Nunito, Oswald, Space Grotesk, Merriweather,
@@ -67,6 +67,12 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
 - **Agenda.** Het sjabloon *Agenda* toont de afspraken van vandaag of de komende dagen uit een iCal-link
   (Google Agenda, Outlook/Microsoft 365, Apple), met herhalende afspraken en tijdzones (ical.js). De server
   leest de agenda, dus het werkt op elke speler.
+- **Aftellen.** Het sjabloon *Aftellen* telt de dagen tot een datum. De worker maakt de clips voor vandaag en de
+  komende zeven dagen vooraf (`slides.day_clips`), zodat het aantal meteen om middernacht klopt. Ontbreekt de clip
+  van een dag, of is de datum voorbij, dan is de dia er niet.
+- **QR-code.** Het sjabloon *QR-code* maakt zelf een code van een link of tekst (hoogstens 300 tekens).
+- **Pdf.** Upload een pdf (maximaal 20 MB) bij Media en kies hem in het sjabloon *Pdf*. De server maakt met poppler
+  (`pdfinfo`, `pdftoppm`) van elke pagina een beeld en zet ze na elkaar in één clip, hoogstens 30 pagina's.
 - **Live webpagina.** Het sjabloon *Live webpagina* zet een webpagina over het hele scherm, zoals een
   Power BI-dashboard ("publiceren op internet") of een website. Een speler die met `--web` is
   geïnstalleerd (Pi 4/5, mini-pc) draait in [cage](https://github.com/cage-kiosk/cage) en zet Chromium over
@@ -139,7 +145,7 @@ tot de tekst is aangepast. Zonder keuze zijn het vier algemene dia's.
 
 ## Server
 
-Node.js 22 + TypeScript (Fastify), PostgreSQL, ffmpeg. Dia's worden opgemaakt met
+Node.js 22 + TypeScript (Fastify), PostgreSQL, ffmpeg, poppler-utils (voor pdf-dia's). Dia's worden opgemaakt met
 [satori](https://github.com/vercel/satori) en [resvg](https://github.com/yisibl/resvg-js), dus zonder headless browser.
 
 ### De server-image (GitHub Container Registry)

@@ -19,19 +19,20 @@ nodig, behalve bij het [installeren van een speler](#een-speler-aansluiten).
 8. [De klok](#de-klok)
 9. [Foto's en video's](#fotos-en-videos)
 10. [Agenda en webpagina's](#agenda-en-webpaginas)
-11. [Menukaart voor horeca](#menukaart-voor-horeca)
-12. [Een staand scherm](#een-staand-scherm)
-13. [Spoedmelding](#spoedmelding)
-14. [Delen voor review](#delen-voor-review)
-15. [Een speler aansluiten](#een-speler-aansluiten)
-16. [Spelers beheren](#spelers-beheren)
-17. [Koppelingen met andere systemen](#koppelingen-met-andere-systemen)
-18. [Gebruikers en rollen](#gebruikers-en-rollen)
-19. [Meerdere organisaties](#meerdere-organisaties)
-20. [PowerPoint importeren](#powerpoint-importeren)
-21. [Exporteren en importeren](#exporteren-en-importeren)
-22. [Backups](#backups)
-23. [Problemen oplossen](#problemen-oplossen)
+11. [Aftellen, QR-code en pdf](#aftellen-qr-code-en-pdf)
+12. [Menukaart voor horeca](#menukaart-voor-horeca)
+13. [Een staand scherm](#een-staand-scherm)
+14. [Spoedmelding](#spoedmelding)
+15. [Delen voor review](#delen-voor-review)
+16. [Een speler aansluiten](#een-speler-aansluiten)
+17. [Spelers beheren](#spelers-beheren)
+18. [Koppelingen met andere systemen](#koppelingen-met-andere-systemen)
+19. [Gebruikers en rollen](#gebruikers-en-rollen)
+20. [Meerdere organisaties](#meerdere-organisaties)
+21. [PowerPoint importeren](#powerpoint-importeren)
+22. [Exporteren en importeren](#exporteren-en-importeren)
+23. [Backups](#backups)
+24. [Problemen oplossen](#problemen-oplossen)
 
 ## Inloggen
 
@@ -159,6 +160,9 @@ eventueel een naam (die zie alleen jij) en klik op **Toevoegen**.
 | **Video** | Een filmpje over het hele scherm, zonder geluid. |
 | **Nieuws (RSS-feed)** | De laatste berichten uit een RSS- of Atom-feed, bijvoorbeeld van een nieuwssite of je eigen website. Vul het adres van de feed in en kies hoe vaak hij ververst (elk kwartier tot elke drie uur). Alleen bij echt nieuws komt er een nieuwe versie op de tv. |
 | **Agenda** | De afspraken van vandaag of de komende dagen uit een agenda van Google, Outlook/Microsoft 365 of Apple, bijvoorbeeld van een vergaderruimte. Zie [Agenda en webpagina's](#agenda-en-webpaginas). |
+| **Aftellen** | Telt de dagen af tot een datum, zoals *Nog 5 dagen tot diplomazwemmen*. Zie [Aftellen, QR-code en pdf](#aftellen-qr-code-en-pdf). |
+| **QR-code** | Een grote QR-code met tekst ernaast, bijvoorbeeld naar je inschrijfformulier. Zie [Aftellen, QR-code en pdf](#aftellen-qr-code-en-pdf). |
+| **Pdf** | Een poster, rooster of folder als pdf. Meerdere pagina's komen na elkaar. Zie [Aftellen, QR-code en pdf](#aftellen-qr-code-en-pdf). |
 | **Live webpagina** | Een webpagina over het hele scherm, zoals een dashboard of je eigen website. Zie [Agenda en webpagina's](#agenda-en-webpaginas). |
 | **Menukaart** | Producten en prijzen uit de menukaart van je zaak, bijvoorbeeld op schermen boven de toonbank. Zie [Menukaart voor horeca](#menukaart-voor-horeca). |
 | **Weer** | Het weer van nu en de verwachting voor de komende dagen of uren. Vul een plaats in Nederland in (of coördinaten, zoals `51.68, 5.13`). De dia ververst vanzelf, standaard elk uur. De verwachting komt van MET Norway, het Noorse weerinstituut. |
@@ -320,6 +324,7 @@ Upload foto's en video's bij **Media** en kies ze daarna in een dia.
   tv het scherpst uit.
 - **Video's**: MP4, MOV of WebM, maximaal 200 MB en 10 minuten. De tv speelt zonder geluid. Na het uploaden
   zet de server de video om; dat kan een paar minuten duren.
+- **Pdf's**: maximaal 20 MB, zonder wachtwoord. Zie [Pdf](#pdf).
 - Een **video-dia** duurt zo lang als de video. Stel je een langere duur in, dan begint de video opnieuw.
 - Is een video niet breedbeeld (16:9), dan vult hij standaard het hele scherm en vallen de randen weg. Je
   kunt ook kiezen voor passend met een vage kopie erachter, met de hoofdkleur of met zwarte balken.
@@ -365,6 +370,40 @@ Overgeslagen op Kantine (geen browser)*. Bij **Spelers** staat het ook bij elk s
 ![Een webpagina-dia in de presentatie, met per scherm wat het toont](img/webpagina-presentatie.png)
 
 Op een staand scherm tonen alle spelers de momentopname, ook spelers met een browser.
+
+## Aftellen, QR-code en pdf
+
+### Aftellen
+
+Met de dia **Aftellen** zie je hoeveel dagen het nog duurt, bijvoorbeeld tot diplomazwemmen of de vakantie. Vul
+in waar je naar aftelt en kies de datum. Je kunt tellen in dagen of in *nachtjes slapen*.
+
+![Een aftel-dia](img/dia-aftellen.png)
+
+- Het aantal dagen klopt elke dag vanzelf: om middernacht komt de volgende versie op de tv. De server maakt die
+  een week vooruit.
+- Op de dag zelf staat er *Vandaag is het zover!*, of je eigen tekst.
+- Na de datum verdwijnt de dia vanzelf van het scherm. In de lijst staat dan *Verlopen*.
+
+### QR-code
+
+Plak bij de dia **QR-code** de link en Dialoop maakt de code zelf. Zet erbij wat je krijgt als je hem scant.
+
+![Een dia met een QR-code](img/dia-qr.png)
+
+- Een kort adres geeft grotere blokjes, en die scannen makkelijker vanaf een afstand. Er passen hoogstens 300
+  tekens in.
+- Onder de code staat het adres, voor wie niet kan scannen. Dat kun je uitzetten.
+- Scan de code een keer met je eigen telefoon voordat je de dia aanzet.
+
+### Pdf
+
+Upload de pdf bij **Media** (maximaal 20 MB, zonder wachtwoord) en kies hem in de dia **Pdf**.
+
+- Heeft de pdf meer pagina's, dan komen ze na elkaar. De **duur** geldt per pagina. Met **Welke pagina's** kies je
+  er een paar, bijvoorbeeld `1-3, 5`.
+- Er passen hoogstens 30 pagina's en 10 minuten in één dia. Is het meer, dan staat dat bij de dia.
+- Op een liggende tv past een liggende pagina het best. Een staande A4 wordt klein, en de letters dus ook.
 
 ## Menukaart voor horeca
 
@@ -894,7 +933,7 @@ Je kunt een hele presentatie als één bestand opslaan en elders weer inlezen, b
 voor een andere organisatie of als reservekopie.
 
 - **Exporteren**: open de presentatie en klik bovenaan op **Exporteren**. Je krijgt een `.json`-bestand met
-  de dia's, de gebruikte foto's en de huisstijl.
+  de dia's, de gebruikte foto's en pdf's en de huisstijl.
 - **Importeren**: ga naar **Presentaties → Presentatie importeren** en kies het bestand. Vink aan of je
   ook de huisstijl uit het bestand wilt overnemen.
 

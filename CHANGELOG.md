@@ -10,6 +10,11 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
 
 ### Nieuw
 
+- **Aftellen**: een dia die de dagen (of nachtjes) telt tot een datum, bijvoorbeeld *Nog 5 dagen tot
+  diplomazwemmen*. Het aantal klopt elke dag vanzelf en na de datum verdwijnt de dia.
+- **QR-code**: een dia met een grote QR-code die Dialoop zelf maakt van je link, met tekst ernaast.
+- **Pdf als dia**: upload een pdf bij Media en zet hem op het scherm. Meerdere pagina's komen na elkaar, en je kiest
+  zelf welke. Draai je de server zonder Docker, installeer dan `poppler-utils`.
 - **Eén dia in meerdere presentaties**: gebruik een dia als *Gesloten met kerst* in alle presentaties van je
   organisatie. Je past hem één keer aan en hij verandert overal mee; aan of uit en de volgorde kies je per
   presentatie. Met **Loskoppelen** maak je er weer een eigen kopie van. Bestaande dia's veranderen niet.

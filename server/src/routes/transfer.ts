@@ -9,7 +9,7 @@ import { z } from "zod";
 import { MAX_LAYOUT } from "../free.js";
 import { sha256 } from "../auth.js";
 import type { Db } from "../db.js";
-import { detectImageType, mediaPath, writeAtomic } from "../storage.js";
+import { detectImageType, detectPdf, mediaPath, writeAtomic } from "../storage.js";
 import { BUILTIN_FONTS } from "../fonts.js";
 import { getTemplate, templates } from "../templates.js";
 import { importPptx } from "../pptx-import.js";
@@ -91,11 +91,11 @@ export async function exportPresentation(db: Db, orgId: string, presentationId: 
     [presentationId],
   );
 
-  // Alleen de afbeeldingen die in deze presentatie of als logo gebruikt worden. Video's gaan
+  // Alleen de afbeeldingen en pdf's die in deze presentatie of als logo gebruikt worden. Video's gaan
   // niet mee (te groot voor een JSON-bestand); die kies je na het importeren opnieuw.
   const mediaIds = new Set<string>([org.logo_media_id, org.slide_style.bg_image].filter(Boolean));
   for (const s of slides)
-    for (const f of getTemplate(s.template).fields) if (f.kind === "image" && s.fields[f.name]) mediaIds.add(s.fields[f.name]);
+    for (const f of getTemplate(s.template).fields) if ((f.kind === "image" || f.kind === "pdf") && s.fields[f.name]) mediaIds.add(s.fields[f.name]);
   const media: PresentationExport["media"] = {};
   if (mediaIds.size) {
     const { rows } = await db.query("SELECT id, filename, stored_name FROM media WHERE org_id = $1 AND id = ANY($2::uuid[])", [orgId, [...mediaIds]]);
@@ -126,11 +126,11 @@ export async function exportPresentation(db: Db, orgId: string, presentationId: 
 
 export async function importPresentation(db: Db, orgId: string, data: PresentationExport, opts: { applyBrand: boolean }): Promise<string> {
   // Eerst alle afbeeldingen controleren, zodat een fout niets half achterlaat.
-  const decoded = new Map<string, { filename: string; buf: Buffer; type: NonNullable<ReturnType<typeof detectImageType>> }>();
+  const decoded = new Map<string, { filename: string; buf: Buffer; type: { ext: string; mime: string } }>();
   for (const [ref, m] of Object.entries(data.media)) {
     const buf = Buffer.from(m.data, "base64");
-    const type = detectImageType(buf);
-    if (!type) throw new Error(`Afbeelding ${m.filename} is geen PNG of JPEG`);
+    const type = detectImageType(buf) ?? detectPdf(buf);
+    if (!type) throw new Error(`Afbeelding ${m.filename} is geen PNG, JPEG of pdf`);
     decoded.set(ref, { filename: m.filename, buf, type });
   }
 
@@ -164,7 +164,7 @@ export async function importPresentation(db: Db, orgId: string, data: Presentati
       for (const f of def.fields) {
         const value = s.fields[f.name];
         if (!value) continue;
-        if (f.kind === "image" || f.kind === "video") {
+        if (f.kind === "image" || f.kind === "video" || f.kind === "pdf") {
           const id = newIds.get(value);
           if (id) fields[f.name] = id; // verwijzing naar een afbeelding die niet in het bestand zit: weglaten
         } else fields[f.name] = value;
