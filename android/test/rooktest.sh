@@ -37,6 +37,7 @@ shot 3-einde
 
 # Instellingen openen (MENU): eerst de pincode, een verkeerde wordt geweigerd, met de goede (4827) gaan ze open.
 fail=0
+# Vindt alleen tekst die in beeld staat; de geopende instellingen zijn naar onderen gescrold.
 screen_has() {
   adb shell uiautomator dump /sdcard/scherm.xml > /dev/null 2>&1 || true
   adb shell cat /sdcard/scherm.xml 2>/dev/null | grep -q "$1"
@@ -44,7 +45,8 @@ screen_has() {
 adb shell input keyevent 82
 sleep 3
 shot 4-pincode
-if screen_has "Opslaan en koppelen"; then echo "FOUT: instellingen open zonder pincode"; fail=1; fi
+screen_has "Je vindt de pincode" || { echo "FOUT: geen pincodescherm"; fail=1; }
+if screen_has "Als startscherm gebruiken"; then echo "FOUT: instellingen open zonder pincode"; fail=1; fi
 adb shell input keyevent 7 7 7 7
 sleep 1
 shot 5-verkeerde-pincode
@@ -52,7 +54,7 @@ screen_has "Verkeerde pincode" || { echo "FOUT: verkeerde pincode niet geweigerd
 adb shell input keyevent 11 15 9 14
 sleep 1
 shot 6-instellingen
-screen_has "Opslaan en koppelen" || { echo "FOUT: instellingen niet open met de goede pincode"; fail=1; }
+screen_has "Als startscherm gebruiken" || { echo "FOUT: instellingen niet open met de goede pincode"; fail=1; }
 
 echo "::group::Logcat (Dialoop)"
 adb logcat -d -s Dialoop:V AndroidRuntime:E ExoPlayerImplInternal:E MediaCodecVideoRenderer:E | tail -200 || true

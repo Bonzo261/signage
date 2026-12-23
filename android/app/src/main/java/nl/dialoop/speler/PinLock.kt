@@ -87,7 +87,7 @@ class PinView(
         val keys = LinearLayout(context).apply { orientation = VERTICAL }
         val size = LayoutParams((72 * density).toInt(), (56 * density).toInt())
         for (row in listOf("123", "456", "789", " 0<")) {
-            val line = LinearLayout(context)
+            val line = LinearLayout(context).apply { isBaselineAligned = false }
             for (c in row) {
                 line.addView(
                     when (c) {
