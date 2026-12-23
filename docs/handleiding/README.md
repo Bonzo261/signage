@@ -616,6 +616,21 @@ De speler werkt zichzelf bij als er een nieuwe versie van Dialoop is, en start e
 opnieuw op. Valt het internet weg, dan speelt hij de laatst opgehaalde dia's gewoon door. Loopt het
 afspelen vast, dan start de speler het zelf opnieuw.
 
+### Schermen groeperen
+
+Heb je schermen op meer plekken, zet ze dan in groepen, bijvoorbeeld per locatie.
+
+1. Ga naar **Spelers → Groepen** (onder *Speler koppelen*), typ een naam en klik op **Groep maken**.
+2. Kies bij elke speler de **Groep** en klik op **Opslaan**. Bij het koppelen van een nieuwe speler kies je
+   de groep meteen.
+
+De spelers staan nu per groep onder elkaar, met erbij hoeveel er online zijn. Klik op de naam om een groep
+in te klappen. Onder **Alles in … tegelijk** zet je in één keer een presentatie op alle schermen van de
+groep, of zet je alle tv's aan of uit. Een scherm zit in hoogstens één groep. Verwijder je een groep, dan
+blijven de schermen gekoppeld en spelen ze gewoon door.
+
+![Spelers per groep](img/spelers-groepen.png)
+
 ### Op afstand
 
 Klik bij een speler op **Op afstand** voor deze knoppen. De speler voert de opdracht binnen een halve

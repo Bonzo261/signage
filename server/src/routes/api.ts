@@ -73,15 +73,17 @@ export async function apiRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const orgId = await authKey(db, req);
     if (!orgId) return fail(reply, 401, "Ongeldige of ontbrekende API-sleutel");
     const { rows } = await db.query(
-      `SELECT pl.id, pl.name, pl.presentation_id, pl.last_seen_at, pl.agent_version, pl.status,
+      `SELECT pl.id, pl.name, pl.presentation_id, pl.last_seen_at, pl.agent_version, pl.status, g.name AS group_name,
               (pl.last_seen_at > now() - interval '2 minutes') AS online
-         FROM players pl WHERE pl.org_id = $1 ORDER BY pl.name`,
+         FROM players pl LEFT JOIN player_groups g ON g.id = pl.group_id
+        WHERE pl.org_id = $1 ORDER BY pl.name`,
       [orgId],
     );
     return {
       players: rows.map((r) => ({
         id: r.id,
         name: r.name,
+        group: r.group_name,
         online: r.online,
         lastSeen: r.last_seen_at,
         presentation: r.presentation_id,
