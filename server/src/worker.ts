@@ -203,7 +203,7 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
 
     let clip: Buffer;
     const fitField = def.fields.find((f) => f.name === "fit" && f.kind === "select");
-    const fit = fitField ? pick(fields, fitField) : "vullen";
+    const fit = def.videoFit ? def.videoFit(fields) : fitField ? pick(fields, fitField) : "vullen";
     if (video && def.video) {
       const input = mediaPath(video.stored_name);
       const opts = { fit: fit as VideoFit, color: brand.primary };

@@ -38,6 +38,24 @@ export async function renderSlidePng(
   return elToPng(getTemplate(template).build(fields, images, brand, data), w, hgt, fontFiles);
 }
 
+/** Een onderdeel met een naam (zie `named` in templates.ts) en waar het op de dia staat, in pixels. */
+export type PlacedNode = { key: string; x: number; y: number; w: number; h: number; style: Record<string, unknown> };
+
+/** Rekent uit waar de onderdelen met een naam op een dia staan, zonder er een afbeelding van te maken. */
+export async function measureSlide(template: string, fields: SlideFields, images: ResolvedImages, brand: Brand, fontFiles?: SatoriFont[]): Promise<PlacedNode[]> {
+  const { w, h: hgt } = canvas(brand);
+  const nodes: PlacedNode[] = [];
+  await satori(getTemplate(template).build(fields, images, brand) as unknown as Parameters<typeof satori>[0], {
+    width: w,
+    height: hgt,
+    fonts: fontFiles ?? (await builtinFont("inter")),
+    onNodeDetected: (n) => {
+      if (n.key) nodes.push({ key: String(n.key), x: n.left, y: n.top, w: n.width, h: n.height, style: (n.props.style ?? {}) as Record<string, unknown> });
+    },
+  });
+  return nodes;
+}
+
 /**
  * Hoe een clip gedraaid wordt voor een staand scherm. De speler krijgt altijd een liggende
  * 1920x1080-clip (dat kan elke hardwaredecoder aan); bij een staande tv staat het beeld er

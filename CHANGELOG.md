@@ -12,6 +12,10 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
 
 - De Android-speler is te downloaden vanaf je eigen Dialoop-server: open `https://<jouw-server>/apk` in de
   browser van het apparaat of in de app *Downloader*. De server-image bevat steeds de APK van dezelfde versie.
+- **Vrij indelen**: een nieuwe soort dia waarop je zelf titel, tekst, lijst, afbeeldingen, video, logo en
+  gekleurde vlakken sleept en vergroot, met hulplijnen, ongedaan maken en het echte beeld van de tv zodra je
+  loslaat. Bij bestaande dia's (Informatie, Lijst, Foto, Mededeling en Kader) maakt de knop *Zelf indelen* een
+  kopie met alles al op zijn plek. Aan de spelers verandert niets.
 - **Delen voor review**: bij een presentatie maak je een deellink (`/bekijk/<code>`) waarmee iemand de
   presentatie in de browser bekijkt zoals op de tv, zonder in te loggen en zonder speler. Kies hoe lang de
   link geldig is (1, 7 of 30 dagen of tot je hem intrekt) en of de kijker ook dia's ziet die uit staan.
