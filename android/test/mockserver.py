@@ -10,7 +10,7 @@ Doet wat de echte server doet volgens docs/speler-api.md, met een vast verloop:
    vanaf twee tot drie minuten later alleen de tweede. Het manifest verandert daarna niet meer, dus de speler moet
    zelf wisselen. Wat hij voor en na dat moment meldt, staat in planning.log.
 5. Met --update biedt hij die APK aan via /apk en /apk/versie, zoals de echte server.
-Alles wat de speler stuurt, komt in --out (status.jsonl, screenshot.jpg, requests.log).
+Alles wat de speler stuurt, komt in --out (status.jsonl, plays.jsonl, screenshot.jpg, requests.log).
 """
 
 import argparse
@@ -188,6 +188,14 @@ def handler(state: State):
                 with (state.out / "status.jsonl").open("a") as f:
                     f.write(json.dumps(status) + "\n")
                 print("status:", json.dumps(status), flush=True)
+                self.send_response(204)
+                self.end_headers()
+                return
+            if self.path == "/api/player/plays":
+                plays = json.loads(body)["plays"]
+                with (state.out / "plays.jsonl").open("a") as f:
+                    f.write(json.dumps(plays) + "\n")
+                print("vertoningen:", json.dumps(plays), flush=True)
                 self.send_response(204)
                 self.end_headers()
                 return

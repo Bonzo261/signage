@@ -80,6 +80,16 @@ class PlayerActivity : Activity(), PlayerUi {
         if (!url.isNullOrEmpty() && url != controller.store.serverUrl) controller.setServerUrl(url)
     }
 
+    override fun onStart() {
+        super.onStart()
+        controller.visibleUi = this
+    }
+
+    override fun onStop() {
+        if (controller.visibleUi === this) controller.visibleUi = null
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         hideSystemBars()

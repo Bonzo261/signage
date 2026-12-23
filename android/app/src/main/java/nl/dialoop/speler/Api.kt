@@ -1,5 +1,6 @@
 package nl.dialoop.speler
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -61,6 +62,11 @@ class Api(baseUrl: String, private val capabilities: String) {
 
     fun report(secret: String, status: JSONObject) {
         json("POST", "/api/player/status", secret, status, timeoutMs = 10_000)
+    }
+
+    /** Hoe vaak de dia's zijn getoond, als totaal per dag. */
+    fun reportPlays(secret: String, plays: JSONArray) {
+        json("POST", "/api/player/plays", secret, JSONObject().put("plays", plays))
     }
 
     fun uploadScreenshot(secret: String, jpeg: ByteArray) {

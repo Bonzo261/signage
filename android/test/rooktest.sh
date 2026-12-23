@@ -167,5 +167,6 @@ if grep -q "^na: fout" "$OUT/planning.log" 2>/dev/null; then echo "FOUT: speler 
 grep -q "caps=video,web" "$OUT/requests-1.log" || { echo "FOUT: speler meldt geen video,web"; fail=1; }
 grep -q '"clipSha": "[0-9a-f]' "$OUT/status.jsonl" 2>/dev/null || { echo "FOUT: speler meldt geen spelende clip"; fail=1; }
 grep -q '"commandDone": {"id": "shot1", "ok": true' "$OUT/status.jsonl" 2>/dev/null || { echo "FOUT: schermafbeelding niet gemeld als gelukt"; fail=1; }
+grep -q '"slideId": "1", "plays": [1-9][0-9]*, "ms": [1-9]' "$OUT/plays.jsonl" 2>/dev/null || { echo "FOUT: speler meldt geen vertoningen"; fail=1; }
 [ -s "$OUT/screenshot.jpg" ] || { echo "FOUT: geen schermafbeelding ontvangen"; fail=1; }
 exit $fail

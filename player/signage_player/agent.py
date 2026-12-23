@@ -10,6 +10,7 @@ Hoofdlus van de speler.
   tv nu aan of uit, schermafbeelding.
 - Bewaakt mpv: hangt het of loopt het beeld niet meer, dan start de speler het opnieuw. Met
   WatchdogSec in de systemd-dienst herstart systemd de hele speler als de hoofdlus vastloopt.
+- Telt hoe vaak elke dia is getoond en meldt dat aan de server (plays.py).
 - Biedt een instelpagina (poort 8080) om het serveradres te wijzigen of opnieuw te koppelen.
 - Toont live webpagina's met Chromium als de speler daarvoor is ingericht (install.sh --web).
 """
@@ -37,6 +38,7 @@ from . import __version__
 from .browser import Browser, find_browser, web_capable
 from .cec import Cec
 from .mpv import Mpv
+from .plays import MAX_ROWS, PlayCounter, PlayEvents
 from .schedule import plan_clips, resolve_plan, tv_should_be_on
 from .setup_web import SetupServer, local_addresses
 from .update import Updater, code_version
@@ -53,6 +55,9 @@ HOTSPOT_IP = "10.41.0.1"
 MPV_MAX_FAILURES = 5
 # ... of als het beeld zo lang stilstaat terwijl er wel iets hoort te spelen.
 MPV_STALL_SECONDS = 90
+# Vertoningen melden we niet bij elk manifest; kent de server het nog niet, dan proberen we het later weer.
+PLAYS_SECONDS = 300
+PLAYS_RETRY_SECONDS = 3600
 REBOOT_COMMAND = ["sudo", "-n", "/usr/bin/systemctl", "reboot"]
 
 
@@ -156,6 +161,10 @@ class Server:
         with self._request("POST", "/api/player/status", secret, body=status, timeout=10):
             pass
 
+    def report_plays(self, secret: str, plays: list[dict]) -> None:
+        with self._request("POST", "/api/player/plays", secret, body={"plays": plays}):
+            pass
+
     def upload_screenshot(self, secret: str, jpeg: bytes) -> None:
         req = urllib.request.Request(self.base_url + "/api/player/screenshot", data=jpeg, method="POST")
         req.add_header("x-agent-version", AGENT_VERSION)
@@ -202,7 +211,7 @@ class Player:
         self.cec = cec
         # Alleen op een speler die webpagina's kan tonen.
         self.browser = browser
-        self.capabilities = ["video", "web", "planning"] if browser else ["video", "planning"]
+        self.capabilities = ["video", "web", "planning", "plays"] if browser else ["video", "planning", "plays"]
         self.clips_dir = config.data_dir / "clips"
         self.state_file = config.data_dir / "state.json"
         self.manifest_file = config.data_dir / "manifest.json"
@@ -223,6 +232,9 @@ class Player:
         self.last_error: str | None = None
         self.pairing_code: str | None = None
         self.updater = Updater(config.data_dir)
+        # Hoe vaak elke dia is getoond, tot de server het weet.
+        self.plays = PlayCounter(config.data_dir / "plays.json")
+        self.next_plays = 0.0
         # Opdracht van de beheerder die is uitgevoerd maar nog niet aan de server gemeld.
         self.command_done: dict | None = None
         # Tv met de hand aan of uit gezet: (aan?, wat het schema toen zei). Geldt tot het schema omslaat.
@@ -286,6 +298,8 @@ class Player:
         self.manifest = None
         self.manifest_file.unlink(missing_ok=True)
         self.pairing_code = None
+        # De tellingen horen bij de organisatie waar de speler aan gekoppeld was.
+        self.plays.clear()
 
     def setup_hint(self) -> str:
         if not self.config.setup_port:
@@ -360,6 +374,7 @@ class Player:
             # Wat later aan de beurt is, komt bij een volgende poging; de oude clips blijven tot dan staan.
             log.warning("Downloaden voor later mislukt, straks opnieuw: %s", err)
             self.last_error = f"Downloaden mislukt: {err}"[:200]
+        self.send_plays()
         self.handle_command(manifest.get("command"))
         self.send_status(manifest)
 
@@ -400,6 +415,26 @@ class Player:
             self.command_done = None
         except (OSError, ValueError, ApiError) as err:
             log.debug("Status melden mislukt: %s", err)
+
+    def send_plays(self) -> None:
+        """Meldt hoe vaak de dia's zijn getoond; mislukt het, dan blijft het staan voor een volgende keer."""
+        if time.monotonic() < self.next_plays:
+            return
+        plays = self.plays.pending()
+        if not plays:
+            return
+        try:
+            self.server.report_plays(self.state["secret"], plays)
+        except ApiError as err:
+            log.info("Server neemt de vertoningen niet aan: %s", err)
+            self.next_plays = time.monotonic() + PLAYS_RETRY_SECONDS
+        except (OSError, ValueError) as err:
+            log.debug("Vertoningen melden mislukt: %s", err)
+        else:
+            self.plays.reported(plays)
+            self.plays.save()
+            # Na een tijd zonder internet kan er meer klaarstaan: dan meteen door bij het volgende manifest.
+            self.next_plays = time.monotonic() + (0 if len(plays) == MAX_ROWS else PLAYS_SECONDS)
 
     # ---------- Opdrachten op afstand ----------
 
@@ -551,7 +586,9 @@ class Player:
             # Dia's waar de klok uit staat (oudere servers sturen "clock" niet: dan overal).
             [c["sha256"] for c in m["clips"] if c.get("clock") is False],
         )
-        files = [str(self.clip_file(c)) for c in m["clips"] if self.clip_file(c).exists()]
+        present = [c for c in m["clips"] if self.clip_file(c).exists()]
+        self.plays.set_playlist(present, self.manifest.get("timezone"))
+        files = [str(self.clip_file(c)) for c in present]
         urgent = bool(m.get("urgent"))
         if (files, urgent) != self.playing:
             if not files:
@@ -662,6 +699,7 @@ class Player:
                     last_poll = 0.0
                 if time.monotonic() - last_poll >= POLL_SECONDS:
                     last_poll = time.monotonic()
+                    self.plays.save()
                     self.poll()
                 self.apply()
                 self.apply_schedule()
@@ -700,7 +738,11 @@ def main() -> None:
             SetupServer(player, config.password_file, config.setup_port).start()
         except OSError as err:
             log.warning("Instelpagina kan niet starten: %s", err)
-    player.run()
+    PlayEvents(mpv.socket_path, player.plays).start()
+    try:
+        player.run()
+    finally:
+        player.plays.save()
 
 
 if __name__ == "__main__":

@@ -10,6 +10,10 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
 
 ### Nieuw
 
+- **Afspeelrapport**: bij Spelers zie je hoe vaak elke dia is getoond en hoe lang hij in beeld was, per periode,
+  scherm of groep. Van elke dia maak je een pdf, bijvoorbeeld voor een sponsor, en alles is te downloaden voor
+  Excel. De spelers tellen zelf, ook zonder internet, vanaf het moment dat ze zijn bijgewerkt. De Android-app moet
+  je hiervoor bijwerken; een Raspberry Pi werkt zichzelf bij.
 - **Dagplanning per scherm of groep**: bij Spelers plan je op vaste dagen en tijden een andere presentatie in,
   bijvoorbeeld van 11:00 tot 16:00 de lunchkaart en vanaf 17:00 de dinerkaart. Een weekoverzicht laat zien wat
   er wanneer draait. De speler downloadt alles vooraf en wisselt ook zonder internet. Dat geldt nu ook voor de

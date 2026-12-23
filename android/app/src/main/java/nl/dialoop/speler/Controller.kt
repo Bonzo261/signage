@@ -33,6 +33,9 @@ private const val TAG = "Dialoop"
 private const val POLL_MS = 30_000L
 private const val TICK_MS = 500L
 private const val STALL_MS = 90_000L
+/** Vertoningen melden we niet bij elk manifest; kent de server het nog niet, dan proberen we het later weer. */
+private const val PLAYS_MS = 300_000L
+private const val PLAYS_RETRY_MS = 3_600_000L
 
 /** Wat de speler op het scherm zet. PlayerActivity doet dit; zonder activity loopt alleen de server-kant door. */
 interface PlayerUi {
@@ -76,7 +79,7 @@ class Controller(private val context: Context) {
 
     /** Een Android-apparaat heeft (bijna) altijd een WebView; zonder WebView melden we alleen video. */
     val webCapable: Boolean = runCatching { WebSettings.getDefaultUserAgent(context); true }.getOrDefault(false)
-    private val capabilities = if (webCapable) "video,web,pin,planning" else "video,pin,planning"
+    private val capabilities = if (webCapable) "video,web,pin,planning,plays" else "video,pin,planning,plays"
     /** Hier en niet in het scherm zelf, zodat opnieuw openen geen nieuwe pogingen geeft. */
     val pinLock = PinLock()
 
@@ -104,12 +107,20 @@ class Controller(private val context: Context) {
     private var lastPositionItem = -1
     private var stalledSince: Long? = null
     private var errorAt = 0L
+    /** Het scherm als het echt te zien is; staat er een andere app voor of is het toestel in slaap, dan null. */
+    var visibleUi: PlayerUi? = null
+    /** De dia die nu speelt, voor de telling als hij is uitgespeeld. */
+    private var currentSlide: Clip? = null
+    private var nextPlays = 0L
 
     private fun newPlayer(): ExoPlayer = ExoPlayer.Builder(context).build().apply {
         repeatMode = Player.REPEAT_MODE_ALL
         volume = 0f
         addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                // Alleen als de vorige clip helemaal is uitgespeeld, niet als wij de lijst vervangen.
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) countPlay()
+                currentSlide = mediaItem?.localConfiguration?.tag as? Clip
                 // Na het uitspelen van de laatste clip van de oude lijst: die clip weghalen.
                 if (removeFirstWhenAdvanced && currentMediaItemIndex > 0) {
                     removeFirstWhenAdvanced = false
@@ -125,6 +136,12 @@ class Controller(private val context: Context) {
                 playing = null // apply() zet de lijst na een pauze opnieuw klaar
             }
         })
+    }
+
+    private fun countPlay() {
+        val slide = currentSlide ?: return
+        val m = manifest ?: return
+        if (visibleUi != null && tvOn != false) store.playLog.count(slide, ZonedDateTime.now(zone(m)).toLocalDate())
     }
 
     fun start() {
@@ -199,6 +216,7 @@ class Controller(private val context: Context) {
     }
 
     private suspend fun poll() {
+        savePlays()
         val api = api
         if (api == null) {
             show("Geen server ingesteld.\nDruk op OK (of MENU) op de afstandsbediening, of houd het scherm 3 seconden ingedrukt, en vul het serveradres in.")
@@ -271,8 +289,39 @@ class Controller(private val context: Context) {
             lastError = "Downloaden mislukt: ${e.message}".take(200)
             Log.w(TAG, lastError!!)
         }
+        sendPlays(m)
         handleCommand(m)
         sendStatus(m)
+    }
+
+    private suspend fun savePlays() {
+        val text = store.playLog.snapshot() ?: return
+        withContext(Dispatchers.IO) { runCatching { store.playLog.write(text) }.onFailure { Log.w(TAG, "Vertoningen bewaren mislukt", it) } }
+    }
+
+    /** Meldt hoe vaak de dia's zijn getoond; mislukt het, dan blijft het staan voor een volgende keer. */
+    private suspend fun sendPlays(m: Manifest) {
+        val api = api ?: return
+        val secret = store.secret ?: return
+        if (SystemClock.elapsedRealtime() < nextPlays) return
+        val plays = store.playLog.pending()
+        if (plays.length() == 0) return
+        try {
+            withContext(Dispatchers.IO) { api.reportPlays(secret, plays) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiError) {
+            Log.i(TAG, "Server neemt de vertoningen niet aan: ${e.message}")
+            nextPlays = SystemClock.elapsedRealtime() + PLAYS_RETRY_MS
+            return
+        } catch (e: Exception) {
+            Log.d(TAG, "Vertoningen melden mislukt: ${e.message}")
+            return
+        }
+        store.playLog.reported(plays, ZonedDateTime.now(zone(m)).toLocalDate())
+        savePlays()
+        // Na een tijd zonder internet kan er meer klaarstaan: dan meteen door bij het volgende manifest.
+        nextPlays = SystemClock.elapsedRealtime() + if (plays.length() == PlayLog.MAX_ROWS) 0L else PLAYS_MS
     }
 
     private suspend fun downloadMissing(clips: List<Clip>) {
@@ -450,7 +499,7 @@ class Controller(private val context: Context) {
     }
 
     private fun mediaItem(clip: Clip) =
-        MediaItem.Builder().setMediaId(clip.sha256).setUri(Uri.fromFile(store.clipFile(clip.sha256))).build()
+        MediaItem.Builder().setMediaId(clip.sha256).setTag(clip).setUri(Uri.fromFile(store.clipFile(clip.sha256))).build()
 
     /** Het manifest met wat er op dit moment hoort te spelen en al binnen is. */
     private fun current(): Manifest? = manifest?.let { m ->
