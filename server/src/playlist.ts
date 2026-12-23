@@ -46,6 +46,39 @@ export function inTimeWindow(time: string, from: string | null | undefined, unti
   return from! <= until! ? time >= from! && time < until! : time >= from! || time < until!;
 }
 
+/** Wanneer een dia op het scherm hoort; een veld dat ontbreekt, beperkt niets. Gaat zo ook naar de speler. */
+export type When = {
+  /** Eerste en laatste datum (beide inclusief), 'YYYY-MM-DD'. */
+  from?: string;
+  until?: string;
+  /** Weekdagen, 1 = maandag. */
+  days?: number[];
+  /** Tijdvak op de dag, 'HH:MM'. */
+  timeFrom?: string;
+  timeUntil?: string;
+};
+
+/** De planning van een dia, of undefined als hij altijd te zien is. */
+export function whenOf(s: PlaylistSlide): When | undefined {
+  const when: When = {
+    ...(s.show_from ? { from: s.show_from } : {}),
+    ...(s.show_until ? { until: s.show_until } : {}),
+    ...(s.show_days?.length ? { days: s.show_days } : {}),
+    ...(s.show_time_from ? { timeFrom: s.show_time_from } : {}),
+    ...(s.show_time_until ? { timeUntil: s.show_time_until } : {}),
+  };
+  return Object.keys(when).length ? when : undefined;
+}
+
+/** Hoort de dia nu op het scherm? De spelers rekenen dit zelf ook uit, met dezelfde regels (schedule.py, Schedule.kt). */
+export function shownNow(when: When | undefined, now: LocalNow): boolean {
+  if (!when) return true;
+  if (when.from && when.from > now.date) return false;
+  if (when.until && when.until < now.date) return false;
+  if (when.days?.length && !when.days.includes(now.weekday)) return false;
+  return inTimeWindow(now.time, when.timeFrom, when.timeUntil);
+}
+
 /**
  * Bepaalt welke dia's nu op het scherm horen: aan, binnen hun begin- en einddatum
  * (beide inclusief), op een gekozen weekdag, binnen het tijdvak en met een gerenderde
@@ -53,12 +86,7 @@ export function inTimeWindow(time: string, from: string | null | undefined, unti
  */
 export function activeSlides<T extends PlaylistSlide>(slides: T[], now: LocalNow): T[] {
   return slides
-    .filter((s) => s.enabled)
-    .filter((s) => !s.show_from || s.show_from <= now.date)
-    .filter((s) => !s.show_until || s.show_until >= now.date)
-    .filter((s) => !s.show_days?.length || s.show_days.includes(now.weekday))
-    .filter((s) => inTimeWindow(now.time, s.show_time_from, s.show_time_until))
-    .filter((s) => s.clip_sha && s.clip_duration_ms)
+    .filter((s) => s.enabled && s.clip_sha && s.clip_duration_ms && shownNow(whenOf(s), now))
     .sort((a, b) => a.position - b.position);
 }
 

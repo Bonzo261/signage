@@ -4,7 +4,7 @@ Hoofdlus van de speler.
 - Meldt zich aan bij de server en toont de koppelcode op de tv.
 - Haalt elke 30 seconden het manifest op, downloadt nieuwe clips en controleert de checksum.
 - Speelt de clips in een lus af met mpv; een nieuwe afspeellijst gaat in na de huidige clip.
-- Speelt bij een storing door met de laatste afspeellijst uit de cache.
+- Speelt bij een storing door met wat er in de cache staat, en wisselt dan zelf op tijd van dia's en presentatie.
 - Zet de tv aan en uit volgens het schema (HDMI-CEC) en toont optioneel een klok.
 - Voert opdrachten van de beheerder uit: herstarten, opnieuw opstarten, clips opnieuw downloaden,
   tv nu aan of uit, schermafbeelding.
@@ -37,7 +37,7 @@ from . import __version__
 from .browser import Browser, find_browser, web_capable
 from .cec import Cec
 from .mpv import Mpv
-from .schedule import tv_should_be_on
+from .schedule import plan_clips, resolve_plan, tv_should_be_on
 from .setup_web import SetupServer, local_addresses
 from .update import Updater, code_version
 
@@ -202,7 +202,7 @@ class Player:
         self.cec = cec
         # Alleen op een speler die webpagina's kan tonen.
         self.browser = browser
-        self.capabilities = ["video", "web"] if browser else ["video"]
+        self.capabilities = ["video", "web", "planning"] if browser else ["video", "planning"]
         self.clips_dir = config.data_dir / "clips"
         self.state_file = config.data_dir / "state.json"
         self.manifest_file = config.data_dir / "manifest.json"
@@ -210,8 +210,8 @@ class Player:
         self.server = Server(config.server_url, self.capabilities) if config.server_url else None
         self.state = read_json(self.state_file) or {}
         self.manifest: dict | None = read_json(self.manifest_file)
-        self.playing_version: str | None = None
-        self.playing_urgent = False
+        # Wat er nu in mpv staat: (bestanden, spoed); None = opnieuw klaarzetten.
+        self.playing: tuple[list[str], bool] | None = None
         self.remove_first_when_advanced = False
         self.tv_on: bool | None = None
         self.message: tuple[str, str] | None = None
@@ -247,7 +247,7 @@ class Player:
             "server_url": self.config.server_url,
             "state_label": label,
             "name": (m or {}).get("name"),
-            "clips": len((m or {}).get("clips", [])),
+            "clips": len(self.current(m)["clips"]) if m else 0,
             "last_ok": self.last_ok.strftime("%d-%m-%Y %H:%M:%S") if self.last_ok else None,
             "last_error": self.last_error,
             "version": AGENT_VERSION,
@@ -275,7 +275,7 @@ class Player:
             self.forget_pairing()
             self.stop_browser()
             self.mpv.stop()
-            self.playing_version = None
+            self.playing = None
             self.last_error = None
             return True
         return False
@@ -334,14 +334,15 @@ class Player:
             self.stop_browser()
             self.mpv.stop()
             self.mpv.configure_clock(False, "top-right")
-            self.playing_version = None
+            self.playing = None
             self.pairing_code = manifest["pairingCode"]
             self.show("Voer deze code in bij Spelers in de beheeromgeving van Dialoop." + self.setup_hint(), code=manifest["pairingCode"])
             return
         self.pairing_code = None
 
         try:
-            self.download_missing(manifest)
+            # Eerst wat er nu hoort te spelen; dan staat een wijziging of spoedmelding meteen op het scherm.
+            self.download_missing(self.current(manifest, only_present=False)["clips"])
         except (OSError, ValueError, ApiError) as err:
             log.warning("Downloaden mislukt, later opnieuw: %s", err)
             self.last_error = f"Downloaden mislukt: {err}"[:200]
@@ -349,7 +350,16 @@ class Player:
             return  # blijf de vorige afspeellijst spelen
         self.manifest = manifest
         write_json(self.manifest_file, manifest)
-        self.cleanup(manifest)
+        try:
+            missing = self.missing(self.all_clips(manifest))
+            if missing:
+                self.apply()
+                self.download_missing(missing)
+            self.cleanup(manifest)
+        except (OSError, ValueError, ApiError) as err:
+            # Wat later aan de beurt is, komt bij een volgende poging; de oude clips blijven tot dan staan.
+            log.warning("Downloaden voor later mislukt, straks opnieuw: %s", err)
+            self.last_error = f"Downloaden mislukt: {err}"[:200]
         self.handle_command(manifest.get("command"))
         self.send_status(manifest)
 
@@ -369,13 +379,13 @@ class Player:
 
     def send_status(self, manifest: dict) -> None:
         """Vertelt de server wat er op de tv staat; mislukken is niet erg."""
-        clips = manifest.get("clips", [])
+        clips = self.all_clips(manifest)
         try:
             disk = shutil.disk_usage(self.config.data_dir)
             status = {
                 "clipSha": self.current_clip(),
                 "tvOn": self.tv_on,
-                "cached": sum(1 for c in clips if (self.clips_dir / f"{c['sha256']}.mp4").exists()),
+                "cached": len(clips) - len(self.missing(clips)),
                 "total": len(clips),
                 "addresses": local_addresses()[:5],
                 "setupPort": self.config.setup_port,
@@ -411,8 +421,8 @@ class Player:
                 self.mpv.stop()
                 for f in self.clips_dir.iterdir():
                     f.unlink(missing_ok=True)
-                self.playing_version = None
-                self.download_missing(self.manifest)
+                self.playing = None
+                self.download_missing(self.all_clips(self.manifest))
             elif kind in ("tv-on", "tv-off"):
                 self.set_tv_override(kind == "tv-on")
             elif kind == "reboot" and not self.may_reboot():
@@ -484,15 +494,34 @@ class Player:
         if not self.manifest:
             self.show("Geen verbinding met de server.\nControleer de wifi, of verbind met de hotspot van de speler om wifi in te stellen." + self.setup_hint())
 
-    def download_missing(self, manifest: dict) -> None:
-        for clip in manifest["clips"]:
-            target = self.clips_dir / f"{clip['sha256']}.mp4"
+    def clip_file(self, clip: dict) -> Path:
+        return self.clips_dir / f"{clip['sha256']}.mp4"
+
+    def missing(self, clips: list[dict]) -> list[dict]:
+        return [c for c in clips if not self.clip_file(c).exists()]
+
+    @staticmethod
+    def all_clips(manifest: dict) -> list[dict]:
+        """Alles wat de speler moet bewaren: ook de presentaties en dia's die later aan de beurt zijn."""
+        plan = manifest.get("plan")
+        return plan_clips(plan) if plan else manifest.get("clips", [])
+
+    def current(self, m: dict, now: datetime | None = None, only_present: bool = True) -> dict:
+        """Wat er nu hoort te spelen: clips, urgent, clock en screen. Een oudere server stuurt geen plan maar alleen dat."""
+        if not m.get("plan"):
+            return m
+        now = now or datetime.now(ZoneInfo(m.get("timezone") or "Europe/Amsterdam"))
+        return resolve_plan(m["plan"], now, (lambda c: self.clip_file(c).exists()) if only_present else (lambda c: True))
+
+    def download_missing(self, clips: list[dict]) -> None:
+        for clip in self.missing(clips):
+            target = self.clip_file(clip)
             if not target.exists():
                 log.info("Downloaden: %s", clip["sha256"][:12])
                 self.server.download(clip["url"], self.state["secret"], target, clip["sha256"])
 
     def cleanup(self, manifest: dict) -> None:
-        keep = {f"{c['sha256']}.mp4" for c in manifest["clips"]}
+        keep = {self.clip_file(c).name for c in self.all_clips(manifest)}
         for f in self.clips_dir.iterdir():
             # Een clip die mpv nog open heeft mag weg: Linux houdt hem leesbaar tot mpv hem sluit.
             if f.name not in keep and f.suffix in (".mp4", ".part"):
@@ -510,10 +539,10 @@ class Player:
             self.mpv.clear_message()
             self.message = None
 
-    def apply(self) -> None:
-        m = self.manifest
-        if not m:
+    def apply(self, now: datetime | None = None) -> None:
+        if not self.manifest:
             return
+        m = self.current(self.manifest, now)
         self.mpv.configure_clock(
             m["clock"]["enabled"],
             m["clock"]["position"],
@@ -522,9 +551,9 @@ class Player:
             # Dia's waar de klok uit staat (oudere servers sturen "clock" niet: dan overal).
             [c["sha256"] for c in m["clips"] if c.get("clock") is False],
         )
-        if m["version"] != self.playing_version:
-            files = [str(self.clips_dir / f"{c['sha256']}.mp4") for c in m["clips"]]
-            files = [f for f in files if Path(f).exists()]
+        files = [str(self.clip_file(c)) for c in m["clips"] if self.clip_file(c).exists()]
+        urgent = bool(m.get("urgent"))
+        if (files, urgent) != self.playing:
             if not files:
                 self.mpv.stop()
                 self.show("Er staan geen dia's aan voor dit scherm.")
@@ -532,7 +561,8 @@ class Player:
                 self.clear_message()
                 idle = self.mpv.get("idle-active", True)
                 # Een spoedmelding (of het einde ervan) gaat meteen in, zonder de huidige clip af te spelen.
-                if idle or m.get("urgent") or self.playing_urgent:
+                # Staat de tv uit, dan ook: anders begint de ochtend met de rest van een oude clip.
+                if idle or urgent or (self.playing and self.playing[1]) or self.tv_on is False:
                     self.mpv.command("loadfile", files[0], "replace")
                     for f in files[1:]:
                         self.mpv.command("loadfile", f, "append")
@@ -543,9 +573,8 @@ class Player:
                     for f in files:
                         self.mpv.command("loadfile", f, "append")
                     self.remove_first_when_advanced = True
-                log.info("Nieuwe afspeellijst (%s): %d clips", m["version"], len(files))
-            self.playing_version = m["version"]
-            self.playing_urgent = bool(m.get("urgent"))
+                log.info("Nieuwe afspeellijst: %d clips%s", len(files), " (spoedmelding)" if urgent else "")
+            self.playing = (files, urgent)
 
         if self.remove_first_when_advanced and (self.mpv.get("playlist-pos", 0) or 0) > 0:
             self.mpv.command("playlist-remove", 0)
@@ -558,7 +587,7 @@ class Player:
         page = None
         if self.manifest and self.tv_on is not False and not self.message:
             sha = self.current_clip()
-            page = next((c["web"] for c in self.manifest.get("clips", []) if sha and c.get("sha256") == sha and c.get("web")), None)
+            page = next((c["web"] for c in self.current(self.manifest)["clips"] if sha and c.get("sha256") == sha and c.get("web")), None)
         if page:
             self.browser.show(page["url"], float(page.get("zoom") or 1))
         else:
@@ -596,7 +625,7 @@ class Player:
         log.warning("mpv opnieuw starten: %s", reason)
         self.mpv.kill()
         self.mpv.start()
-        self.playing_version = None
+        self.playing = None
         self.message = None
         self.mpv_failures = 0
         self.stalled_since = None
@@ -627,7 +656,7 @@ class Player:
                 if not self.mpv.alive():
                     log.warning("mpv is gestopt; opnieuw starten")
                     self.mpv.start()
-                    self.playing_version = None
+                    self.playing = None
                     self.message = None
                 if self.apply_requests():
                     last_poll = 0.0

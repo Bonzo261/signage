@@ -62,6 +62,7 @@ function groupActions(g: PlayerGroup, players: GroupPlayer[], presentations: Arr
       <div class="row"><div class="grow"><select id="gp-${g.id}" name="presentation_id" required>
         ${same ? "" : html`<option value="">Kies een presentatie…</option>`}${presentations.map((p) => html`<option value="${p.id}" ${p.id === same ? raw("selected") : ""}>${p.name}</option>`)}</select></div>
         <button type="submit">Op alle schermen zetten</button></div></form>
+    <div class="help"><a href="/players/groups/${g.id}/planning">Dagplanning van ${g.name}</a>: op vaste tijden een andere presentatie op alle schermen.</div>
     <form method="post" action="/players/groups/${g.id}/command" class="row" style="margin-top:12px">${(Object.keys(GROUP_COMMANDS) as GroupCommand[]).map((c) => {
       const cmd: { button: string; confirm?: string } = GROUP_COMMANDS[c];
       return html`<button class="secondary" type="submit" name="type" value="${c}" ${cmd.confirm ? html`onclick="return confirm(${JSON.stringify(cmd.confirm)})"` : ""}>${cmd.button}</button>`;

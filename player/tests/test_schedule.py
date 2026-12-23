@@ -1,7 +1,10 @@
+import json
 import unittest
-from datetime import datetime
+from datetime import datetime, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
 
-from signage_player.schedule import tv_should_be_on
+from signage_player.schedule import plan_clips, resolve_plan, tv_should_be_on
 
 WEEKDAYS = {"on": "07:00", "off": "21:00", "days": [1, 2, 3, 4, 5]}
 
@@ -27,6 +30,24 @@ class ScheduleTest(unittest.TestCase):
         self.assertTrue(tv_should_be_on(night, datetime(2026, 12, 19, 1, 0)))  # zaterdag 01:00
         self.assertFalse(tv_should_be_on(night, datetime(2026, 12, 19, 3, 0)))  # zaterdag 03:00
         self.assertFalse(tv_should_be_on(night, datetime(2026, 12, 17, 1, 0)))  # donderdag 01:00
+
+
+class PlanTest(unittest.TestCase):
+    def test_zelfde_keuze_als_server_en_android(self):
+        data = json.loads((Path(__file__).parent / "planning-gevallen.json").read_text())
+        for case in data["gevallen"]:
+            with self.subTest(case["naam"]):
+                utc = datetime.strptime(case["nu"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+                present = case.get("binnen")
+                got = resolve_plan(data["plan"], utc.astimezone(ZoneInfo(data["timezone"])), lambda c: present is None or c["sha256"] in present)
+                self.assertEqual((got["playlist"], [c["sha256"] for c in got["clips"]], got["urgent"]), (case["playlist"], case["clips"], case["urgent"]))
+
+    def test_alle_clips_van_het_plan(self):
+        data = json.loads((Path(__file__).parent / "planning-gevallen.json").read_text())
+        self.assertEqual(
+            {c["sha256"] for c in plan_clips(data["plan"])},
+            {"welkom", "ochtend", "kerst", "nacht", "alarm", "lunchkaart", "dinerkaart", "quiz"},
+        )
 
 
 if __name__ == "__main__":

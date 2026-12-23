@@ -21,7 +21,7 @@ X-Player-Capabilities: video,web
 ```
 
 Met `X-Player-Capabilities` meldt de speler wat hij kan: `video` (elke speler), `web` (live
-webpagina's) en `pin` (pincode op zijn eigen instellingenscherm). Zonder deze kop gaat de server uit van alleen `video`. Stuur de kop bij elk verzoek.
+webpagina's), `pin` (pincode op zijn eigen instellingenscherm) en `planning` (zelf op tijd wisselen, zie `plan`). Zonder deze kop gaat de server uit van alleen `video`. Stuur de kop bij elk verzoek.
 
 Nog niet gekoppeld:
 
@@ -80,6 +80,27 @@ Gekoppeld:
   instellingen opent. De server maakt de pincode na het koppelen; de beheerder ziet hem bij Spelers en kan een
   nieuwe maken. Bewaar hem voor als er geen internet is, en vergeet hem bij `pending` of `401`. Ontbreekt het
   veld, vraag dan niets. Een nieuwe pincode verandert `version` niet.
+- `plan` (alleen bij een speler met `planning`): alles wat er volgens de dagplanning op dit scherm kan komen. De
+  speler negeert dan `clips`, `urgent`, `clock` en `screen` hierboven en kiest zelf, ook zonder internet:
+
+  ```json
+  {"default": "<id>",
+   "windows": [{"playlist": "<id>", "schedule": {"on": "17:00", "off": "22:00", "days": [1, 2, 3, 4, 5]}}],
+   "playlists": [{"id": "<id>", "screen": "liggend", "clock": {"enabled": true, "position": "footer"},
+     "clips": [{"id": "…", "sha256": "…", "when": {"from": "2026-12-24", "until": "2026-12-26", "days": [4, 5],
+                "timeFrom": "08:00", "timeUntil": "11:00"}}],
+     "urgent": {"untilMs": 1798016400000, "clips": []}}]}
+  ```
+
+  1. Is er een playlist met een `urgent` die nog loopt (`untilMs` in ms sinds 1970, `null` = tot de server hem
+     weghaalt), speel dan alleen die clips en schakel meteen om. Een playlist die nu aan de beurt is, gaat voor.
+  2. Anders de playlist van het eerste vak in `windows` dat nu geldt (zelfde regels als `schedule` hierboven), en
+     buiten de vakken `default` (kan `null` zijn).
+  3. Speel daarvan de clips waarvan `when` nu klopt. Elk veld is optioneel, datums zijn inclusief en een tijdvak
+     mag over middernacht lopen. Blijft er niets over, neem dan de volgende playlist die aan de beurt is.
+
+  Download eerst wat nu speelt en daarna de rest, en bewaar alle clips uit het plan. Voorbeelden met de juiste
+  uitkomst staan in `player/tests/planning-gevallen.json`.
 - `web` (alleen bij een speler die webpagina's kan tonen): toon deze pagina live over het hele scherm
   zolang deze clip speelt, met `zoom` als schaal (1 = 100%). De clip zelf is een momentopname van de
   pagina; speel hem gewoon af, dan bepaalt hij hoe lang de pagina blijft staan en is er iets te zien

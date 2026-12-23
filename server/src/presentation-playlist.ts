@@ -81,6 +81,44 @@ export function webMode(s: Pick<PlaylistRow, "web" | "clip_placeholder">, capabi
   return s.web.withoutBrowser === "overslaan" || s.clip_placeholder ? "overslaan" : "clip";
 }
 
+export type LoadedPlaylist = {
+  /** Alle dia's met een clip, in volgorde; ook dia's die uit staan of nu niet aan de beurt zijn. */
+  slides: PlaylistRow[];
+  /** Hetzelfde, maar van een dia die elke dag anders is alleen de clip van vandaag, los van de planning. */
+  today: PlaylistRow[];
+  /** Spoedmelding die nu aan staat en waar een clip van is. */
+  urgent: { slides: PlaylistRow[]; label: string; until: Date | null } | null;
+  orientation: string;
+  clock: PresentationClock;
+};
+
+/** Alles wat er van een presentatie op een scherm kan komen, nog zonder op tijd te kiezen. */
+export async function loadPlaylist(db: Db, presentationId: string, orgId: string, timezone: string): Promise<LoadedPlaylist> {
+  const { rows } = await db.query(
+    `SELECT s.id, s.label, s.position, s.enabled, s.show_from, s.show_until, s.show_days, s.show_time_from, s.show_time_until,
+            s.clip_sha, s.clip_duration_ms, s.clip_placeholder, s.day_clips, s.show_clock, (s.id = p.urgent_slide_id AND (p.urgent_until IS NULL OR p.urgent_until > now())) AS urgent,
+            p.urgent_until, p.orientation, p.clock_enabled, p.clock_position, s.template, s.fields, o.slide_style
+       FROM slides s JOIN presentations p ON p.id = s.presentation_id JOIN organizations o ON o.id = s.org_id
+      WHERE s.presentation_id = $1 AND s.org_id = $2`,
+    [presentationId, orgId],
+  );
+  const own = rows as Array<Row & { urgent: boolean; urgent_until: Date | null; orientation: string; clock_enabled: boolean; clock_position: string }>;
+  const ready = (list: PlaylistRow[]) => list.filter((r) => r.clip_sha && r.clip_duration_ms).sort((a, b) => a.position - b.position);
+  const { date } = localNow(timezone);
+  const todayOf = (list: Row[]) => ready(list.flatMap((r) => expandDays({ ...r, show_from: null, show_until: null })).filter((r) => !r.day || r.day === date));
+  const urgentRow = own.find((r) => r.urgent);
+  const urgent = urgentRow ? todayOf([urgentRow]) : [];
+  const pres: { orientation?: string; clock_enabled?: boolean; clock_position?: string } | undefined =
+    rows[0] ?? (await db.query("SELECT orientation, clock_enabled, clock_position FROM presentations WHERE id = $1", [presentationId])).rows[0];
+  return {
+    slides: ready(own.flatMap(expandDays)),
+    today: todayOf(own),
+    urgent: urgentRow && urgent.length ? { slides: urgent, label: urgentRow.label, until: urgentRow.urgent_until } : null,
+    orientation: pres?.orientation ?? "liggend",
+    clock: { enabled: pres?.clock_enabled ?? false, position: pres?.clock_position ?? "footer" },
+  };
+}
+
 /**
  * De dia's die een presentatie nu toont. Staat er een spoedmelding aan, dan alleen die dia
  * (ook als hij normaal uit staat of buiten zijn planning valt), zolang er een clip van is.
@@ -93,27 +131,9 @@ export async function currentPlaylist(
   timezone: string,
   opts: { everything?: boolean } = {},
 ): Promise<{ slides: PlaylistRow[]; urgent: { label: string; until: Date | null } | null; orientation: string; clock: PresentationClock }> {
-  const { rows } = await db.query(
-    `SELECT s.id, s.label, s.position, s.enabled, s.show_from, s.show_until, s.show_days, s.show_time_from, s.show_time_until,
-            s.clip_sha, s.clip_duration_ms, s.clip_placeholder, s.day_clips, s.show_clock, (s.id = p.urgent_slide_id AND (p.urgent_until IS NULL OR p.urgent_until > now())) AS urgent,
-            p.urgent_until, p.orientation, p.clock_enabled, p.clock_position, s.template, s.fields, o.slide_style
-       FROM slides s JOIN presentations p ON p.id = s.presentation_id JOIN organizations o ON o.id = s.org_id
-      WHERE s.presentation_id = $1 AND s.org_id = $2`,
-    [presentationId, orgId],
-  );
-  const own = rows as Array<Row & { urgent: boolean; urgent_until: Date | null; orientation: string; clock_enabled: boolean; clock_position: string }>;
-  const now = localNow(timezone);
-  // Alle dia's met de clip van vandaag, los van hun planning (voor een spoedmelding en een deellink).
-  const today = own
-    .flatMap((r) => expandDays({ ...r, show_from: null, show_until: null }).map((x) => ({ ...x, urgent: r.urgent, urgent_until: r.urgent_until })))
-    .filter((r) => !r.day || r.day === now.date);
-  const pres: { orientation?: string; clock_enabled?: boolean; clock_position?: string } | undefined =
-    rows[0] ?? (await db.query("SELECT orientation, clock_enabled, clock_position FROM presentations WHERE id = $1", [presentationId])).rows[0];
-  const orientation = pres?.orientation ?? "liggend";
-  const clock: PresentationClock = { enabled: pres?.clock_enabled ?? false, position: pres?.clock_position ?? "footer" };
+  const { slides, today, urgent, orientation, clock } = await loadPlaylist(db, presentationId, orgId, timezone);
   // Voor een deellink "alle dia's": ook dia's die uit staan of nu niet aan de beurt zijn, zonder spoedmelding.
-  if (opts.everything) return { slides: today.filter((r) => r.clip_sha && r.clip_duration_ms).sort((a, b) => a.position - b.position), urgent: null, orientation, clock };
-  const urgent = today.find((r) => r.urgent && r.clip_sha);
-  if (urgent) return { slides: [urgent], urgent: { label: urgent.label, until: urgent.urgent_until }, orientation, clock };
-  return { slides: activeSlides(own.flatMap(expandDays), now), urgent: null, orientation, clock };
+  if (opts.everything) return { slides: today, urgent: null, orientation, clock };
+  if (urgent) return { slides: urgent.slides, urgent: { label: urgent.label, until: urgent.until }, orientation, clock };
+  return { slides: activeSlides(slides, localNow(timezone)), urgent: null, orientation, clock };
 }
