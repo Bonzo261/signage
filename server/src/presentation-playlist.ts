@@ -21,6 +21,12 @@ export type PlaylistRow = PlaylistSlide & {
 export type PresentationClock = { enabled: boolean; position: string };
 
 /** Plekken voor de klok, met de uitleg in de beheeromgeving. */
+/** Overgang tussen dia's: de server rendert de fade in de clip zelf. */
+export const TRANSITIONS: ReadonlyArray<[string, string]> = [
+  ["fade", "Via zwart (rustig in- en uitfaden)"],
+  ["direct", "Direct (meteen de volgende dia)"],
+];
+
 export const CLOCK_POSITIONS: ReadonlyArray<[string, string]> = [
   ["top-right", "Rechtsboven"],
   ["top-left", "Linksboven"],

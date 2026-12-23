@@ -8,7 +8,7 @@ import type { Db } from "../db.js";
 import { detectImageType, mediaPath, writeAtomic } from "../storage.js";
 import { BUILTIN_FONTS } from "../fonts.js";
 import { getTemplate, templates } from "../templates.js";
-import { CLOCK_POSITIONS } from "../presentation-playlist.js";
+import { CLOCK_POSITIONS, TRANSITIONS } from "../presentation-playlist.js";
 import { go, uuid } from "./common.js";
 
 /**
@@ -33,6 +33,8 @@ export const exportSchema = z.object({
     // Klok op de dia's; ontbreekt in oudere bestanden (dan uit).
     clock_enabled: z.boolean().default(false),
     clock_position: z.enum(CLOCK_POSITIONS.map(([v]) => v) as [string, ...string[]]).default("footer"),
+    // Overgang tussen dia's; ontbreekt in oudere bestanden (dan via zwart).
+    transition: z.enum(TRANSITIONS.map(([v]) => v) as [string, ...string[]]).default("fade"),
   }),
   brand: z
     .object({
@@ -70,7 +72,7 @@ export const exportSchema = z.object({
 export type PresentationExport = z.infer<typeof exportSchema>;
 
 export async function exportPresentation(db: Db, orgId: string, presentationId: string): Promise<PresentationExport | null> {
-  const pres = (await db.query("SELECT name, default_duration_s, orientation, clock_enabled, clock_position FROM presentations WHERE id = $1 AND org_id = $2", [presentationId, orgId])).rows[0];
+  const pres = (await db.query("SELECT name, default_duration_s, orientation, clock_enabled, clock_position, transition FROM presentations WHERE id = $1 AND org_id = $2", [presentationId, orgId])).rows[0];
   if (!pres) return null;
   const org = (await db.query("SELECT brand_primary, brand_accent, logo_media_id, slide_style, font_heading, font_body FROM organizations WHERE id = $1", [orgId])).rows[0];
   const builtin = (f: string) => (BUILTIN_FONTS[f] ? f : "inter");
@@ -98,6 +100,7 @@ export async function exportPresentation(db: Db, orgId: string, presentationId: 
       orientation: pres.orientation,
       clock_enabled: pres.clock_enabled,
       clock_position: pres.clock_position,
+      transition: pres.transition,
     },
     brand: {
       primary: org.brand_primary,
@@ -141,8 +144,8 @@ export async function importPresentation(db: Db, orgId: string, data: Presentati
     }
 
     const name = data.presentation.name;
-    const { rows } = await client.query("INSERT INTO presentations (org_id, name, default_duration_s, orientation, clock_enabled, clock_position) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
-      [orgId, name, data.presentation.default_duration_s, data.presentation.orientation, data.presentation.clock_enabled, data.presentation.clock_position],
+    const { rows } = await client.query("INSERT INTO presentations (org_id, name, default_duration_s, orientation, clock_enabled, clock_position, transition) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+      [orgId, name, data.presentation.default_duration_s, data.presentation.orientation, data.presentation.clock_enabled, data.presentation.clock_position, data.presentation.transition],
     );
     const presentationId: string = rows[0].id;
     for (const [i, s] of data.slides.entries()) {
