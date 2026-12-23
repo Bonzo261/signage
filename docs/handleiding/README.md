@@ -470,6 +470,7 @@ Reken op ongeveer een half uur, waarvan het meeste wachten is.
 
    Dit duurt op een Pi Zero 10 tot 20 minuten. Aan het eind staat het **wachtwoord van de speler**.
    Schrijf het op een sticker en plak die op de Pi; je hebt het nodig voor de instelpagina en de hotspot.
+   Na het koppelen kun je ook een [sticker met QR-code](#sticker-en-storing-melden) maken.
 5. Start opnieuw op met `sudo reboot`.
 
 Wil je [live webpagina's](#live-webpagina) tonen? Gebruik dan een Pi 4 of Pi 5 (minstens 2 GB geheugen) of
@@ -598,6 +599,27 @@ ingesteld bij **Platformbeheer > Instellingen**; staat er een melding dat dat ni
 die Dialoop beheert.
 
 ![Melding bij storing](img/melding-storing.png)
+
+### Sticker en storing melden
+
+Klik bij een speler op **Sticker maken** voor een label met de naam van het scherm, het wachtwoord van de
+speler en een **QR-code**. Het is gemaakt voor een labelprinter zoals de DYMO MobileLabeler, met tape van 12 mm of
+breder. Typ het wachtwoord over; het komt alleen op het label en wordt niet bewaard. Bewaar de afbeelding op je
+telefoon, voeg hem in de app DYMO Connect toe aan een leeg label en maak hem zo hoog als het label toelaat. Plak
+het label op de speler of achter op de tv.
+
+![Sticker met QR-code](img/sticker.png)
+
+Wie de QR-code scant, komt op een pagina om een storing te melden of iets te vragen. Inloggen hoeft niet, en
+Dialoop weet al om welk scherm het gaat. De melding komt bovenaan **Spelers** te staan bij
+**Storingsmeldingen** en wordt gemaild naar de adressen bij **Melding bij storing** (zijn die leeg, dan naar
+de beheerders) en naar degene die Dialoop beheert. Klik op **Afgehandeld** als het is opgelost.
+
+Ontkoppel je een speler, dan blijft de QR-code werken, maar moet de melder zelf invullen om welk scherm het
+gaat. Maak na opnieuw koppelen dus een nieuwe sticker.
+
+De platformbeheerder ziet alle meldingen bij **Platformbeheer > Storingen** en kan daar ook een algemene
+sticker maken voor een speler die nog niet gekoppeld is.
 
 ## Koppelingen met andere systemen
 

@@ -222,6 +222,8 @@ andere speler bouwen: zie [docs/speler-api.md](docs/speler-api.md). In het kort:
    Pi en voer `sudo ./install.sh https://signage.voorbeeld.nl` uit.
    Het script toont het wachtwoord van de speler en zet het ook in `/boot/firmware/speler-wachtwoord.txt`.
    Zet het op een sticker op de Pi: het is het wachtwoord van de hotspot én van de instelpagina.
+   Na het koppelen maak je bij **Spelers → Sticker maken** een label voor de labelprinter met dit wachtwoord en een
+   QR-code naar `/storing/<code>`, waar iedereen zonder inloggen een storing kan melden.
 3. De tv toont een koppelcode. Ga in de beheeromgeving naar **Spelers → Speler koppelen**.
 
 Zonder bekende wifi start de Pi de hotspot `Signage-Setup-xxxx`. Verbind met je telefoon; er opent
