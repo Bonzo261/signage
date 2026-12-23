@@ -9,6 +9,11 @@ name: Android-APK bouwen
 
 on:
   workflow_call:
+    inputs:
+      updatetest:
+        description: Ook een tweede APK met een hogere versiecode bouwen (artifact "rooktest-update"), om het bijwerken te testen
+        type: boolean
+        default: false
     outputs:
       version:
         description: Versienaam van de APK (X.Y.Z bij een versie-tag, anders dev.<nummer>)
@@ -68,9 +73,29 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_SLEUTEL_WACHTWOORD }}
         run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
       - name: APK hernoemen
-        run: cp app/build/outputs/apk/release/app-release.apk "dialoop-speler-$VERSION_NAME.apk"
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "dialoop-speler-$VERSION_NAME.apk"
+          # De versiecode apart ernaast: de server geeft hem door, zodat de app weet of deze APK nieuwer is.
+          echo "{\"versionCode\": $VERSION_CODE}" > "dialoop-speler-$VERSION_NAME.json"
       - uses: actions/upload-artifact@v4
         with:
           name: dialoop-speler-${{ env.VERSION_NAME }}
-          path: android/dialoop-speler-*.apk
+          path: |
+            android/dialoop-speler-*.apk
+            android/dialoop-speler-*.json
+          if-no-files-found: error
+      # Zelfde app en zelfde sleutel, alleen een hoger versienummer.
+      - name: Tweede APK voor de updatetest
+        if: inputs.updatetest
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_SLEUTEL_WACHTWOORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_SLEUTEL_WACHTWOORD }}
+        run: |
+          VERSION_NAME=rooktest VERSION_CODE=$((VERSION_CODE + 1)) ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk rooktest-update.apk
+      - uses: actions/upload-artifact@v4
+        if: inputs.updatetest
+        with:
+          name: rooktest-update
+          path: android/rooktest-update.apk
           if-no-files-found: error

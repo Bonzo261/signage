@@ -5,6 +5,7 @@ Doet wat de echte server doet volgens docs/speler-api.md, met een vast verloop:
 1. De eerste twee manifesten: nog niet gekoppeld (koppelcode ABC234).
 2. Daarna gekoppeld: twee clips uit --clips (de tweede met een live webpagina), klok in de balk.
 3. Zodra de speler meldt dat er een clip speelt: opdracht "screenshot".
+4. Met --update biedt hij die APK aan via /apk en /apk/versie, zoals de echte server.
 Alles wat de speler stuurt, komt in --out (status.jsonl, screenshot.jpg, requests.log).
 """
 
@@ -25,11 +26,13 @@ background:#0057a3;color:#fff;font:bold 96px sans-serif}small{font-size:40px;fon
 
 
 class State:
-    def __init__(self, clips: list[Path], out: Path, base: str):
+    def __init__(self, clips: list[Path], out: Path, base: str, update: Path | None = None, update_code: int | None = None):
         self.clips = {hashlib.sha256(p.read_bytes()).hexdigest(): p for p in clips}
         self.order = list(self.clips)
         self.out = out
         self.base = base
+        self.update = update
+        self.update_code = update_code
         self.manifest_calls = 0
         self.playing_seen = False
         self.capabilities = set()
@@ -70,6 +73,19 @@ def handler(state: State):
                 self.send_header("content-length", str(len(WEB_PAGE)))
                 self.end_headers()
                 self.wfile.write(WEB_PAGE)
+                return
+            if state.update and self.path == "/apk/versie":
+                data = state.update.read_bytes()
+                self.send_json({"version": "rooktest", "versionCode": state.update_code, "size": len(data),
+                                "sha256": hashlib.sha256(data).hexdigest(), "url": "/apk"})
+                return
+            if state.update and self.path == "/apk":
+                data = state.update.read_bytes()
+                self.send_response(200)
+                self.send_header("content-type", "application/vnd.android.package-archive")
+                self.send_header("content-length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
                 return
             if not self.authorized():
                 return
@@ -147,9 +163,11 @@ def main():
     p.add_argument("--clips", nargs=2, type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--base", default="http://10.0.2.2:8000", help="adres van deze server gezien vanuit de emulator")
+    p.add_argument("--update", type=Path, help="nieuwere APK om via /apk aan te bieden")
+    p.add_argument("--update-code", type=int, help="versiecode van die APK")
     args = p.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    state = State(args.clips, args.out, args.base)
+    state = State(args.clips, args.out, args.base, args.update, args.update_code)
     print(f"Nepserver op poort {args.port}, clips {state.order}", flush=True)
     sys.stdout.flush()
     ThreadingHTTPServer(("0.0.0.0", args.port), handler(state)).serve_forever()

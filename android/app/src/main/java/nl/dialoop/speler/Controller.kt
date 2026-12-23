@@ -70,7 +70,9 @@ class Controller(private val context: Context) {
 
     var manifest: Manifest? = store.loadManifest()
         private set
-    private var api: Api? = store.serverUrl?.let { Api(it, capabilities) }
+    var api: Api? = store.serverUrl?.let { Api(it, capabilities) }
+        private set
+    val updater = Updater(context, this)
     private var playingVersion: String? = null
     private var playingUrgent = false
     private var removeFirstWhenAdvanced = false
