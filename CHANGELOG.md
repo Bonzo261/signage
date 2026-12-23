@@ -13,6 +13,10 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
 - **Scherm in vakken**: een dia met een video of foto in het grote vak, de agenda, het weer, nieuws of eigen tekst
   ernaast, en een lichtkrant onderin. Werkt op elke speler, ook op een Pi Zero en zonder internet; spelers hoeven
   niet bijgewerkt te worden.
+- **Afspeelrapport**: bij Spelers zie je hoe vaak elke dia is getoond en hoe lang hij in beeld was, per periode,
+  scherm of groep. Van elke dia maak je een pdf, bijvoorbeeld voor een sponsor, en alles is te downloaden voor
+  Excel. De spelers tellen zelf, ook zonder internet, vanaf het moment dat ze zijn bijgewerkt. De Android-app moet
+  je hiervoor bijwerken; een Raspberry Pi werkt zichzelf bij.
 - **Instagram op het scherm**: een dia met de nieuwste berichten van je eigen zakelijke of creator-account, één voor
   één met tekst of als foto's naast elkaar, eventueel alleen met een bepaalde hashtag. Koppelen doet een beheerder bij
   Instellingen > Koppelingen. Voor de knop *Instagram koppelen* vult de platformbeheerder een Meta-app in.

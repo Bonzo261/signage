@@ -21,7 +21,8 @@ X-Player-Capabilities: video,web
 ```
 
 Met `X-Player-Capabilities` meldt de speler wat hij kan: `video` (elke speler), `web` (live
-webpagina's), `pin` (pincode op zijn eigen instellingenscherm) en `planning` (zelf op tijd wisselen, zie `plan`). Zonder deze kop gaat de server uit van alleen `video`. Stuur de kop bij elk verzoek.
+webpagina's), `pin` (pincode op zijn eigen instellingenscherm) `planning` (zelf op tijd wisselen, zie `plan`) en `plays` (tellen hoe vaak elke dia is getoond, zie
+Vertoningen melden). Zonder deze kop gaat de server uit van alleen `video`. Stuur de kop bij elk verzoek.
 
 Nog niet gekoppeld:
 
@@ -134,7 +135,21 @@ Alle velden zijn optioneel. De beheeromgeving toont dit bij **Spelers**. Heeft d
 instelpagina, dan kan hij ook `"setupPassword"` meesturen (hoogstens 63 tekens); de beheerder ziet dat
 wachtwoord bij de speler en op de sticker.
 
-## 5. Opdrachten op afstand
+## 5. Vertoningen melden (elke 5 minuten)
+
+```
+POST /api/player/plays
+{"plays": [{"day": "2026-12-23", "slideId": "<id van de clip in het manifest>", "plays": 412, "ms": 4120000}]}
+→ 204
+```
+
+Voor het afspeelrapport. Een vertoning telt als de clip helemaal is afgespeeld en het beeld aan staat. `plays` en
+`ms` (de som van `durationMs`) zijn de totalen van die dag tot nu toe, in `timezone` uit het manifest; de server
+bewaart het hoogste, dus twee keer melden kan geen kwaad. Bewaar de tellingen op het apparaat, ook over een
+herstart heen, en meld na een tijd zonder internet alle dagen alsnog (hoogstens 1000 regels per keer). Een oudere
+server antwoordt met `404`: bewaar ze dan en probeer het later weer. Vergeet ze bij `401`.
+
+## 6. Opdrachten op afstand
 
 Staat er in het manifest een `command`, bijvoorbeeld `{"id": "…", "type": "screenshot"}`, voer die dan één
 keer uit (onthoud het `id`, ook na een herstart) en meld het resultaat in de volgende status:

@@ -39,6 +39,7 @@ import { backupRoutes } from "./backup.js";
 import { openCommentCounts, shareAdminRoutes, shareSections } from "./share.js";
 import { groupOptions, groupedPlayers, groupsSection, loadGroups, ownGroup, playerGroupRoutes } from "./player-groups.js";
 import { planningLine, planningRoutes } from "./planning.js";
+import { reportRoutes } from "./report.js";
 import { PLAYS_PRESENTATION, loadWindows, windowsFor } from "../planning.js";
 import { existingSlideForm, sharedCard, sharedSlideRoutes, sharedUses, useNames, type SharedUse } from "./shared-slides.js";
 import { reportsSection, supportAdminRoutes } from "./support.js";
@@ -216,6 +217,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   await supportAdminRoutes(app, { db });
   await playerGroupRoutes(app, { db });
   await planningRoutes(app, { db });
+  await reportRoutes(app, { db });
 
   const setSessionCookie = (reply: FastifyReply, token: string) =>
     reply.setCookie(SESSION_COOKIE, token, { path: "/", httpOnly: true, sameSite: "lax", secure: config.secureCookies, maxAge: 30 * 86400 });

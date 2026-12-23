@@ -788,6 +788,31 @@ internet terug is. De Android-app moet je hiervoor eerst bijwerken.
 
 ![Dagplanning van een scherm](img/dagplanning.png)
 
+### Afspeelrapport: hoe vaak is een dia getoond
+
+Handig als je ruimte op je schermen aan sponsors verkoopt: je laat zien hoe vaak hun dia is langsgekomen.
+
+1. Ga naar **Spelers → Afspeelrapport**.
+2. Kies de periode en eventueel een scherm of een groep, en klik op **Tonen**. Je ziet per dia hoe vaak hij is
+   getoond, hoe lang hij in beeld was en op hoeveel schermen.
+3. Klik op een dia voor de aantallen per dag en per scherm. Met **Pdf maken** krijg je een rapport dat je naar de
+   sponsor kunt sturen.
+
+Met **Downloaden voor Excel (CSV)** krijg je alle aantallen per dag, per dia en per scherm.
+
+![Afspeelrapport van een dia](img/afspeelrapport.png)
+
+Goed om te weten:
+
+- Een vertoning telt als de dia helemaal is afgespeeld. Staat de tv volgens het schema uit, dan telt hij niet. Zet
+  iemand de tv met de afstandsbediening uit, dan ziet de speler dat niet en telt hij door.
+- De speler telt ook zonder internet. De aantallen komen erbij zodra hij weer online is.
+- Een dia die in meerdere presentaties zit, telt als één dia. Een losse kopie telt apart.
+- Het rapport hoort bij de dia, niet bij wat erop staat. Maak voor een nieuwe sponsor dus een nieuwe dia in plaats van
+  de oude aan te passen. Verwijder je een dia, dan blijven zijn aantallen in het rapport staan.
+- Het tellen begint zodra de speler is bijgewerkt; van daarvoor zijn er geen aantallen. Een Raspberry Pi werkt
+  zichzelf bij, de Android-app werk je zelf bij. In het rapport staat welke schermen nog niet meetellen.
+
 ### Op afstand
 
 Klik bij een speler op **Op afstand** voor deze knoppen. De speler voert de opdracht binnen een halve

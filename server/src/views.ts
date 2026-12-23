@@ -107,7 +107,11 @@ fieldset.cats{border:0;padding:0;margin:12px 0 0}fieldset.cats legend{font-weigh
 type Tab = { href: string; label: string; /** Paden die ook bij dit tabblad horen (met alles eronder). */ also?: string[] };
 
 /** Onderdelen met tabbladen: een knop in het menu bovenin (of in het persoonsmenu) en tabbladen bovenaan de pagina. */
-export const SECTIONS: Record<"instellingen" | "platform", Tab[]> = {
+export const SECTIONS: Record<"instellingen" | "platform" | "spelers", Tab[]> = {
+  spelers: [
+    { href: "/players", label: "Schermen" },
+    { href: "/players/rapport", label: "Afspeelrapport" },
+  ],
   instellingen: [
     { href: "/settings", label: "Huisstijl" },
     { href: "/users", label: "Gebruikers" },
@@ -122,6 +126,8 @@ export const SECTIONS: Record<"instellingen" | "platform", Tab[]> = {
     { href: "/platform/backups", label: "Backups" },
   ],
 };
+
+const SECTION_NAMES = { instellingen: "Instellingen", platform: "Platformbeheer", spelers: "Spelers" } satisfies Record<keyof typeof SECTIONS, string>;
 
 const under = (path: string, p: string) => path === p || path.startsWith(p + "/");
 
@@ -168,10 +174,10 @@ function personMenu(user: SessionUser, path: string): Raw {
 function subnav(user: SessionUser, path: string): Raw | "" {
   for (const [name, tabs] of Object.entries(SECTIONS) as [keyof typeof SECTIONS, Tab[]][]) {
     if (name === "platform" && !user.platformAdmin) continue;
-    if (name === "instellingen" && user.role !== "admin") continue;
+    if (name !== "platform" && user.role !== "admin") continue;
     const on = currentTab(tabs, path);
     if (on)
-      return html`<nav class="subnav" aria-label="${name === "platform" ? "Platformbeheer" : "Instellingen"}">${tabs.map((t) => navLink(t.href, t.label, path, t === on))}</nav>`;
+      return html`<nav class="subnav" aria-label="${SECTION_NAMES[name]}">${tabs.map((t) => navLink(t.href, t.label, path, t === on))}</nav>`;
   }
   return "";
 }

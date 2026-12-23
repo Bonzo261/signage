@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -191,6 +192,43 @@ class PlanTest {
         assertNull(m.plan)
         assertEquals(m, m.at(ZonedDateTime.now()))
         assertEquals(1, m.allClips.size)
+    }
+}
+
+class PlayLogTest {
+    private val day = LocalDate.of(2026, 12, 23)
+    private val file = File.createTempFile("plays", ".json").apply { delete() }
+    private fun clip(id: String) = Clip(id, "a", 5_000, "", false, null)
+
+    @Test
+    fun meldtHetTotaalVanDeDagEnOnthoudtWatErNogBijKomt() {
+        val log = PlayLog(file)
+        log.count(clip("s1"), day)
+        val sent = log.pending()
+        assertEquals("""[1,5000]""", sent.getJSONObject(0).let { "[${it.getInt("plays")},${it.getLong("ms")}]" })
+        log.count(clip("s1"), day)
+        log.reported(sent, day)
+        val again = log.pending().getJSONObject(0)
+        assertEquals("2026-12-23", again.getString("day"))
+        assertEquals("s1", again.getString("slideId"))
+        assertEquals(2, again.getInt("plays"))
+        log.reported(log.pending(), day)
+        assertEquals(0, log.pending().length())
+    }
+
+    @Test
+    fun overleeftEenHerstartEnRuimtOudeDagenOp() {
+        val log = PlayLog(file)
+        log.count(clip("s1"), day)
+        log.write(log.snapshot()!!)
+        assertNull(log.snapshot())
+        val restarted = PlayLog(file)
+        restarted.count(clip("s1"), day)
+        assertEquals(2, restarted.pending().getJSONObject(0).getInt("plays"))
+        restarted.reported(restarted.pending(), day.plusDays(10))
+        assertEquals("{}", restarted.snapshot())
+        restarted.clear()
+        assertFalse(file.exists())
     }
 }
 
