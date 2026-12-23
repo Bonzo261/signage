@@ -164,6 +164,7 @@ Heb je dit niet gevraagd? Dan hoef je niets te doen. Je wachtwoord blijft hetzel
       }
       await client.query("COMMIT");
       if (!rows[0]) return expired(reply);
+      app.loginGuard.clear(rows[0].user_id);
     } catch (err) {
       await client.query("ROLLBACK");
       throw err;

@@ -3,7 +3,10 @@ import formbody from "@fastify/formbody";
 import multipart from "@fastify/multipart";
 import Fastify, { type FastifyInstance } from "fastify";
 import qs from "node:querystring";
+import { ProxyTrust } from "./client-ip.js";
+import { config } from "./config.js";
 import type { Db } from "./db.js";
+import { LoginGuard } from "./login-guard.js";
 import { brandRoutes } from "./brand.js";
 import { adminRoutes } from "./routes/admin.js";
 import { apiRoutes } from "./routes/api.js";
@@ -14,8 +17,20 @@ import { siteRoutes } from "./routes/site.js";
 import { sharePublicRoutes } from "./routes/share.js";
 import { supportPublicRoutes } from "./routes/support.js";
 
+declare module "fastify" {
+  interface FastifyInstance {
+    loginGuard: LoginGuard;
+  }
+}
+
 export async function buildApp(db: Db, opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
-  const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 1024 * 1024 });
+  const proxies = new ProxyTrust();
+  const app = Fastify({ logger: opts.logger ?? false, trustProxy: proxies.trusts, bodyLimit: 1024 * 1024 });
+  // Niet op DNS wachten met starten; elk uur opnieuw, voor als het adres van de server verandert.
+  void proxies.refresh(config.publicUrl);
+  const refresh = setInterval(() => void proxies.refresh(config.publicUrl), 3_600_000).unref();
+  app.addHook("onClose", async () => clearInterval(refresh));
+  app.decorate("loginGuard", new LoginGuard());
   await app.register(cookie);
   // querystring.parse geeft herhaalde velden (zoals 'days') als array terug.
   await app.register(formbody, { parser: (s) => qs.parse(s) });
