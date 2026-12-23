@@ -104,7 +104,9 @@ POST /api/player/status
 → 204
 ```
 
-Alle velden zijn optioneel. De beheeromgeving toont dit bij **Spelers**.
+Alle velden zijn optioneel. De beheeromgeving toont dit bij **Spelers**. Heeft de speler een hotspot of
+instelpagina, dan kan hij ook `"setupPassword"` meesturen (hoogstens 63 tekens); de beheerder ziet dat
+wachtwoord bij de speler en op de sticker.
 
 ## 5. Opdrachten op afstand
 

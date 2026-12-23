@@ -360,6 +360,13 @@ class Player:
         name = Path(str(path)).name
         return name[:-4] if name.endswith(".mp4") and len(name) == 68 else None
 
+    def setup_password(self) -> str | None:
+        """Het wachtwoord van de hotspot en de instelpagina (staat ook op de sticker)."""
+        try:
+            return self.config.password_file.read_text().strip()[:63] or None
+        except (OSError, ValueError):
+            return None
+
     def send_status(self, manifest: dict) -> None:
         """Vertelt de server wat er op de tv staat; mislukken is niet erg."""
         clips = manifest.get("clips", [])
@@ -372,6 +379,8 @@ class Player:
                 "total": len(clips),
                 "addresses": local_addresses()[:5],
                 "setupPort": self.config.setup_port,
+                # Zodat de beheerder ook zonder wifi op de hotspot en de instelpagina kan.
+                "setupPassword": self.setup_password(),
                 "uptimeS": int(time.monotonic()),
                 "diskFreeMb": disk.free // (1024 * 1024),
                 "error": self.last_error,

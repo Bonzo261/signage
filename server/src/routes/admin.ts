@@ -1040,6 +1040,14 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const org = (await db.query("SELECT alert_emails, alert_after_min FROM organizations WHERE id = $1", [orgId])).rows[0];
     const pending = players.some((pl) => pl.command);
     const when = (d: string | Date) => new Date(d).toLocaleString("nl-NL", { timeZone: config.timezone, weekday: "short", hour: "2-digit", minute: "2-digit" });
+    // Wachtwoord van de speler: nodig als er ter plekke geen wifi is. Pas zichtbaar na openklappen.
+    const hotspot = (pl: Record<string, any>) =>
+      pl.setup_password
+        ? html`<details class="opts"><summary>Geen wifi? Wachtwoord en hotspot</summary>
+        <p>Wachtwoord: <code style="font-size:18px;font-weight:700;user-select:all">${pl.setup_password}</code></p>
+        <div class="help">Heeft de speler geen wifi, dan start een Raspberry Pi zelf het netwerk <strong>Signage-Setup-…</strong>. Verbind daarmee met dit wachtwoord en kies het nieuwe wifi-netwerk op de pagina die opent.
+          De instelpagina van de speler staat dan op <strong>http://10.41.0.1:${pl.status?.setupPort || 8080}</strong>, met hetzelfde wachtwoord.</div></details>`
+        : "";
     // Opdrachten op afstand en de laatste schermafbeelding van een speler.
     const remote = (pl: Record<string, any>) => {
       const res = pl.command_result as { type: PlayerCommand; ok: boolean; message: string | null; at: string } | null;
@@ -1072,6 +1080,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
             <span class="muted">${pl.last_seen_at ? html`laatst gezien ${new Date(pl.last_seen_at).toLocaleString("nl-NL", { timeZone: config.timezone })}` : ""}</span></div>
           ${playerStatus(pl)}
           ${webLine(pl)}
+          ${hotspot(pl)}
           ${remote(pl)}
           <div class="row"><div class="grow"><label>Naam</label><input type="text" name="name" value="${pl.name}" required></div>
             <div class="grow"><label>Presentatie</label><select name="presentation_id">${presOptions(pl.presentation_id)}</select></div></div>

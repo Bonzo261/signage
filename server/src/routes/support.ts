@@ -183,11 +183,11 @@ export async function supportAdminRoutes(app: FastifyInstance, { db }: { db: Db 
     if (!uuid.safeParse(req.params.id).success) return reply.code(404).send("Niet gevonden");
     // De code blijft daarna gelijk, zodat een geplakte sticker blijft werken.
     const { rows } = await db.query(
-      "UPDATE players SET report_code = coalesce(report_code, $3) WHERE id = $1 AND org_id = $2 RETURNING name, report_code",
+      "UPDATE players SET report_code = coalesce(report_code, $3) WHERE id = $1 AND org_id = $2 RETURNING name, report_code, setup_password",
       [req.params.id, req.user!.orgId, generatePairingCode(10)],
     );
     if (!rows[0]) return reply.code(404).send("Niet gevonden");
-    return send(reply, req, "Sticker", stickerPage(qrUrl(req, rows[0].report_code), rows[0].name, "/players"));
+    return send(reply, req, "Sticker", stickerPage(qrUrl(req, rows[0].report_code), rows[0].name, "/players", rows[0].setup_password));
   });
 
   app.get("/platform/sticker", async (req, reply) =>
@@ -272,7 +272,7 @@ const LOGO_PATHS = ["M14 24V52H31A19 19 0 0 0 31 12H25", "M13.5 12L23.5 6V18Z", 
 /**
  * Tekent het label in de browser: links het logo, dan de tekst, rechts de QR-code; zwart-wit zonder grijs.
  * De QR-code vult de hele hoogte: de onbedrukte rand van de tape is de lege rand die hij nodig heeft.
- * Het wachtwoord staat alleen op de speler; het wordt hier ingevuld en nooit verstuurd.
+ * Het wachtwoord komt van de speler zelf, of wordt hier ingevuld; wat je hier typt, wordt niet verstuurd.
  */
 const labelScript = `(function(){
 var d=JSON.parse(document.getElementById("label-data").textContent),pw=document.getElementById("pw"),img=document.getElementById("label"),save=document.getElementById("save"),share=document.getElementById("share");
@@ -306,15 +306,17 @@ function file(){var b=atob(c.toDataURL("image/png").split(",")[1]),a=new Uint8Ar
 if(navigator.canShare&&navigator.canShare({files:[new File([""],"a.png",{type:"image/png"})]})){share.hidden=false;share.addEventListener("click",function(){navigator.share({files:[file()]}).catch(function(){})})}
 })()`;
 
-function stickerPage(url: string, name: string | null, back: string): Raw {
+function stickerPage(url: string, name: string | null, back: string, password: string | null = null): Raw {
   const { size, data } = QRCode.create(url, { errorCorrectionLevel: "M" }).modules;
   const label = { logo: LOGO_PATHS, name: name ?? "", size, bits: Array.from(data, (b) => (b ? "1" : "0")).join("") };
   return html`<h1>Sticker${name ? html` voor ${name}` : ""}</h1>
     <p class="muted">Een label voor een labelprinter zoals de DYMO MobileLabeler, met tape van 12 mm of breder. Plak het op de speler of achter op de tv.
       Wie de QR-code scant, komt op de pagina om een storing te melden of iets te vragen: <a href="${url}">bekijk die pagina</a>.</p>
     <div class="card"><label for="pw" style="margin-top:0">Wachtwoord van de speler</label>
-      <input id="pw" type="text" maxlength="63" autocomplete="off" autocapitalize="off" spellcheck="false" style="max-width:320px">
-      <div class="help">Het installatiescript toonde het aan het eind; het staat ook in <code>speler-wachtwoord.txt</code> op de SD-kaart. Het komt alleen op het label en wordt niet verstuurd of bewaard. Geen Raspberry Pi of mini-pc? Laat het leeg.</div>
+      <input id="pw" type="text" value="${password ?? ""}" maxlength="63" autocomplete="off" autocapitalize="off" spellcheck="false" style="max-width:320px">
+      <div class="help">${password
+        ? "Doorgegeven door de speler."
+        : html`De speler heeft het nog niet doorgegeven. Het installatiescript toonde het aan het eind; het staat ook in <code>speler-wachtwoord.txt</code> op de SD-kaart. Geen Raspberry Pi of mini-pc? Laat het leeg.`}</div>
       <p><img id="label" alt="Voorbeeld van het label" style="display:block;max-width:100%;height:auto;max-height:150px;border:1px solid var(--line);border-radius:6px"></p>
       <p class="row" style="margin-bottom:0"><a id="save" class="btn" download="dialoop-sticker.png">Afbeelding opslaan</a><button id="share" class="secondary" type="button" hidden>Delen of bewaren in foto's</button><a href="${back}">Terug</a></p></div>
     <div class="card"><strong>Afdrukken met de DYMO-app</strong><ol style="margin:8px 0 0;padding-left:20px">

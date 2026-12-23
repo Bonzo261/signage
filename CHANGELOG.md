@@ -10,6 +10,10 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
 
 ### Nieuw
 
+- **Wachtwoord van de speler in de beheeromgeving**: de speler geeft het wachtwoord van zijn hotspot en
+  instelpagina door aan het platform. Een beheerder ziet het bij **Spelers**, ook als de speler offline is,
+  en het staat vanzelf op de sticker. De speler doet dit zodra hij zichzelf heeft bijgewerkt. Het wachtwoord
+  staat leesbaar in de database en dus ook in backups; stel daar een backupwachtwoord in.
 - **Sticker met QR-code en storing melden**: bij een speler maak je met **Sticker maken** een label voor een
   labelprinter (zoals de DYMO MobileLabeler, vanaf 12 mm tape) met het wachtwoord van de speler en een
   QR-code. Die opent `/storing/<code>`, waar iedereen zonder inloggen een storing meldt of iets vraagt over

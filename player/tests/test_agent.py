@@ -268,6 +268,14 @@ class CommandTest(PlayerTestBase):
         self.assertEqual(len(FakeServer.screenshots), 1)
         self.assertIsNone(FakeServer.statuses[-1]["commandDone"])
 
+    def test_meldt_het_wachtwoord_van_de_hotspot(self):
+        self.config.password_file = self.config.data_dir / "speler-wachtwoord.txt"
+        self.poll_with(None)
+        self.assertIsNone(FakeServer.statuses[-1]["setupPassword"])
+        self.config.password_file.write_text("ab3kx9mpq2\n")
+        self.player.send_status(self.player.manifest)
+        self.assertEqual(FakeServer.statuses[-1]["setupPassword"], "ab3kx9mpq2")
+
     def test_clips_opnieuw_downloaden(self):
         player = self.poll_with(None)
         clip = Path(self.tmp.name) / "clips" / f"{CLIP_SHA}.mp4"
