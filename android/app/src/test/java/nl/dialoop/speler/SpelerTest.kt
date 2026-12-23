@@ -1,10 +1,13 @@
 package nl.dialoop.speler
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -145,6 +148,49 @@ class ManifestTest {
         assertTrue(m.clips.isEmpty())
         assertNull(m.schedule)
         assertNull(m.command)
+    }
+}
+
+/** Dezelfde gevallen als de tests van de server en de Pi. */
+class PlanTest {
+    private val data by lazy {
+        val name = "player/tests/planning-gevallen.json"
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, name).exists() }
+        JSONObject(File(root, name).readText())
+    }
+    private val plan by lazy { Manifest.parsePlan(data.getJSONObject("plan")) }
+
+    @Test
+    fun zelfdeKeuzeAlsServerEnPi() {
+        val zone = ZoneId.of(data.getString("timezone"))
+        val cases = data.getJSONArray("gevallen")
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            val present = c.optJSONArray("binnen")?.let { a -> (0 until a.length()).map { a.getString(it) } }
+            val got = resolvePlan(plan, Instant.parse(c.getString("nu")).atZone(zone)) { present == null || it.sha256 in present }
+            val clips = c.getJSONArray("clips").let { a -> (0 until a.length()).map { a.getString(it) } }
+            assertEquals(c.getString("naam"), Triple(c.getString("playlist"), clips, c.getBoolean("urgent")), Triple(got.playlist?.id, got.clips.map { it.sha256 }, got.urgent))
+        }
+    }
+
+    @Test
+    fun manifestNeemtKlokEnSchermstandVanDePresentatieOver() {
+        val raw = JSONObject().put("state", "active").put("plan", data.getJSONObject("plan")).toString()
+        val m = Manifest.parse(raw)
+        val diner = m.at(Instant.parse("2026-12-23T17:00:00Z").atZone(ZoneId.of("Europe/Amsterdam")))
+        assertEquals(listOf("dinerkaart"), diner.clips.map { it.sha256 })
+        assertEquals("staand-linksom", diner.screen)
+        assertFalse(diner.clockEnabled)
+        // Bewaren: alles uit het plan, ook wat nu niet speelt.
+        assertEquals(setOf("welkom", "ochtend", "kerst", "nacht", "alarm", "lunchkaart", "dinerkaart", "quiz"), m.allClips.map { it.sha256 }.toSet())
+    }
+
+    @Test
+    fun oudereServerZonderPlan() {
+        val m = Manifest.parse("""{"state":"active","clips":[{"id":"a","sha256":"aa","url":"x"}]}""")
+        assertNull(m.plan)
+        assertEquals(m, m.at(ZonedDateTime.now()))
+        assertEquals(1, m.allClips.size)
     }
 }
 

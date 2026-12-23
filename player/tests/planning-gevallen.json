@@ -1,0 +1,47 @@
+{
+  "uitleg": "Zelfde gevallen voor server (planning.test.ts), Pi (test_schedule.py) en Android (SpelerTest.kt): welk beeld hoort er op dat moment? 2026-12-21 is een maandag. 'binnen' = clips die de speler heeft; ontbreekt het, dan alle.",
+  "timezone": "Europe/Amsterdam",
+  "plan": {
+    "default": "dag",
+    "windows": [
+      {"playlist": "eigen", "schedule": {"on": "19:00", "off": "20:00", "days": [3]}},
+      {"playlist": "lunch", "schedule": {"on": "11:00", "off": "16:00", "days": [1, 2, 3, 4, 5]}},
+      {"playlist": "diner", "schedule": {"on": "17:00", "off": "01:00", "days": [1, 2, 3, 4, 5]}},
+      {"playlist": "leeg", "schedule": {"on": "00:00", "off": "00:00", "days": [7]}}
+    ],
+    "playlists": [
+      {"id": "dag", "screen": "liggend", "clock": {"enabled": true, "position": "footer"}, "urgent": null, "clips": [
+        {"id": "1", "sha256": "welkom", "durationMs": 1000, "url": "x", "footer": true, "clock": true},
+        {"id": "2", "sha256": "ochtend", "durationMs": 1000, "url": "x", "footer": true, "clock": true, "when": {"timeUntil": "10:00"}},
+        {"id": "3", "sha256": "kerst", "durationMs": 1000, "url": "x", "footer": true, "clock": true, "when": {"from": "2026-12-25", "until": "2026-12-26"}},
+        {"id": "4", "sha256": "nacht", "durationMs": 1000, "url": "x", "footer": true, "clock": true, "when": {"days": [6], "timeFrom": "22:00", "timeUntil": "02:00"}}
+      ]},
+      {"id": "lunch", "screen": "liggend", "clock": {"enabled": false, "position": "footer"}, "clips": [
+        {"id": "5", "sha256": "lunchkaart", "durationMs": 1000, "url": "x", "footer": false, "clock": true}
+      ], "urgent": {"untilMs": 1798016400000, "clips": [
+        {"id": "6", "sha256": "alarm", "durationMs": 1000, "url": "x", "footer": false, "clock": true}
+      ]}},
+      {"id": "diner", "screen": "staand-linksom", "clock": {"enabled": false, "position": "footer"}, "urgent": null, "clips": [
+        {"id": "7", "sha256": "dinerkaart", "durationMs": 1000, "url": "x", "footer": false, "clock": true}
+      ]},
+      {"id": "eigen", "screen": "liggend", "clock": {"enabled": false, "position": "footer"}, "urgent": null, "clips": [
+        {"id": "8", "sha256": "quiz", "durationMs": 1000, "url": "x", "footer": false, "clock": true}
+      ]},
+      {"id": "leeg", "screen": "liggend", "clock": {"enabled": false, "position": "footer"}, "urgent": null, "clips": []}
+    ]
+  },
+  "gevallen": [
+    {"naam": "spoedmelding van een andere presentatie van dit scherm gaat voor", "nu": "2026-12-23T08:59:59Z", "playlist": "lunch", "clips": ["alarm"], "urgent": true},
+    {"naam": "spoedmelding stopt vanzelf op zijn eindtijd", "nu": "2026-12-23T09:00:00Z", "playlist": "dag", "clips": ["welkom"], "urgent": false},
+    {"naam": "vlak voor de lunch", "nu": "2026-12-23T09:59:00Z", "playlist": "dag", "clips": ["welkom"], "urgent": false},
+    {"naam": "lunch begint", "nu": "2026-12-23T10:00:00Z", "playlist": "lunch", "clips": ["lunchkaart"], "urgent": false},
+    {"naam": "lunch voorbij", "nu": "2026-12-23T15:00:00Z", "playlist": "dag", "clips": ["welkom"], "urgent": false},
+    {"naam": "diner", "nu": "2026-12-23T16:00:00Z", "playlist": "diner", "clips": ["dinerkaart"], "urgent": false},
+    {"naam": "eerste vak in de lijst gaat voor", "nu": "2026-12-23T18:30:00Z", "playlist": "eigen", "clips": ["quiz"], "urgent": false},
+    {"naam": "na middernacht hoort bij de begindag", "nu": "2026-12-25T23:30:00Z", "playlist": "diner", "clips": ["dinerkaart"], "urgent": false},
+    {"naam": "diner na middernacht voorbij, kerstdia tot en met de einddatum en ochtenddia", "nu": "2026-12-26T00:00:00Z", "playlist": "dag", "clips": ["welkom", "ochtend", "kerst", "nacht"], "urgent": false},
+    {"naam": "een presentatie zonder dia's slaan we over", "nu": "2026-12-27T12:00:00Z", "playlist": "dag", "clips": ["welkom"], "urgent": false},
+    {"naam": "een presentatie die nog niet binnen is ook", "nu": "2026-12-24T11:00:00Z", "binnen": ["welkom"], "playlist": "dag", "clips": ["welkom"], "urgent": false},
+    {"naam": "zomertijd: 11:00 is dan 09:00 UTC", "nu": "2027-07-05T09:00:00Z", "playlist": "lunch", "clips": ["lunchkaart"], "urgent": false}
+  ]
+}

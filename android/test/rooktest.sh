@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rooktest van de Android-speler in een emulator: koppelen, clips downloaden, afspelen, live webpagina,
-# status melden, een schermafbeelding op afstand, de pincode op de instellingen en de app bijwerken vanaf de
+# status melden, een schermafbeelding op afstand, zelf wisselen volgens de dagplanning, de pincode op de instellingen en de app bijwerken vanaf de
 # server. Draait in .github/workflows/android.yml.
 # Gebruik: rooktest.sh <apk> <werkmap> <nieuwere apk>
 set -euo pipefail
@@ -151,6 +151,10 @@ cat "$OUT/server.log"
 echo "::endgroup::"
 
 fail=$((update_fail | pin_fail))
+echo "Planning:"; sort "$OUT/planning.log" | uniq -c || true
+grep -q "^voor: goed" "$OUT/planning.log" 2>/dev/null || { echo "FOUT: speler toont niet eerst de gewone presentatie"; fail=1; }
+grep -q "^na: goed" "$OUT/planning.log" 2>/dev/null || { echo "FOUT: speler wisselt niet zelf volgens de planning"; fail=1; }
+if grep -q "^na: fout" "$OUT/planning.log" 2>/dev/null; then echo "FOUT: speler toont na het wisselen de verkeerde presentatie"; fail=1; fi
 grep -q "caps=video,web" "$OUT/requests-1.log" || { echo "FOUT: speler meldt geen video,web"; fail=1; }
 grep -q '"clipSha": "[0-9a-f]' "$OUT/status.jsonl" 2>/dev/null || { echo "FOUT: speler meldt geen spelende clip"; fail=1; }
 grep -q '"commandDone": {"id": "shot1", "ok": true' "$OUT/status.jsonl" 2>/dev/null || { echo "FOUT: schermafbeelding niet gemeld als gelukt"; fail=1; }

@@ -6,7 +6,9 @@ Doet wat de echte server doet volgens docs/speler-api.md, met een vast verloop:
 2. Daarna gekoppeld: twee clips uit --clips (de tweede met een live webpagina), klok in de balk.
 3. Zodra de speler meldt dat er een clip speelt: opdracht "screenshot".
 4. Is die binnen, dan volgt een lijst (v2) zonder de live webpagina. Die verandert steeds en dan kan uiautomator
-   het scherm niet uitlezen, wat de updatetest nodig heeft.
+   het scherm niet uitlezen, wat de updatetest nodig heeft. In v2 zit ook een plan: nu alleen de eerste clip, en
+   vanaf twee tot drie minuten later alleen de tweede. Het manifest verandert daarna niet meer, dus de speler moet
+   zelf wisselen. Wat hij voor en na dat moment meldt, staat in planning.log.
 5. Met --update biedt hij die APK aan via /apk en /apk/versie, zoals de echte server.
 Alles wat de speler stuurt, komt in --out (status.jsonl, screenshot.jpg, requests.log).
 """
@@ -16,8 +18,10 @@ import hashlib
 import json
 import sys
 import time
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 WEB_PAGE = b"""<!doctype html><html><head><meta charset="utf-8"><title>Live</title>
 <style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;flex-direction:column;
@@ -38,6 +42,38 @@ class State:
         self.manifest_calls = 0
         self.playing_seen = False
         self.capabilities = set()
+        self.switch_at: datetime | None = None
+
+    def plan(self) -> dict:
+        now = datetime.now(ZoneInfo("Europe/Amsterdam"))
+        if not self.switch_at:
+            self.switch_at = now.replace(second=0, microsecond=0) + timedelta(minutes=3)
+        until = self.switch_at + timedelta(hours=6)
+        first, second = self.order
+
+        def playlist(name: str, sha: str) -> dict:
+            clip = {"id": name, "sha256": sha, "durationMs": 8000, "url": f"/api/player/clips/{sha}.mp4", "footer": True, "clock": True}
+            return {"id": name, "screen": "liggend", "clock": {"enabled": True, "position": "footer"}, "clips": [clip], "urgent": None}
+
+        return {
+            "default": "nu",
+            "windows": [{"playlist": "straks", "schedule": {"on": f"{self.switch_at:%H:%M}", "off": f"{until:%H:%M}", "days": [1, 2, 3, 4, 5, 6, 7]}}],
+            "playlists": [playlist("nu", first), playlist("straks", second)],
+        }
+
+    def check_plan(self, sha: str | None) -> None:
+        """Speelt de goede clip? Rond het wisselen zelf (de clip van 8 seconden speelt uit) kijken we niet."""
+        if not self.switch_at or not sha:
+            return
+        late = (datetime.now(self.switch_at.tzinfo) - self.switch_at).total_seconds()
+        if late > 20:
+            line = "na: " + ("goed" if sha == self.order[1] else "fout")
+        elif late < -5:
+            line = "voor: " + ("goed" if sha == self.order[0] else "nog oude lijst")
+        else:
+            return
+        with (self.out / "planning.log").open("a") as f:
+            f.write(line + "\n")
 
 
 def handler(state: State):
@@ -119,6 +155,7 @@ def handler(state: State):
                     manifest["version"] = "v2"
                     for clip in manifest["clips"]:
                         clip.pop("web", None)
+                    manifest["plan"] = state.plan()
                 self.send_json(manifest)
                 return
             if self.path.startswith("/api/player/clips/"):
@@ -147,6 +184,7 @@ def handler(state: State):
                 status = json.loads(body or b"{}")
                 if status.get("clipSha"):
                     state.playing_seen = True
+                state.check_plan(status.get("clipSha"))
                 with (state.out / "status.jsonl").open("a") as f:
                     f.write(json.dumps(status) + "\n")
                 print("status:", json.dumps(status), flush=True)

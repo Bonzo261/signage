@@ -35,6 +35,8 @@ import { billingRoutes } from "./billing.js";
 import { backupRoutes } from "./backup.js";
 import { openCommentCounts, shareAdminRoutes, shareSections } from "./share.js";
 import { groupOptions, groupedPlayers, groupsSection, loadGroups, ownGroup, playerGroupRoutes } from "./player-groups.js";
+import { planningLine, planningRoutes } from "./planning.js";
+import { PLAYS_PRESENTATION, loadWindows, windowsFor } from "../planning.js";
 import { reportsSection, supportAdminRoutes } from "./support.js";
 
 declare module "fastify" {
@@ -201,6 +203,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   await shareAdminRoutes(app, { db });
   await supportAdminRoutes(app, { db });
   await playerGroupRoutes(app, { db });
+  await planningRoutes(app, { db });
 
   const setSessionCookie = (reply: FastifyReply, token: string) =>
     reply.setCookie(SESSION_COOKIE, token, { path: "/", httpOnly: true, sameSite: "lax", secure: config.secureCookies, maxAge: 30 * 86400 });
@@ -364,10 +367,10 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const urgent = urgentActive ? slides.find((s) => s.id === pres.urgent_slide_id) : null;
     // Webpagina-dia's: per speler met deze presentatie of hij de pagina live toont, een momentopname of niets.
     const { rows: presPlayers } = slides.some((s) => webSlide(s.template, s.fields))
-      ? await db.query("SELECT name, capabilities FROM players WHERE presentation_id = $1 AND org_id = $2 ORDER BY name", [pres.id, pres.org_id])
+      ? await db.query(`SELECT pl.name, pl.capabilities FROM players pl WHERE ${PLAYS_PRESENTATION} AND pl.org_id = $2 ORDER BY pl.name`, [pres.id, pres.org_id])
       : { rows: [] };
     // Schermen met deze presentatie waar de klok uit staat (bij Spelers).
-    const { rows: noClock } = await db.query("SELECT name FROM players WHERE presentation_id = $1 AND org_id = $2 AND NOT clock_enabled ORDER BY name", [pres.id, pres.org_id]);
+    const { rows: noClock } = await db.query(`SELECT pl.name FROM players pl WHERE ${PLAYS_PRESENTATION} AND pl.org_id = $2 AND NOT pl.clock_enabled ORDER BY pl.name`, [pres.id, pres.org_id]);
     // Deellinks en opmerkingen van kijkers.
     const review = await shareSections(db, req, pres.id);
     const openComments = await openCommentCounts(db, pres.id, pres.org_id);
@@ -1099,11 +1102,11 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const mailOn = await mailConfigured(db);
     const { rows: players } = await db.query(
       `SELECT pl.*, (pl.last_seen_at > now() - interval '2 minutes') AS online,
-              cur.id AS current_slide_id, cur.label AS current_label, cur.render_hash AS current_hash, pr.orientation
+              cur.id AS current_slide_id, cur.label AS current_label, cur.render_hash AS current_hash, coalesce(cur.orientation, pr.orientation) AS orientation
          FROM players pl
          LEFT JOIN presentations pr ON pr.id = pl.presentation_id
          LEFT JOIN LATERAL (
-           SELECT s.id, s.label, s.render_hash FROM slides s
+           SELECT s.id, s.label, s.render_hash, sp.orientation FROM slides s JOIN presentations sp ON sp.id = s.presentation_id
             WHERE s.org_id = pl.org_id AND s.clip_sha = pl.status->>'clipSha'
             ORDER BY (s.presentation_id = pl.presentation_id) DESC NULLS LAST LIMIT 1) cur ON true
         WHERE pl.org_id = $1 ORDER BY pl.name`,
@@ -1111,16 +1114,18 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     );
     const { rows: presentations } = await db.query("SELECT id, name FROM presentations WHERE org_id = $1 ORDER BY created_at", [orgId]);
     const groups = await loadGroups(db, orgId);
+    const windows = await loadWindows(db, orgId);
     // Webpagina-dia's per presentatie, voor de melding bij spelers die ze niet live kunnen tonen.
     const { rows: webSlides } = await db.query(
-      "SELECT presentation_id, template, fields, clip_placeholder FROM slides WHERE org_id = $1 AND template = ANY($2) AND enabled",
+      "SELECT s.presentation_id, s.template, s.fields, s.clip_placeholder, p.orientation FROM slides s JOIN presentations p ON p.id = s.presentation_id WHERE s.org_id = $1 AND s.template = ANY($2) AND s.enabled",
       [orgId, Object.values(templates).filter((t) => t.feed === "web").map((t) => t.id)],
     );
     const webLine = (pl: Record<string, any>) => {
       const canWeb = (pl.capabilities ?? []).includes("web");
-      const mine = webSlides.filter((s) => s.presentation_id === pl.presentation_id);
+      const shown = new Set([pl.presentation_id, ...windowsFor(pl as Parameters<typeof windowsFor>[0], windows).map((w) => w.presentation_id)]);
+      const mine = webSlides.filter((s) => shown.has(s.presentation_id));
       if (!mine.length) return canWeb ? html`<p class="muted">Kan live webpagina's tonen.</p>` : "";
-      const modes = mine.map((s) => webMode({ web: webSlide(s.template, s.fields), clip_placeholder: s.clip_placeholder }, pl.capabilities ?? ["video"], pl.orientation ?? "liggend"));
+      const modes = mine.map((s) => webMode({ web: webSlide(s.template, s.fields), clip_placeholder: s.clip_placeholder }, pl.capabilities ?? ["video"], s.orientation));
       const n = (m: string) => modes.filter((x) => x === m).length;
       const dias = (k: number) => (k === 1 ? "1 webpagina-dia" : `${k} webpagina-dia's`);
       if (n("live") === modes.length) return html`<p class="muted">Toont ${dias(modes.length)} live.</p>`;
@@ -1190,6 +1195,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <div class="row"><div class="grow"><label>Naam</label><input type="text" name="name" value="${pl.name}" required></div>
             <div class="grow"><label>Presentatie</label><select name="presentation_id">${presOptions(pl.presentation_id)}</select></div>
             ${groups.length ? html`<div class="grow"><label>Groep</label><select name="group_id">${groupOptions(groups, pl.group_id)}</select></div>` : ""}</div>
+          ${planningLine(pl as Parameters<typeof planningLine>[0], windows, presentations)}
           <label><input type="checkbox" name="clock_enabled" value="1" ${pl.clock_enabled ? raw("checked") : ""}> Klok tonen zoals ingesteld bij de presentatie</label>
           <div class="help">Of de klok aan staat en waar hij komt, stel je in bij de presentatie (onder Klok). Haal dit vinkje weg als dit scherm nooit een klok mag tonen.</div>
           <label>Beeld draaien</label><select name="rotation">${ROTATIONS.map(

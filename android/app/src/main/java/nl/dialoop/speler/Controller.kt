@@ -47,6 +47,16 @@ interface PlayerUi {
     fun restart()
 }
 
+/** De afspeellijst van dit moment met wat er op het scherm bij hoort; verandert er iets, dan zet de speler hem opnieuw klaar. */
+private data class Playing(
+    val clips: List<Clip>,
+    val urgent: Boolean,
+    val clockEnabled: Boolean,
+    val clockPosition: String,
+    val screen: String,
+    val rotation: String,
+)
+
 /**
  * De hoofdlus van de speler, zoals player/signage_player/agent.py op de Pi:
  * aanmelden en koppelcode tonen, elke 30 seconden het manifest ophalen, clips downloaden met controle,
@@ -66,7 +76,7 @@ class Controller(private val context: Context) {
 
     /** Een Android-apparaat heeft (bijna) altijd een WebView; zonder WebView melden we alleen video. */
     val webCapable: Boolean = runCatching { WebSettings.getDefaultUserAgent(context); true }.getOrDefault(false)
-    private val capabilities = if (webCapable) "video,web,pin" else "video,pin"
+    private val capabilities = if (webCapable) "video,web,pin,planning" else "video,pin,planning"
     /** Hier en niet in het scherm zelf, zodat opnieuw openen geen nieuwe pogingen geeft. */
     val pinLock = PinLock()
 
@@ -75,8 +85,8 @@ class Controller(private val context: Context) {
     var api: Api? = store.serverUrl?.let { Api(it, capabilities) }
         private set
     val updater = Updater(context, this)
-    private var playingVersion: String? = null
-    private var playingUrgent = false
+    /** Wat er nu in de speler staat; null = opnieuw klaarzetten. */
+    private var playing: Playing? = null
     private var removeFirstWhenAdvanced = false
     private var message: Pair<String, String>? = null
     var pairingCode: String? = null
@@ -112,7 +122,7 @@ class Controller(private val context: Context) {
                 Log.w(TAG, "Afspelen mislukt", error)
                 lastError = "Afspelen mislukt: ${error.errorCodeName}"
                 errorAt = SystemClock.elapsedRealtime()
-                playingVersion = null // apply() zet de lijst na een pauze opnieuw klaar
+                playing = null // apply() zet de lijst na een pauze opnieuw klaar
             }
         })
     }
@@ -126,7 +136,7 @@ class Controller(private val context: Context) {
     fun attach(ui: PlayerUi) {
         this.ui = ui
         message?.let { ui.showMessage(it.first, it.second) } ?: ui.clearMessage()
-        manifest?.let {
+        current()?.let {
             configureClock(it)
             ui.setRotation(it.rotation)
         }
@@ -239,7 +249,8 @@ class Controller(private val context: Context) {
         }
         pairingCode = null
         try {
-            downloadMissing(m)
+            // Eerst wat er nu hoort te spelen; dan staat een wijziging of spoedmelding meteen op het scherm.
+            downloadMissing(m.at(ZonedDateTime.now(zone(m))).clips)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -249,19 +260,26 @@ class Controller(private val context: Context) {
             return // vorige afspeellijst blijft spelen
         }
         manifest = m
-        withContext(Dispatchers.IO) {
-            store.saveManifest(m)
-            cleanup(m)
+        withContext(Dispatchers.IO) { store.saveManifest(m) }
+        try {
+            downloadMissing(m.allClips)
+            withContext(Dispatchers.IO) { cleanup(m) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Wat later aan de beurt is, komt bij een volgende poging; de oude clips blijven tot dan staan.
+            lastError = "Downloaden mislukt: ${e.message}".take(200)
+            Log.w(TAG, lastError!!)
         }
         handleCommand(m)
         sendStatus(m)
     }
 
-    private suspend fun downloadMissing(m: Manifest) {
+    private suspend fun downloadMissing(clips: List<Clip>) {
         val api = api ?: return
         val secret = store.secret ?: return
         withContext(Dispatchers.IO) {
-            for (clip in m.clips) {
+            for (clip in clips) {
                 val target = store.clipFile(clip.sha256)
                 if (!target.exists()) {
                     Log.i(TAG, "Downloaden: ${clip.sha256.take(12)}")
@@ -272,7 +290,7 @@ class Controller(private val context: Context) {
     }
 
     private fun cleanup(m: Manifest) {
-        val keep = m.clips.map { "${it.sha256}.mp4" }.toSet()
+        val keep = m.allClips.map { "${it.sha256}.mp4" }.toSet()
         // Een clip die nog speelt mag weg: Linux houdt het bestand leesbaar tot de speler het sluit.
         store.clipsDir.listFiles()?.forEach { if (it.name !in keep) it.delete() }
     }
@@ -289,8 +307,8 @@ class Controller(private val context: Context) {
         val status = JSONObject()
             .put("clipSha", currentClip() ?: JSONObject.NULL)
             .put("tvOn", tvOn ?: JSONObject.NULL)
-            .put("cached", m.clips.count { store.clipFile(it.sha256).exists() })
-            .put("total", m.clips.size)
+            .put("cached", m.allClips.count { store.clipFile(it.sha256).exists() })
+            .put("total", m.allClips.size)
             .put("addresses", JSONArray(localAddresses().take(5)))
             .put("uptimeS", SystemClock.elapsedRealtime() / 1000)
             .put("diskFreeMb", runCatching { StatFs(store.clipsDir.path).availableBytes / (1024 * 1024) }.getOrDefault(0L))
@@ -322,7 +340,7 @@ class Controller(private val context: Context) {
                 "clear-cache" -> {
                     stopPlayback()
                     withContext(Dispatchers.IO) { store.clipsDir.listFiles()?.forEach { it.delete() } }
-                    downloadMissing(m)
+                    downloadMissing(m.allClips)
                 }
                 "tv-on", "tv-off" -> setTvOverride(command.type == "tv-on")
                 "restart", "reboot" -> {
@@ -380,7 +398,7 @@ class Controller(private val context: Context) {
         ui?.showWeb(null)
         player.release()
         player = newPlayer()
-        playingVersion = null
+        playing = null
         message = null
         tvOn = null
         lastPoll = 0
@@ -413,7 +431,7 @@ class Controller(private val context: Context) {
         ui?.showWeb(null)
         player.stop()
         player.clearMediaItems()
-        playingVersion = null
+        playing = null
         removeFirstWhenAdvanced = false
     }
 
@@ -434,21 +452,29 @@ class Controller(private val context: Context) {
     private fun mediaItem(clip: Clip) =
         MediaItem.Builder().setMediaId(clip.sha256).setUri(Uri.fromFile(store.clipFile(clip.sha256))).build()
 
+    /** Het manifest met wat er op dit moment hoort te spelen en al binnen is. */
+    private fun current(): Manifest? = manifest?.let { m ->
+        val now = m.at(ZonedDateTime.now(zone(m))) { store.clipFile(it.sha256).exists() }
+        now.copy(clips = now.clips.filter { store.clipFile(it.sha256).exists() })
+    }
+
     private fun apply() {
-        val m = manifest ?: return
-        if (m.version == playingVersion) return
+        val m = current() ?: return
+        val wanted = Playing(m.clips, m.urgent, m.clockEnabled, m.clockPosition, m.screen, m.rotation)
+        if (wanted == playing) return
         // Na een afspeelfout even wachten, zodat een kapotte clip de speler niet laat rondtollen.
         if (SystemClock.elapsedRealtime() - errorAt < 5_000) return
         configureClock(m)
         ui?.setRotation(m.rotation)
-        val clips = m.clips.filter { store.clipFile(it.sha256).exists() }
+        val clips = m.clips
         if (clips.isEmpty()) {
             stopPlayback()
             show("Er staan geen dia's aan voor dit scherm.")
         } else {
             clearMessage()
             val idle = player.mediaItemCount == 0 || player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED
-            if (idle || m.urgent || playingUrgent) {
+            // Staat het beeld uit, dan ook: anders begint de ochtend met de rest van een oude clip.
+            if (idle || m.urgent || playing?.urgent == true || tvOn == false) {
                 // Een spoedmelding (of het einde ervan) gaat meteen in.
                 player.setMediaItems(clips.map(::mediaItem))
                 player.prepare()
@@ -462,10 +488,9 @@ class Controller(private val context: Context) {
                 removeFirstWhenAdvanced = true
             }
             player.playWhenReady = tvOn != false
-            Log.i(TAG, "Nieuwe afspeellijst (${m.version}): ${clips.size} clips")
+            Log.i(TAG, "Nieuwe afspeellijst: ${clips.size} clips${if (m.urgent) " (spoedmelding)" else ""}")
         }
-        playingVersion = m.version
-        playingUrgent = m.urgent
+        playing = wanted
     }
 
     private fun zone(m: Manifest): ZoneId = runCatching { ZoneId.of(m.timezone) }.getOrDefault(ZoneId.systemDefault())
@@ -486,7 +511,7 @@ class Controller(private val context: Context) {
     }
 
     private fun syncWeb() {
-        val m = manifest
+        val m = current()
         // Live webpagina's alleen liggend; staand krijgt de speler de momentopname.
         val page = if (webCapable && m != null && tvOn != false && message == null && m.screen == "liggend") {
             val sha = currentClip()

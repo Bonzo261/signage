@@ -8,7 +8,7 @@ import type { Db } from "../db.js";
 import { generatePairingCode, generateSettingsPin } from "../pairing.js";
 import { playerPackage } from "../player-package.js";
 import { manifestVersion } from "../playlist.js";
-import { currentPlaylist, webMode } from "../presentation-playlist.js";
+import { loadPlan, resolvePlan } from "../planning.js";
 import { clipPath, screenshotPath, writeAtomic } from "../storage.js";
 
 /** Opdrachten die de beheerder op afstand aan een speler kan geven. */
@@ -27,6 +27,7 @@ type PlayerRow = {
   pairing_code: string | null;
   pairing_expires_at: Date | null;
   name: string | null;
+  group_id: string | null;
   presentation_id: string | null;
   /** false: dit scherm toont nooit een klok; anders zoals de presentatie. */
   clock_enabled: boolean;
@@ -39,8 +40,11 @@ type PlayerRow = {
   settings_pin: string | null;
 };
 
-/** Wat een speler kan: 'video' (alle spelers), 'web' (live webpagina's) en 'pin' (pincode op zijn instellingenscherm). */
-export const CAPABILITIES = ["video", "web", "pin"] as const;
+/**
+ * Wat een speler kan: 'video' (alle spelers), 'web' (live webpagina's), 'pin' (pincode op zijn
+ * instellingenscherm) en 'planning' (zelf op tijd van dia's en presentatie wisselen, ook zonder internet).
+ */
+export const CAPABILITIES = ["video", "web", "pin", "planning"] as const;
 
 /** Mogelijkheden uit de kop X-Player-Capabilities (bijv. "video,web"), of null als die er niet is. */
 export function parseCapabilities(header: string | string[] | undefined): string[] | null {
@@ -125,35 +129,10 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
       return { state: "pending", pairingCode: code, agent: await agentInfo() };
     }
 
-    let clips: Array<{ id: string; sha256: string; durationMs: number; url: string; footer: boolean; clock: boolean; web?: { url: string; zoom: number } }> = [];
-    let urgent = false;
-    let screen = "liggend";
-    // Klok: aan en plek per presentatie; per speler kan hij uit (players.clock_enabled = false).
-    let clock = { enabled: false, position: "footer" };
-    if (player.presentation_id) {
-      const list = await currentPlaylist(db, player.presentation_id, player.org_id, config.timezone);
-      urgent = list.urgent !== null;
-      screen = list.orientation;
-      clock = { enabled: list.clock.enabled && player.clock_enabled, position: list.clock.position };
-      clips = list.slides.flatMap((s) => {
-        // Webpagina: live op een speler met browser (de clip met de momentopname loopt eronder en
-        // bepaalt hoe lang hij blijft staan), anders de momentopname, of overslaan.
-        const mode = webMode(s, caps, screen);
-        if (mode === "overslaan") return [];
-        return [
-          {
-            id: s.id,
-            sha256: s.clip_sha!,
-            durationMs: s.clip_duration_ms!,
-            url: `/api/player/clips/${s.clip_sha}.mp4`,
-            footer: s.footer,
-            // false: op deze dia staat de klok uit.
-            clock: s.show_clock,
-            ...(mode === "live" ? { web: { url: s.web!.url, zoom: s.web!.zoom } } : {}),
-          },
-        ];
-      });
-    }
+    // Alles wat dit scherm volgens de planning kan tonen, en wat er nu aan de beurt is.
+    const plan = await loadPlan(db, { ...player, org_id: player.org_id, capabilities: caps });
+    const { clips, urgent, screen, clock } = resolvePlan(plan, new Date(), config.timezone);
+    const planning = caps.includes("planning") ? plan : null;
     // Pincode voor het instellingenscherm: maken zodra een gekoppelde speler ermee overweg kan.
     let settingsPin: string | null = null;
     if (caps.includes("pin")) {
@@ -169,12 +148,13 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
       state: "active",
       name: player.name,
       timezone: config.timezone,
-      version: manifestVersion({ clips: clips.map((c) => [c.sha256, c.footer, c.clock, c.web ?? null]), clock, schedule, urgent, screen, rotation }),
+      version: manifestVersion({ clips: clips.map((c) => [c.sha256, c.footer, c.clock, c.web ?? null]), clock, schedule, urgent, screen, rotation, planning }),
       // Bij een spoedmelding schakelt de speler meteen om, zonder de huidige clip af te spelen.
       urgent,
       // Spelersoftware op deze server; wijkt de versie af, dan werkt de speler zichzelf bij.
       agent: await agentInfo(),
-      clips,
+      // Wat er nu op het scherm hoort. Een speler met "planning" kiest dit zelf uit `plan`.
+      clips: clips.map(({ when: _, ...c }) => c),
       clock,
       schedule,
       // Staand scherm: de clips zijn al gedraaid; de speler draait alleen de klok mee.
@@ -183,6 +163,7 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
       rotation,
       // Alleen voor een speler die erom vraagt; niet in `version`, want er verandert niets aan het beeld.
       ...(settingsPin ? { settingsPin } : {}),
+      ...(planning ? { plan: planning } : {}),
       // Opdracht van de beheerder (herstarten, schermafbeelding, enz.); niet in `version`.
       command: player.command ? { id: player.command.id, type: player.command.type } : null,
     };

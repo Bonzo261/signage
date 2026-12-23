@@ -6,6 +6,7 @@ import unittest
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from signage_player.agent import Config, Player
 
@@ -23,6 +24,9 @@ class FakeServer(BaseHTTPRequestHandler):
     screenshots = []
     web = None
     capabilities = []
+    plan = None
+    # Inhoud van extra clips (sha256 -> bytes) naast CLIP.
+    extra_clips = {}
 
     def log_message(self, *args):
         pass
@@ -67,11 +71,13 @@ class FakeServer(BaseHTTPRequestHandler):
                     "clock": {"enabled": True, "position": "footer"},
                     "schedule": {"on": "07:00", "off": "21:00", "days": [1, 2, 3, 4, 5, 6, 7]},
                     "command": FakeServer.command,
+                    **({"plan": FakeServer.plan} if FakeServer.plan else {}),
                 },
             )
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(CLIP)
+        sha = self.path.rsplit("/", 1)[-1].removesuffix(".mp4")
+        self.wfile.write(FakeServer.extra_clips.get(sha, CLIP))
 
 
 class FakeMpv:
@@ -134,6 +140,8 @@ class PlayerTestBase(unittest.TestCase):
         FakeServer.screenshots = []
         FakeServer.web = None
         FakeServer.capabilities = []
+        FakeServer.plan = None
+        FakeServer.extra_clips = {}
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), FakeServer)
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
         self.tmp = tempfile.TemporaryDirectory()
@@ -242,6 +250,93 @@ class AgentTest(PlayerTestBase):
         player.poll()
         self.assertIsNone(player.manifest)
         self.assertEqual(list((Path(self.tmp.name) / "clips").iterdir()), [])
+
+
+class PlanningTest(PlayerTestBase):
+    """Op tijd wisselen van presentatie, zonder dat de server iets hoeft te zeggen."""
+
+    # 2026-12-23 is een woensdag.
+    MORNING = datetime(2026, 12, 23, 10, 0, tzinfo=ZoneInfo("Europe/Amsterdam"))
+    EVENING = datetime(2026, 12, 23, 18, 0, tzinfo=ZoneInfo("Europe/Amsterdam"))
+
+    def setUp(self):
+        super().setUp()
+        self.dinner = hashlib.sha256(b"diner").hexdigest()
+        FakeServer.paired = True
+        FakeServer.extra_clips = {self.dinner: b"diner"}
+        FakeServer.plan = {
+            "default": "dag",
+            "windows": [{"playlist": "diner", "schedule": {"on": "17:00", "off": "22:00", "days": [1, 2, 3, 4, 5, 6, 7]}}],
+            "playlists": [self.playlist("dag", CLIP_SHA), self.playlist("diner", self.dinner)],
+        }
+
+    @staticmethod
+    def playlist(name, sha):
+        clip = {"id": name, "sha256": sha, "durationMs": 3000, "url": f"/api/player/clips/{sha}.mp4", "footer": False, "clock": True}
+        return {"id": name, "screen": "liggend", "clock": {"enabled": False, "position": "footer"}, "clips": [clip], "urgent": None}
+
+    def file(self, sha):
+        return Path(self.tmp.name) / "clips" / f"{sha}.mp4"
+
+    def loaded(self, mpv):
+        return [Path(c[1]).stem for c in mpv.calls if c[0] == "loadfile"]
+
+    def test_wisselt_zonder_internet_ook_na_een_herstart(self):
+        Player(self.config, self.mpv, self.cec).poll()
+        # Ook de clip voor vanavond is al binnen.
+        self.assertTrue(self.file(CLIP_SHA).exists() and self.file(self.dinner).exists())
+        self.assertEqual((FakeServer.statuses[-1]["cached"], FakeServer.statuses[-1]["total"]), (2, 2))
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+        mpv = FakeMpv()
+        player = Player(self.config, mpv, FakeCec())
+        player.poll()
+        player.apply(self.MORNING)
+        self.assertEqual(self.loaded(mpv), [CLIP_SHA])
+        mpv.props["idle-active"] = False
+        player.apply(self.MORNING)
+        self.assertEqual(self.loaded(mpv), [CLIP_SHA])
+        # Om 17:00 komt de dinerkaart erachter; de huidige dia speelt nog uit.
+        player.apply(self.EVENING)
+        self.assertEqual(self.loaded(mpv), [CLIP_SHA, self.dinner])
+        self.assertEqual(mpv.calls[-1], ("loadfile", str(self.file(self.dinner)), "append"))
+        player.apply(self.EVENING.replace(hour=22))
+        self.assertEqual(self.loaded(mpv), [CLIP_SHA, self.dinner, CLIP_SHA])
+
+    def test_wisselt_meteen_als_de_tv_uit_staat(self):
+        player = Player(self.config, self.mpv, self.cec)
+        player.poll()
+        player.apply(self.MORNING)
+        self.mpv.props["idle-active"] = False
+        player.tv_on = False
+        player.apply(self.EVENING)
+        self.assertEqual(self.mpv.calls[-1], ("loadfile", str(self.file(self.dinner)), "replace"))
+
+    def test_mislukte_download_voor_later_houdt_het_beeld_van_nu_niet_tegen(self):
+        FakeServer.extra_clips = {self.dinner: b"kapot"}
+        FakeServer.plan["windows"][0]["schedule"] = {"on": "00:00", "off": "00:00", "days": [self.other_day()]}
+        FakeServer.command = {"id": "c9", "type": "tv-on"}
+        player = Player(self.config, self.mpv, self.cec)
+        player.poll()
+        player.apply()
+        self.assertEqual(self.loaded(self.mpv), [CLIP_SHA])
+        self.assertIn("Downloaden mislukt", FakeServer.statuses[-1]["error"])
+        self.assertEqual((FakeServer.statuses[-1]["cached"], FakeServer.statuses[-1]["total"]), (1, 2))
+        # Opdrachten van de beheerder gaan gewoon door.
+        self.assertTrue(FakeServer.statuses[-1]["commandDone"]["ok"])
+
+    @staticmethod
+    def other_day():
+        """Een weekdag die vandaag en morgen niet is, zodat de test op elk moment klopt."""
+        return (datetime.now().isoweekday() + 2) % 7 + 1
+
+    def test_ruimt_op_wat_niet_meer_in_het_plan_staat(self):
+        player = Player(self.config, self.mpv, self.cec)
+        player.poll()
+        FakeServer.plan = {"default": "dag", "windows": [], "playlists": [self.playlist("dag", CLIP_SHA)]}
+        player.poll()
+        self.assertEqual([f.name for f in (Path(self.tmp.name) / "clips").iterdir()], [f"{CLIP_SHA}.mp4"])
 
 
 if __name__ == "__main__":
@@ -360,13 +455,13 @@ class WebTest(PlayerTestBase):
 
     def test_speler_zonder_browser_meldt_alleen_video(self):
         self.active_player(None)
-        self.assertEqual(set(FakeServer.capabilities), {"video"})
+        self.assertEqual(set(FakeServer.capabilities), {"video,planning"})
 
     def test_toont_webpagina_zolang_de_momentopname_speelt(self):
         FakeServer.web = {"url": "https://voorbeeld.nl/dashboard", "zoom": 1.5}
         browser = FakeBrowser()
         player = self.active_player(browser)
-        self.assertEqual(set(FakeServer.capabilities), {"video,web"})
+        self.assertEqual(set(FakeServer.capabilities), {"video,web,planning"})
         # De momentopname-clip speelt: de pagina komt erboven.
         self.mpv.props.update({"idle-active": False, "path": str(player.clips_dir / f"{CLIP_SHA}.mp4")})
         player.sync_web()
