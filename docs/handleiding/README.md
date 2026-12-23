@@ -49,6 +49,8 @@ Ga in je browser naar het adres van Dialoop, bijvoorbeeld `https://dialoop.voorb
 - **Wachtwoord vergeten?** Klik onder het inlogscherm op *Wachtwoord vergeten?* en vul je e-mailadres in. Je
   krijgt een mail met een link waarmee je een nieuw wachtwoord kiest. De link werkt één keer en is 60 minuten
   geldig. Geen mail gekregen? Kijk bij ongewenste mail.
+- **Te vaak een verkeerd wachtwoord?** Na 10 mislukte pogingen kun je 15 minuten niet inloggen. Zo kan niemand
+  eindeloos wachtwoorden proberen. Wil je niet wachten, kies dan een nieuw wachtwoord via *Wachtwoord vergeten?*.
 
 Je blijft 30 dagen ingelogd op hetzelfde apparaat. Klik op je naam rechtsboven en dan op **Uitloggen** op een computer die je deelt met anderen.
 

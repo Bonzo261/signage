@@ -3,9 +3,10 @@ import fs from "node:fs";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { BRAND, LOGO_MARK_SVG } from "../brand.js";
 import { z } from "zod";
-import { SESSION_COOKIE, createSession, deleteSession, getSessionUser, isPlatformAdmin, sha256, switchSessionOrg, verifyPassword, type SessionUser } from "../auth.js";
+import { DUMMY_HASH, SESSION_COOKIE, createSession, deleteSession, getSessionUser, isPlatformAdmin, sha256, switchSessionOrg, verifyPassword, type SessionUser } from "../auth.js";
 import { config } from "../config.js";
 import type { Db } from "../db.js";
+import { waitText } from "../login-guard.js";
 import { createOrganization } from "../orgs.js";
 import { generateSettingsPin, normalizePairingCode } from "../pairing.js";
 import { todayIn } from "../playlist.js";
@@ -212,28 +213,41 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
 
   // ---------- Inloggen en aanmelden ----------
 
-  app.get("/login", async (req, reply) => {
-    if (req.user) return go(reply, "/presentations");
-    return send(
+  const loginPage = async (req: FastifyRequest, reply: FastifyReply, error = "") =>
+    send(
       reply,
       req,
       "Inloggen",
       html`<div class="login-mark">${raw(LOGO_MARK_SVG)}</div><div class="card" style="max-width:420px;margin:0 auto 40px"><h1>Inloggen bij ${BRAND.name}</h1>
+      ${error ? html`<div class="flash" role="alert">${error}</div>` : ""}
       <form method="post" action="/login"><label for="email">E-mailadres</label><input id="email" type="email" name="email" required autofocus>
       <label for="password">Wachtwoord</label><input id="password" type="password" name="password" required>
       <p><button type="submit">Inloggen</button></p></form>
       <p><a href="/wachtwoord-vergeten">Wachtwoord vergeten?</a></p>
       ${(await signupOpen(db)) ? html`<p class="muted">Nog geen account? <a href="/signup">Maak een organisatie aan</a>.</p>` : ""}</div>`,
     );
+
+  app.get("/login", async (req, reply) => {
+    if (req.user) return go(reply, "/presentations");
+    return loginPage(req, reply);
   });
 
   app.post("/login", async (req, reply) => {
     const body = z.object({ email: z.string(), password: z.string() }).safeParse(req.body);
     if (!body.success) return go(reply, "/login", "Vul je e-mailadres en wachtwoord in.");
     const { rows } = await db.query("SELECT id, password_hash FROM users WHERE email = lower($1)", [body.data.email.trim()]);
+    // Een onbekend e-mailadres telt net zo mee, zodat de rem niet verraadt welke accounts bestaan.
+    const account = rows[0]?.id ?? sha256(body.data.email.trim().toLowerCase());
+    const wait = app.loginGuard.attempt(account, req.ip);
+    if (wait) {
+      req.log.warn({ ip: req.ip }, "Inloggen geweigerd: te veel mislukte pogingen");
+      reply.code(429).header("retry-after", wait);
+      return loginPage(req, reply, `Er is te vaak een verkeerd wachtwoord ingevuld. Wacht ${waitText(wait)} en probeer het opnieuw, of klik hieronder op Wachtwoord vergeten.`);
+    }
     // Altijd een hash vergelijken, ook als de gebruiker niet bestaat, zodat de responstijd niets verraadt.
-    const ok = await verifyPassword(body.data.password, rows[0]?.password_hash ?? "$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvali");
+    const ok = await verifyPassword(body.data.password, rows[0]?.password_hash ?? DUMMY_HASH);
     if (!rows[0] || !ok) return go(reply, "/login", "E-mailadres of wachtwoord klopt niet.");
+    app.loginGuard.success(account, req.ip);
     const member = await db.query("SELECT 1 FROM memberships WHERE user_id = $1", [rows[0].id]);
     if (!member.rowCount && !isPlatformAdmin(body.data.email.trim())) return go(reply, "/login", "Je account hoort niet (meer) bij een organisatie. Vraag een beheerder om je toe te voegen.");
     setSessionCookie(reply, await createSession(db, rows[0].id));

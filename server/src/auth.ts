@@ -34,6 +34,9 @@ export async function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, 12);
 }
 
+/** Hash waar geen wachtwoord bij past, om ook zonder account even lang te rekenen. Moet precies 60 tekens zijn. */
+export const DUMMY_HASH = `$2a$12$${"invalid".repeat(8).slice(0, 53)}`;
+
 export async function verifyPassword(password: string, hash: string): Promise<boolean> {
   return bcrypt.compare(password, hash);
 }
