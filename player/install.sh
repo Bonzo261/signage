@@ -206,5 +206,6 @@ systemctl enable signage-player.service
 echo
 echo "Wachtwoord van de speler (instelpagina$([[ $HOTSPOT -eq 1 ]] && echo " en hotspot")): $PASSWORD"
 echo "    Ook opgeslagen in $CONF_DIR/speler-wachtwoord.txt. Zet het op een sticker op de speler."
+echo "    Een sticker met dit wachtwoord en een QR-code voor storingen maak je na het koppelen bij Spelers > Sticker maken."
 [[ $WEB -eq 1 ]] && echo "Live webpagina's staan aan (Chromium in cage)."
 echo "Klaar. Start opnieuw op met: sudo reboot"

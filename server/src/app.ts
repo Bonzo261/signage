@@ -11,6 +11,7 @@ import { installRoutes } from "./routes/install.js";
 import { playerRoutes } from "./routes/player.js";
 import { siteRoutes } from "./routes/site.js";
 import { sharePublicRoutes } from "./routes/share.js";
+import { supportPublicRoutes } from "./routes/support.js";
 
 export async function buildApp(db: Db, opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 1024 * 1024 });
@@ -43,6 +44,8 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}): Promise
   await app.register(siteRoutes, { db });
   // Deellinks voor review: /bekijk/<token>, zonder inloggen.
   await app.register(sharePublicRoutes, { db });
+  // Storing melden via de QR-code op de sticker: /storing/<code>, zonder inloggen.
+  await app.register(supportPublicRoutes, { db });
   await app.register(adminRoutes, { db });
   return app;
 }

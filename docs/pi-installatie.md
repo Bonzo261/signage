@@ -80,7 +80,8 @@ Wachtwoord van de speler (hotspot en instelpagina): ab3kx9mpq2
 ```
 
 **Schrijf dit wachtwoord op een sticker en plak die op de Pi.** Je hebt het nodig voor de hotspot en de
-instelpagina. Het staat ook in `speler-wachtwoord.txt` op de SD-kaart.
+instelpagina. Het staat ook in `speler-wachtwoord.txt` op de SD-kaart. Na het koppelen (stap 5) kun je bij
+**Spelers → Sticker maken** een nette sticker maken, met het wachtwoord en een QR-code om een storing te melden.
 
 Geen hotspot nodig? Installeer dan zo: `curl -fsSL https://signage.voorbeeld.nl/install | sudo bash -s -- --no-hotspot`
 

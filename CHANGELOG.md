@@ -10,6 +10,11 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
 
 ### Nieuw
 
+- **Sticker met QR-code en storing melden**: bij een speler maak je met **Sticker maken** een label voor een
+  labelprinter (zoals de DYMO MobileLabeler, vanaf 12 mm tape) met het wachtwoord van de speler en een
+  QR-code. Die opent `/storing/<code>`, waar iedereen zonder inloggen een storing meldt of iets vraagt over
+  dat scherm. Meldingen staan bij **Spelers** en bij **Platformbeheer > Storingen**, en gaan per mail naar
+  de organisatie en naar het contactadres van het platform.
 - De Android-speler is te downloaden vanaf je eigen Dialoop-server: open `https://<jouw-server>/apk` in de
   browser van het apparaat of in de app *Downloader*. De server-image bevat steeds de APK van dezelfde versie.
 - **Delen voor review**: bij een presentatie maak je een deellink (`/bekijk/<code>`) waarmee iemand de

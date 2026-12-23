@@ -111,6 +111,7 @@ export const SECTIONS: Record<"instellingen" | "platform", Tab[]> = {
   platform: [
     { href: "/platform", label: "Organisaties", also: ["/platform/orgs"] },
     { href: "/platform/facturatie", label: "Facturatie", also: ["/platform/facturen"] },
+    { href: "/platform/storingen", label: "Storingen", also: ["/platform/sticker"] },
     { href: "/platform/instellingen", label: "Instellingen" },
     { href: "/platform/backups", label: "Backups" },
   ],
