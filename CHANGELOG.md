@@ -10,6 +10,10 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
 
 ### Nieuw
 
+- **Wachtwoord van de speler in de beheeromgeving**: de speler geeft het wachtwoord van zijn hotspot en
+  instelpagina door aan het platform. Een beheerder ziet het bij **Spelers**, ook als de speler offline is,
+  en het staat vanzelf op de sticker. De speler doet dit zodra hij zichzelf heeft bijgewerkt. Het wachtwoord
+  staat leesbaar in de database en dus ook in backups; stel daar een backupwachtwoord in.
 - **Overgang tussen dia's** per presentatie, bij *Instellingen*: *Via zwart* (zoals tot nu toe: elke dia
   komt op uit zwart en zakt weer weg) of *Direct* (geen zwart tussen de dia's). Bestaande presentaties blijven via zwart.
   Gaat mee in export, import en backup.

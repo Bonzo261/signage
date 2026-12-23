@@ -589,7 +589,7 @@ Staat er dat dit pas kan na het installatiecommando? Dan is de speler ingericht 
 het installatiecommando van de Pi één keer opnieuw uit; instellingen en koppeling blijven bewaard.
 
 **De oude wifi is al weg?** Vindt de speler geen bekende wifi, dan start hij een eigen wifi-netwerk **Signage-Setup-…**. Maak met je
-telefoon verbinding (wachtwoord van de sticker) en kies het nieuwe wifi-netwerk. De presentatie die al op
+telefoon verbinding (wachtwoord van de sticker, of bij **Spelers** onder *Geen wifi? Wachtwoord en hotspot*) en kies het nieuwe wifi-netwerk. De presentatie die al op
 de speler staat, blijft intussen spelen.
 
 ## Spelers beheren
@@ -647,7 +647,7 @@ die Dialoop beheert.
 
 Klik bij een speler op **Sticker maken** voor een label met de naam van het scherm, het wachtwoord van de
 speler en een **QR-code**. Het is gemaakt voor een labelprinter zoals de DYMO MobileLabeler, met tape van 12 mm of
-breder. Typ het wachtwoord over; het komt alleen op het label en wordt niet bewaard. Bewaar de afbeelding op je
+breder. De speler geeft het wachtwoord zelf door; is dat nog niet gebeurd, typ het dan over. Bewaar de afbeelding op je
 telefoon, voeg hem in de app DYMO Connect toe aan een leeg label en maak hem zo hoog als het label toelaat. Plak
 het label op de speler of achter op de tv.
 
