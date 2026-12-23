@@ -34,6 +34,7 @@ import { integrationRoutes } from "./integrations.js";
 import { billingRoutes } from "./billing.js";
 import { backupRoutes } from "./backup.js";
 import { openCommentCounts, shareAdminRoutes, shareSections } from "./share.js";
+import { groupOptions, groupedPlayers, groupsSection, loadGroups, ownGroup, playerGroupRoutes } from "./player-groups.js";
 import { reportsSection, supportAdminRoutes } from "./support.js";
 
 declare module "fastify" {
@@ -120,6 +121,8 @@ const SHOW_IF_SCRIPT = `(() => {
 
 const optDate = z.preprocess((v) => (v === "" || v === undefined ? null : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable());
 const optInt = (min: number, max: number) => z.preprocess((v) => (v === "" || v === undefined ? null : Number(v)), z.number().int().min(min).max(max).nullable());
+/** Groep bij een speler; leeg of afwezig (er zijn nog geen groepen) = geen groep. */
+const groupField = z.preprocess((v) => v || null, uuid.nullable());
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
@@ -197,6 +200,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   await menuRoutes(app, { db });
   await shareAdminRoutes(app, { db });
   await supportAdminRoutes(app, { db });
+  await playerGroupRoutes(app, { db });
 
   const setSessionCookie = (reply: FastifyReply, token: string) =>
     reply.setCookie(SESSION_COOKIE, token, { path: "/", httpOnly: true, sameSite: "lax", secure: config.secureCookies, maxAge: 30 * 86400 });
@@ -1106,6 +1110,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       [orgId],
     );
     const { rows: presentations } = await db.query("SELECT id, name FROM presentations WHERE org_id = $1 ORDER BY created_at", [orgId]);
+    const groups = await loadGroups(db, orgId);
     // Webpagina-dia's per presentatie, voor de melding bij spelers die ze niet live kunnen tonen.
     const { rows: webSlides } = await db.query(
       "SELECT presentation_id, template, fields, clip_placeholder FROM slides WHERE org_id = $1 AND template = ANY($2) AND enabled",
@@ -1160,7 +1165,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       html`<h1>Spelers</h1>
       ${players.length === 0 ? html`<p class="muted">Nog geen spelers gekoppeld.</p>` : ""}
       ${await reportsSection(db, orgId)}
-      ${players.map((pl) => {
+      ${groupedPlayers(groups, players, presentations, (pl) => {
         const sch = pl.schedule as { on: string; off: string; days: number[] } | null;
         return html`<form class="card" method="post" action="/players/${pl.id}">
           <div class="row"><strong class="grow">${pl.name}</strong>
@@ -1171,7 +1176,8 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           ${hotspot(pl)}
           ${remote(pl)}
           <div class="row"><div class="grow"><label>Naam</label><input type="text" name="name" value="${pl.name}" required></div>
-            <div class="grow"><label>Presentatie</label><select name="presentation_id">${presOptions(pl.presentation_id)}</select></div></div>
+            <div class="grow"><label>Presentatie</label><select name="presentation_id">${presOptions(pl.presentation_id)}</select></div>
+            ${groups.length ? html`<div class="grow"><label>Groep</label><select name="group_id">${groupOptions(groups, pl.group_id)}</select></div>` : ""}</div>
           <label><input type="checkbox" name="clock_enabled" value="1" ${pl.clock_enabled ? raw("checked") : ""}> Klok tonen zoals ingesteld bij de presentatie</label>
           <div class="help">Of de klok aan staat en waar hij komt, stel je in bij de presentatie (onder Klok). Haal dit vinkje weg als dit scherm nooit een klok mag tonen.</div>
           <label>Beeld draaien</label><select name="rotation">${ROTATIONS.map(
@@ -1189,8 +1195,10 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         <p class="muted">Sluit de speler aan op de tv. Het scherm toont een koppelcode van zes tekens.</p>
         <div class="row"><div><label for="code">Koppelcode</label><input id="code" class="code" type="text" name="code" required maxlength="8" autocomplete="off" style="width:200px"></div>
           <div class="grow"><label for="pname">Naam</label><input id="pname" type="text" name="name" required placeholder="Bijvoorbeeld Tv bij de ingang"></div>
-          <div class="grow"><label for="ppres">Presentatie</label><select id="ppres" name="presentation_id">${presOptions(presentations[0]?.id ?? null)}</select></div></div>
+          <div class="grow"><label for="ppres">Presentatie</label><select id="ppres" name="presentation_id">${presOptions(presentations[0]?.id ?? null)}</select></div>
+          ${groups.length ? html`<div class="grow"><label for="pgroup">Groep</label><select id="pgroup" name="group_id">${groupOptions(groups, null)}</select></div>` : ""}</div>
         <p><button type="submit">Koppelen</button></p></form>
+      ${groupsSection(groups)}
       <h2>Melding bij storing</h2>
       <form class="card" method="post" action="/players/alerts">
         <p class="muted">Krijg een mail als een scherm offline gaat (stroom of wifi weg, speler hangt), en nog een als het weer online is.
@@ -1247,17 +1255,18 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   });
 
   app.post("/players/claim", async (req, reply) => {
-    const body = z.object({ code: z.string(), name: z.string().trim().min(1).max(100), presentation_id: z.preprocess((v) => (v === "" ? null : v), uuid.nullable()) }).safeParse(req.body);
+    const body = z.object({ code: z.string(), name: z.string().trim().min(1).max(100), presentation_id: z.preprocess((v) => (v === "" ? null : v), uuid.nullable()), group_id: groupField }).safeParse(req.body);
     if (!body.success) return go(reply, "/players", "Vul de koppelcode en een naam in.");
     const orgId = req.user!.orgId;
     if (body.data.presentation_id) {
       const own = await db.query("SELECT 1 FROM presentations WHERE id = $1 AND org_id = $2", [body.data.presentation_id, orgId]);
       if (!own.rowCount) return go(reply, "/players", "Onbekende presentatie.");
     }
+    if (!(await ownGroup(db, orgId, body.data.group_id))) return go(reply, "/players", "Onbekende groep.");
     const { rowCount } = await db.query(
-      `UPDATE players SET org_id = $2, name = $3, presentation_id = $4, claimed_at = now(), pairing_code = NULL, pairing_expires_at = NULL
+      `UPDATE players SET org_id = $2, name = $3, presentation_id = $4, group_id = $5, claimed_at = now(), pairing_code = NULL, pairing_expires_at = NULL
         WHERE pairing_code = $1 AND org_id IS NULL AND pairing_expires_at > now()`,
-      [normalizePairingCode(body.data.code), orgId, body.data.name, body.data.presentation_id],
+      [normalizePairingCode(body.data.code), orgId, body.data.name, body.data.presentation_id, body.data.group_id],
     );
     if (!rowCount) return go(reply, "/players", "Deze koppelcode is onbekend of verlopen. Controleer de code op het scherm.");
     return go(reply, "/players", `Gekoppeld. ${body.data.name} haalt binnen een minuut de presentatie op.`);
@@ -1273,6 +1282,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         on: time,
         off: time,
         rotation: z.enum(ROTATIONS.map(([v]) => v) as [string, ...string[]]).default("auto"),
+        group_id: groupField,
       })
       .safeParse(b);
     if (!parsed.success) return go(reply, "/players", "Controleer de velden van de speler.");
@@ -1281,11 +1291,12 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       const own = await db.query("SELECT 1 FROM presentations WHERE id = $1 AND org_id = $2", [parsed.data.presentation_id, orgId]);
       if (!own.rowCount) return go(reply, "/players", "Onbekende presentatie.");
     }
+    if (!(await ownGroup(db, orgId, parsed.data.group_id))) return go(reply, "/players", "Onbekende groep.");
     const days = ([] as string[]).concat(b.days ?? []).map(Number).filter((d) => d >= 1 && d <= 7);
     const schedule = b.schedule_enabled === "1" ? { on: parsed.data.on, off: parsed.data.off, days: [...new Set(days)].sort() } : null;
     const { rowCount } = await db.query(
-      "UPDATE players SET name = $3, presentation_id = $4, clock_enabled = $5, schedule = $6, rotation = $7 WHERE id = $1 AND org_id = $2",
-      [req.params.id, orgId, parsed.data.name, parsed.data.presentation_id, b.clock_enabled === "1", schedule, parsed.data.rotation],
+      "UPDATE players SET name = $3, presentation_id = $4, clock_enabled = $5, schedule = $6, rotation = $7, group_id = $8 WHERE id = $1 AND org_id = $2",
+      [req.params.id, orgId, parsed.data.name, parsed.data.presentation_id, b.clock_enabled === "1", schedule, parsed.data.rotation, parsed.data.group_id],
     );
     if (!rowCount) return reply.code(404).send("Niet gevonden");
     return go(reply, "/players", "Opgeslagen.");

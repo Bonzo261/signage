@@ -10,6 +10,9 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
 
 ### Nieuw
 
+- **Schermen groeperen**: maak bij Spelers groepen, bijvoorbeeld per locatie. De schermen staan dan per groep
+  bij elkaar, met hoeveel er online zijn, en je zet in één keer een presentatie op de hele groep of alle tv's
+  aan of uit. De mail bij storing en `GET /api/v1/players` noemen de groep.
 - **Wachtwoord vergeten**: onder het inlogscherm vraag je een mail aan met een link om zelf een nieuw
   wachtwoord te kiezen. De link werkt één keer en is 60 minuten geldig; daarna ben je op alle apparaten
   uitgelogd. Hiervoor zijn een mailserver (Platformbeheer > Instellingen) en `PUBLIC_URL` nodig;
