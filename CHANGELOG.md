@@ -8,6 +8,13 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
 
 ## [Nog niet uitgebracht]
 
+### Nieuw
+
+- **Wachtwoord vergeten**: onder het inlogscherm vraag je een mail aan met een link om zelf een nieuw
+  wachtwoord te kiezen. De link werkt één keer en is 60 minuten geldig; daarna ben je op alle apparaten
+  uitgelogd. Hiervoor zijn een mailserver (Platformbeheer > Instellingen) en `PUBLIC_URL` nodig;
+  `docker-compose.yml` vult `PUBLIC_URL` nu zelf in vanuit `DOMAIN`.
+
 ## [0.5.0] - 2026-12-23
 
 **Getest op echte hardware:** de speler draait op een Raspberry Pi 3B, ook met wisselen van wifi, en de

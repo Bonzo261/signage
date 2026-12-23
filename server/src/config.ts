@@ -22,7 +22,7 @@ export const config = {
     .filter(Boolean),
   /**
    * Openbaar adres van de server, bijv. https://signage.voorbeeld.nl. Gebruikt in het installatiecommando
-   * voor spelers. Leeg = afleiden uit het verzoek (vereist X-Forwarded-Proto achter een proxy).
+   * voor spelers en in de mail bij "wachtwoord vergeten" (die wordt zonder dit adres niet verstuurd). Leeg = afleiden uit het verzoek (vereist X-Forwarded-Proto achter een proxy).
    */
   publicUrl: env("PUBLIC_URL", "").replace(/\/+$/, ""),
   /** Zet op true achter HTTPS, zodat de sessiecookie alleen via HTTPS gaat. */

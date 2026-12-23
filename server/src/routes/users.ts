@@ -116,6 +116,8 @@ export async function userRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const { rows } = await db.query("SELECT password_hash FROM users WHERE id = $1", [req.user!.id]);
     if (!(await verifyPassword(body.data.current, rows[0].password_hash))) return go(reply, "/account", "Het huidige wachtwoord klopt niet.");
     await db.query("UPDATE users SET password_hash = $2 WHERE id = $1", [req.user!.id, await hashPassword(body.data.password)]);
+    // Een link uit een eerdere mail "wachtwoord vergeten" werkt daarna niet meer.
+    await db.query("DELETE FROM password_resets WHERE user_id = $1", [req.user!.id]);
     // Alle andere sessies van deze gebruiker beëindigen; de huidige blijft.
     await db.query("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2", [req.user!.id, sha256(req.cookies[SESSION_COOKIE] ?? "")]);
     return go(reply, "/account", "Wachtwoord gewijzigd.");

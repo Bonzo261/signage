@@ -40,6 +40,8 @@ services:
       DATABASE_URL: postgres://signage:${POSTGRES_PASSWORD}@db:5432/signage
       DATA_DIR: /data
       SECURE_COOKIES: "true"
+      # Adres in links, onder meer in de mail bij "wachtwoord vergeten".
+      PUBLIC_URL: https://${DOMAIN:?zet DOMAIN in .env}
       ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
       PLATFORM_ADMINS: ${PLATFORM_ADMINS:-}
       HOMEPAGE: ${HOMEPAGE:-true}

@@ -213,6 +213,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       <form method="post" action="/login"><label for="email">E-mailadres</label><input id="email" type="email" name="email" required autofocus>
       <label for="password">Wachtwoord</label><input id="password" type="password" name="password" required>
       <p><button type="submit">Inloggen</button></p></form>
+      <p><a href="/wachtwoord-vergeten">Wachtwoord vergeten?</a></p>
       ${(await signupOpen(db)) ? html`<p class="muted">Nog geen account? <a href="/signup">Maak een organisatie aan</a>.</p>` : ""}</div>`,
     );
   });
