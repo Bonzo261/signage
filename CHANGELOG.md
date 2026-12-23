@@ -8,6 +8,11 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
 
 ## [Nog niet uitgebracht]
 
+### Opgelost
+
+- Het tijdelijke wachtwoord van een nieuwe gebruiker stond in hoofdletters op het scherm, terwijl er ook kleine
+  letters in zitten. Wie het overtypte, kon niet inloggen. Je ziet het nu precies zoals het is.
+
 ## [0.5.0] - 2026-12-23
 
 **Getest op echte hardware:** de speler draait op een Raspberry Pi 3B, ook met wisselen van wifi, en de
