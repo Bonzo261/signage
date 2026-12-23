@@ -3,67 +3,92 @@
 Alle noemenswaardige wijzigingen in Dialoop staan hier, de nieuwste bovenaan. Versienummers volgen
 [semantic versioning](https://semver.org/lang/nl/). Een versie uitbrengen: zet het nummer in
 `server/package.json` en `player/signage_player/__init__.py`, vul dit bestand aan en push een git-tag
-(`git tag v0.4.0 && git push --tags`, zonder punt na de v), of maak een release op GitHub. GitHub Actions
-maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-APK erbij.
+(`git tag v0.5.0 && git push --tags`, zonder punt na de v), of maak een release op GitHub. GitHub Actions
+maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-APK erbij.
 
 ## [Nog niet uitgebracht]
 
+## [0.5.0] - 2026-12-23
+
+**Getest op echte hardware:** de speler draait op een Raspberry Pi 3B, ook met wisselen van wifi, en de
+Android-speler op een Lenovo ThinkSmart met LineageOS. Andere apparaten zijn nog niet bevestigd.
+
 ### Nieuw
 
-- **Backup via SFTP**: bij Platformbeheer > Backups kun je nu ook een server of NAS met SFTP kiezen
-  (wachtwoord of privésleutel). De vingerafdruk van de server wordt bij de eerste verbinding onthouden.
-- **WebDAV en Stack**: het adres uit de browser (zoals `https://naam.stackstorage.com/files/Backups`) wordt
-  vanzelf het WebDAV-adres, ontbrekende mappen worden aangemaakt, omleidingen worden gevolgd en *HTTP 405*
-  krijgt een uitleg.
-- **Wachtwoord van de speler in de beheeromgeving**: de speler geeft het wachtwoord van zijn hotspot en
-  instelpagina door aan het platform. Een beheerder ziet het bij **Spelers**, ook als de speler offline is,
-  en het staat vanzelf op de sticker. De speler doet dit zodra hij zichzelf heeft bijgewerkt. Het wachtwoord
-  staat leesbaar in de database en dus ook in backups; stel daar een backupwachtwoord in.
-- **Overgang tussen dia's** per presentatie, bij *Instellingen*: *Via zwart* (zoals tot nu toe: elke dia
-  komt op uit zwart en zakt weer weg) of *Direct* (geen zwart tussen de dia's). Bestaande presentaties blijven via zwart.
-  Gaat mee in export, import en backup.
-- **Sticker met QR-code en storing melden**: bij een speler maak je met **Sticker maken** een label voor een
-  labelprinter (zoals de DYMO MobileLabeler, vanaf 12 mm tape) met het wachtwoord van de speler en een
-  QR-code. Die opent `/storing/<code>`, waar iedereen zonder inloggen een storing meldt of iets vraagt over
-  dat scherm. Meldingen staan bij **Spelers** en bij **Platformbeheer > Storingen**, en gaan per mail naar
-  de organisatie en naar het contactadres van het platform.
-- De platformbeheerder kan een **organisatie verwijderen** (Platformbeheer > Organisaties > Verwijderen), na
-  het intypen van de naam. Vooraf komt er automatisch een backup van de organisatie, die onderaan
-  Platformbeheer te downloaden is. Presentaties, dia's, media (ook de bestanden), spelers, menukaart en
-  deellinks gaan mee; gebruikers die nergens anders bij hoorden ook. Facturen blijven bewaard.
-- De Android-speler is te downloaden vanaf je eigen Dialoop-server: open `https://<jouw-server>/apk` in de
-  browser van het apparaat of in de app *Downloader*. De server-image bevat steeds de APK van dezelfde versie.
+- **Vrij indelen**: een nieuwe soort dia waarop je zelf titel, tekst, lijst, afbeeldingen, video, logo en
+  gekleurde vlakken sleept en vergroot, met hulplijnen, ongedaan maken en het echte beeld van de tv zodra je
+  loslaat. Bij bestaande dia's (Informatie, Lijst, Foto, Mededeling en Kader) maakt de knop *Zelf indelen* een
+  kopie met alles al op zijn plek. Aan de spelers verandert niets. (#51)
 - **PowerPoint importeren** (Presentaties > PowerPoint importeren): van een `.pptx` maak je een nieuwe
   presentatie waarin teksten, foto's, vlakken, tabellen en één video per dia losse onderdelen zijn die je
   gewoon aanpast. Kleuren en plekken blijven zoals in de PowerPoint, lettertypen komen uit de huisstijl.
   Verborgen dia's staan uit. Animaties en grafieken gaan niet mee; na het importeren staat erbij op welke
-  dia's iets ontbreekt.
-- **Vrij indelen**: een nieuwe soort dia waarop je zelf titel, tekst, lijst, afbeeldingen, video, logo en
-  gekleurde vlakken sleept en vergroot, met hulplijnen, ongedaan maken en het echte beeld van de tv zodra je
-  loslaat. Bij bestaande dia's (Informatie, Lijst, Foto, Mededeling en Kader) maakt de knop *Zelf indelen* een
-  kopie met alles al op zijn plek. Aan de spelers verandert niets.
+  dia's iets ontbreekt. (#53)
 - **Delen voor review**: bij een presentatie maak je een deellink (`/bekijk/<code>`) waarmee iemand de
   presentatie in de browser bekijkt zoals op de tv, zonder in te loggen en zonder speler. Kies hoe lang de
   link geldig is (1, 7 of 30 dagen of tot je hem intrekt) en of de kijker ook dia's ziet die uit staan.
   De kijker kan per dia een opmerking achterlaten; die staan bij de presentatie onder *Opmerkingen van
-  kijkers*, met een teller bij de dia en een knop *Afgehandeld*. Links zijn in te trekken.
+  kijkers*, met een teller bij de dia en een knop *Afgehandeld*. Links zijn in te trekken. (#41)
+- **Overgang tussen dia's** per presentatie, bij *Instellingen*: *Via zwart* (zoals tot nu toe: elke dia
+  komt op uit zwart en zakt weer weg) of *Direct* (geen zwart tussen de dia's). Bestaande presentaties blijven via zwart.
+  Gaat mee in export, import en backup. (#48)
+- **Sticker met QR-code en storing melden**: bij een speler maak je met **Sticker maken** een label voor een
+  labelprinter (zoals de DYMO MobileLabeler, vanaf 12 mm tape) met het wachtwoord van de speler en een
+  QR-code. Die opent `/storing/<code>`, waar iedereen zonder inloggen een storing meldt of iets vraagt over
+  dat scherm. Meldingen staan bij **Spelers** en bij **Platformbeheer > Storingen**, en gaan per mail naar
+  de organisatie en naar het contactadres van het platform. (#49)
+- **Wachtwoord van de speler in de beheeromgeving**: de speler geeft het wachtwoord van zijn hotspot en
+  instelpagina door aan het platform. Een beheerder ziet het bij **Spelers**, ook als de speler offline is,
+  en het staat vanzelf op de sticker. De speler doet dit zodra hij zichzelf heeft bijgewerkt. Het wachtwoord
+  staat leesbaar in de database en dus ook in backups; stel daar een backupwachtwoord in. (#50)
 - **Wifi wijzigen op de instelpagina van de Pi**: kies een netwerk uit de lijst of typ de naam van een verborgen
   netwerk. Lukt verbinden niet, of is de server via het nieuwe netwerk niet bereikbaar, dan gaat de speler
   terug naar het oude netwerk en staat op de instelpagina waarom. Een netwerk is ook alvast te bewaren voor
   later, en bewaarde netwerken zijn te vergeten. **Let op:** voer op bestaande spelers het installatiecommando
-  één keer opnieuw uit; dit onderdeel komt niet mee met de automatische update.
+  één keer opnieuw uit; dit onderdeel komt niet mee met de automatische update. (#47)
+- **Backup via SFTP**: bij Platformbeheer > Backups kun je nu ook een server of NAS met SFTP kiezen
+  (wachtwoord of privésleutel). De vingerafdruk van de server wordt bij de eerste verbinding onthouden. (#52)
+- **WebDAV en Stack**: het adres uit de browser (zoals `https://naam.stackstorage.com/files/Backups`) wordt
+  vanzelf het WebDAV-adres, ontbrekende mappen worden aangemaakt, omleidingen worden gevolgd en *HTTP 405*
+  krijgt een uitleg. (#52)
+- De platformbeheerder kan een **organisatie verwijderen** (Platformbeheer > Organisaties > Verwijderen), na
+  het intypen van de naam. Vooraf komt er automatisch een backup van de organisatie, die onderaan
+  Platformbeheer te downloaden is. Presentaties, dia's, media (ook de bestanden), spelers, menukaart en
+  deellinks gaan mee; gebruikers die nergens anders bij hoorden ook. Facturen blijven bewaard. (#45)
+- De Android-speler is te downloaden vanaf je eigen Dialoop-server: open `https://<jouw-server>/apk` in de
+  browser van het apparaat of in de app *Downloader*. De server-image bevat steeds de APK van dezelfde versie. (#38)
+- **Beeld draaien op Android**: bij **Spelers** kies je per Android-speler *Automatisch (standsensor)*,
+  *Liggend* of *Liggend op z'n kop*. Standaard volgt het beeld de standsensor en is het altijd liggend. (#40)
 - Elke dia heeft in de lijst van de presentatie een knop **Verwijderen**, met een bevestiging ervoor.
   Voorheen kon dat alleen onder in de dia-editor. Bij het verwijderen gaan ook het filmpje voor de tv (als
   geen andere dia het gebruikt) en het voorbeeld weg; open opmerkingen van kijkers over die dia worden
-  afgehandeld.
+  afgehandeld. (#43)
 - **Voorbeeld afspelen** heeft nu knoppen voor vorige dia, pauze en volgende dia (ook met de pijltjestoetsen
-  en de spatiebalk), en video's spelen nu ook in Safari op iPhone en iPad.
+  en de spatiebalk), en video's spelen nu ook in Safari op iPhone en iPad. (#41)
+- **Uitleg voor de Lenovo Smart Clock** (eerste versie) als speler, in `docs/smart-clock.md`. Nog niet op een
+  echte klok getest. (#46)
 
 ### Opgelost
 
 - De Pi-installatie (`install.sh`) stopte bij een eerste installatie zonder melding na *Gebruiker en mappen*,
   waardoor er geen wachtwoord verscheen en de speler niet werd ingesteld. Het script maakt het wachtwoord nu
-  zonder die fout, en meldt voortaan op welke regel het stopt als er toch iets misgaat.
+  zonder die fout, en meldt voortaan op welke regel het stopt als er toch iets misgaat. (#44)
+- Een lang bijschrift op een fotodia liep rechts buiten beeld; het breekt nu af binnen de marges. (#42)
+- Het instellingenscherm van de Android-speler was op sommige apparaten (Lenovo ThinkSmart met LineageOS)
+  onleesbaar door verschoven tekst en zwarte vlakken. (#39)
+
+### Bijwerken vanaf 0.4.0
+
+- Maak eerst een backup bij Platformbeheer > Backups.
+- Haal de nieuwe image op met `docker compose pull` en start opnieuw met `docker compose up -d`. De
+  databasemigraties `016_player_rotation.sql` tot en met `020_player_setup_password.sql` draaien vanzelf bij
+  het starten. Aan `docker-compose.yml` en `.env` hoeft niets te veranderen.
+- De Raspberry Pi-spelers werken zichzelf bij. **Voor wifi wijzigen op de instelpagina** voer je op elke
+  bestaande Pi het installatiecommando één keer opnieuw uit; instellingen en koppeling blijven bewaard.
+- Installeer op Android-spelers de nieuwe APK over de oude heen, via `https://<jouw-server>/apk` of vanaf de
+  release op GitHub. Dat is nodig voor *Beeld draaien* en het herstelde instellingenscherm.
+- De wachtwoorden van de spelers komen leesbaar in de database en dus ook in de volledige backups te staan.
+  Stel bij Platformbeheer > Backups een backupwachtwoord in als je dat nog niet had.
 
 ## [0.4.0] - 2026-12-20
 
@@ -294,6 +319,8 @@ Eerste versie.
 - Server-image in GitHub Container Registry; spelers installeren en bijwerken vanaf de eigen server. (#6)
 - Speler op meer hardware: Raspberry Pi 3, 4 en 5, Armbian en mini-pc's. (#7)
 
+[0.5.0]: https://github.com/Bonzo261/signage/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/Bonzo261/signage/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Bonzo261/signage/compare/v0.2.5...v0.3.0
 [0.2.5]: https://github.com/Bonzo261/signage/compare/v0.2.0...v0.2.5
 [0.2.0]: https://github.com/Bonzo261/signage/compare/v0.1.5...v0.2.0
