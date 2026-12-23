@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { MAX_LAYOUT } from "../free.js";
 import { sha256 } from "../auth.js";
 import type { Db } from "../db.js";
 import { detectImageType, mediaPath, writeAtomic } from "../storage.js";
@@ -51,7 +52,7 @@ export const exportSchema = z.object({
       z.object({
         label: z.string().trim().min(1).max(100),
         template: z.enum(Object.keys(templates) as [string, ...string[]]),
-        fields: z.record(z.string().max(100), z.string().max(4000)),
+        fields: z.record(z.string().max(100), z.string().max(MAX_LAYOUT)),
         enabled: z.boolean(),
         show_from: date,
         show_until: date,
@@ -165,7 +166,7 @@ export async function importPresentation(db: Db, orgId: string, data: Presentati
         `INSERT INTO slides (org_id, presentation_id, position, label, template, fields, enabled, show_from, show_until, duration_s,
                              show_days, show_time_from, show_time_until, show_clock)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-        [orgId, presentationId, i, s.label, s.template, fields, s.enabled && !missing, s.show_from, s.show_until, s.duration_s,
+        [orgId, presentationId, i, s.label, s.template, def.clean ? def.clean(fields) : fields, s.enabled && !missing, s.show_from, s.show_until, s.duration_s,
          days && days.length < 7 ? days : null, s.show_time_from, s.show_time_until, s.show_clock],
       );
     }

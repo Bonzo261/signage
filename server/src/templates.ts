@@ -4,13 +4,17 @@
  * sjabloon en vult de velden in; kleuren en logo komen uit de huisstijl.
  */
 
+import { IMAGE_SLOTS, cleanFreeFields, initialLayout, itemsFor, shapeBehind, type FreeItem } from "./free.js";
 import { formatPrice } from "./menu.js";
 
 export const WIDTH = 1920;
 export const HEIGHT = 1080;
 
-/** "categories": vinkjes voor de categorieën van de menukaart (komma-gescheiden id's). */
-export type FieldKind = "text" | "textarea" | "lines" | "image" | "video" | "select" | "color" | "categories";
+/**
+ * "categories": vinkjes voor de categorieën van de menukaart (komma-gescheiden id's).
+ * "layout": de indeling van een vrije dia (JSON, zie free.ts).
+ */
+export type FieldKind = "text" | "textarea" | "lines" | "image" | "video" | "select" | "color" | "categories" | "layout";
 
 export type FieldGroup = "inhoud" | "achtergrond" | "opmaak";
 
@@ -120,16 +124,27 @@ export type TemplateDef = {
   feed?: "news" | "weather" | "agenda" | "web" | "menu";
   /** Velden waarmee een nieuwe dia van dit sjabloon begint. */
   initial?: SlideFields;
+  /** Zelfde, voor een sjabloon waarvan het begin afhangt van de stand van het scherm. */
+  initialFor?: (portrait: boolean) => SlideFields;
+  /** Of een video in het kader het kader vult of helemaal getoond wordt; anders bepaalt het veld "fit" dat. */
+  videoFit?: (fields: SlideFields) => "vullen" | "passend";
+  /** Maakt velden uit een formulier of importbestand netjes voordat ze worden opgeslagen. */
+  clean?: (fields: SlideFields) => SlideFields;
   build: (fields: SlideFields, images: ResolvedImages, brand: Brand, data?: LiveData) => El;
 };
 
 // Minimale JSX-vervanger voor satori.
-export type El = { type: string; props: Record<string, unknown> & { children?: unknown } };
+export type El = { type: string; key?: string; props: Record<string, unknown> & { children?: unknown } };
 type Style = Record<string, string | number>;
 
 export function h(type: string, style: Style, ...children: unknown[]): El {
   const flat = children.flat().filter((c) => c !== null && c !== undefined && c !== false && c !== "");
   return { type, props: { style, children: flat.length === 1 ? flat[0] : flat } };
+}
+
+/** Geeft een onderdeel een naam, zodat "Zelf indelen" (free-convert.ts) terug kan vinden waar het staat. */
+function named(key: string, el: El): El {
+  return { ...el, key };
 }
 
 function img(src: string, style: Style): El {
@@ -418,7 +433,7 @@ function theme(f: SlideFields, images: ResolvedImages, brand: Brand, defaultBg: 
 function framed(t: Theme, src: string | null, style: Style, fill = "#000000"): El {
   const { radius, border, borderColor, shadow } = t.frame;
   const inner = Math.max(0, radius - border);
-  return h(
+  return named("image", h(
     "div",
     {
       display: "flex",
@@ -431,7 +446,7 @@ function framed(t: Theme, src: string | null, style: Style, fill = "#000000"): E
     src
       ? img(src, { width: "100%", height: "100%", objectFit: "cover", borderRadius: inner })
       : h("div", { display: "flex", width: "100%", height: "100%", borderRadius: inner, backgroundColor: fill }),
-  );
+  ));
 }
 
 /** Logo op een wit vlak, zodat een logo met donkere tekst ook op de hoofdkleur leesbaar is. */
@@ -493,19 +508,23 @@ function page(t: Theme, brand: Brand, ...content: Array<El | null>): El {
 
 /** Zet de tekst in een vlak als dat gekozen is. */
 function textBlock(t: Theme, style: Style, ...children: Array<El | null>): El {
-  return h("div", { display: "flex", flexDirection: "column", ...style, ...(t.panel ?? {}) }, ...children);
+  const el = h("div", { display: "flex", flexDirection: "column", ...style, ...(t.panel ?? {}) }, ...children);
+  return t.panel ? named("panel", el) : el;
 }
 
 function title(text: string, t: Theme, size = 96): El {
-  return h("div", { display: "flex", fontFamily: t.headFont, fontSize: size, fontWeight: 700, color: t.heading, lineHeight: 1.1, marginBottom: 48 }, text);
+  return named("title", h("div", { display: "flex", fontFamily: t.headFont, fontSize: size, fontWeight: 700, color: t.heading, lineHeight: 1.1, marginBottom: 48 }, text));
 }
 
 function paragraphs(text: string, size: number, t: Theme): El {
   const parts = text.split(/\n+/).map((p) => p.trim()).filter(Boolean);
-  return h(
-    "div",
-    { display: "flex", flexDirection: "column", fontSize: size, lineHeight: 1.35, color: t.ink },
-    ...parts.map((p) => h("div", { display: "flex", marginBottom: Math.round(size * 0.5) }, p)),
+  return named(
+    "body",
+    h(
+      "div",
+      { display: "flex", flexDirection: "column", fontSize: size, lineHeight: 1.35, color: t.ink },
+      ...parts.map((p) => h("div", { display: "flex", marginBottom: Math.round(size * 0.5) }, p)),
+    ),
   );
 }
 
@@ -553,6 +572,36 @@ export function parseLines(text: string): Array<{ left: string; right: string | 
     });
 }
 
+type ListStyle = { size: number; leftW: number; stack: boolean; left: string; right: string; line: string; bullet: string };
+
+/** Rijen van een lijst: twee kolommen als er ergens een "|" staat, anders een stip voor elke regel. */
+function listRows(rows: ReturnType<typeof parseLines>, s: ListStyle): El {
+  const twoCols = rows.some((r) => r.right !== null);
+  const row: Style = { display: "flex", fontSize: s.size, color: s.right, padding: `${Math.round(s.size * 0.32)}px 0`, borderBottom: `2px solid ${s.line}` };
+  return h(
+    "div",
+    { display: "flex", flexDirection: "column", fontSize: s.size },
+    ...rows.map((r) =>
+      s.stack && twoCols
+        ? // Staand is er geen ruimte voor twee kolommen: links vet, rechts eronder.
+          h(
+            "div",
+            { ...row, flexDirection: "column" },
+            h("div", { display: "flex", fontWeight: 700, color: s.left }, r.left),
+            r.right ? h("div", { display: "flex" }, r.right) : null,
+          )
+        : h(
+            "div",
+            { ...row, alignItems: "center" },
+            twoCols
+              ? h("div", { display: "flex", width: s.leftW, fontWeight: 700, color: s.left }, r.left)
+              : h("div", { display: "flex", width: 28, height: 28, borderRadius: 14, backgroundColor: s.bullet, marginRight: 36 }),
+            h("div", { display: "flex", flex: 1 }, twoCols ? (r.right ?? "") : r.left),
+          ),
+    ),
+  );
+}
+
 const lijst: TemplateDef = {
   id: "lijst",
   label: "Lijst of data",
@@ -568,28 +617,7 @@ const lijst: TemplateDef = {
     const rows = parseLines(f.lines ?? "");
     const size = rows.length <= 5 ? 54 : rows.length <= 8 ? 44 : 34;
     const twoCols = rows.some((r) => r.right !== null);
-    const list = h(
-      "div",
-      { display: "flex", flexDirection: "column" },
-      ...rows.map((r) =>
-        t.portrait && twoCols
-          ? // Staand is er geen ruimte voor twee kolommen: links vet, rechts eronder.
-            h(
-              "div",
-              { display: "flex", flexDirection: "column", fontSize: size, padding: `${Math.round(size * 0.32)}px 0`, borderBottom: `2px solid ${t.line}` },
-              h("div", { display: "flex", fontWeight: 700, color: t.heading }, r.left),
-              r.right ? h("div", { display: "flex" }, r.right) : null,
-            )
-          : h(
-          "div",
-          { display: "flex", alignItems: "center", fontSize: size, padding: `${Math.round(size * 0.32)}px 0`, borderBottom: `2px solid ${t.line}` },
-          twoCols
-            ? h("div", { display: "flex", width: 520, fontWeight: 700, color: t.heading }, r.left)
-            : h("div", { display: "flex", width: 28, height: 28, borderRadius: 14, backgroundColor: brand.accent, marginRight: 36 }),
-          h("div", { display: "flex", flex: 1 }, twoCols ? (r.right ?? "") : r.left),
-        ),
-      ),
-    );
+    const list = named("list", listRows(rows, { size, leftW: 520, stack: t.portrait && twoCols, left: t.heading, right: t.ink, line: t.line, bullet: brand.accent }));
     return page(
       t,
       brand,
@@ -598,7 +626,7 @@ const lijst: TemplateDef = {
         { width: "100%", alignSelf: "flex-start" },
         title(f.title ?? "", t),
         list,
-        f.footnote ? h("div", { display: "flex", marginTop: 36, fontSize: 36, color: t.muted }, f.footnote) : null,
+        f.footnote ? named("footnote", h("div", { display: "flex", marginTop: 36, fontSize: 36, color: t.muted }, f.footnote)) : null,
       ),
     );
   },
@@ -692,10 +720,10 @@ const mededeling: TemplateDef = {
         textBlock(
           t,
           { alignItems: "center", textAlign: "center", maxWidth: t.w - 220 },
-          h("div", { display: "flex", width: 160, height: 16, borderRadius: 8, backgroundColor: brand.accent, marginBottom: 60 }),
-          h("div", { display: "flex", justifyContent: "center", maxWidth: t.w - 320, fontFamily: t.headFont, fontSize: fitFontSize((f.headline ?? "").length * 3, t.portrait ? 104 : 120, t.portrait ? 64 : 72), fontWeight: 700, lineHeight: 1.1, color: t.ink }, f.headline ?? ""),
-          f.subline ? h("div", { display: "flex", justifyContent: "center", maxWidth: t.w - 420, fontSize: t.portrait ? 46 : 52, marginTop: 48, opacity: 0.9, color: t.ink }, f.subline) : null,
-          brand.logo && showLogo ? h("div", { display: "flex", marginTop: 90 }, logoBadge(brand.logo, 110)) : null,
+          named("bar", h("div", { display: "flex", width: 160, height: 16, borderRadius: 8, backgroundColor: brand.accent, marginBottom: 60 })),
+          named("title", h("div", { display: "flex", justifyContent: "center", maxWidth: t.w - 320, fontFamily: t.headFont, fontSize: fitFontSize((f.headline ?? "").length * 3, t.portrait ? 104 : 120, t.portrait ? 64 : 72), fontWeight: 700, lineHeight: 1.1, color: t.ink }, f.headline ?? "")),
+          f.subline ? named("body", h("div", { display: "flex", justifyContent: "center", maxWidth: t.w - 420, fontSize: t.portrait ? 46 : 52, marginTop: 48, opacity: 0.9, color: t.ink }, f.subline)) : null,
+          brand.logo && showLogo ? h("div", { display: "flex", marginTop: 90 }, named("logo", logoBadge(brand.logo, 110))) : null,
         ),
       ),
     );
@@ -1713,7 +1741,150 @@ const WEB_ICON = `data:image/svg+xml;base64,${Buffer.from(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19"/><path d="M12 2.5c2.6 2.6 4 6 4 9.5s-1.4 6.9-4 9.5c-2.6-2.6-4-6-4-9.5s1.4-6.9 4-9.5z"/></svg>`,
 ).toString("base64")}`;
 
-export const templates: Record<string, TemplateDef> = { info, lijst, foto, mededeling, kader, menu, nieuws, weer, agenda, webpagina, video };
+const freeMedia: FieldDef[] = [
+  ...IMAGE_SLOTS.map((name, i): FieldDef => ({ name, label: `Afbeelding ${i + 1}`, kind: "image" })),
+  { name: "video", label: "Video", kind: "video" },
+];
+
+/** Opmaak van een vrije dia. Een vlak achter de tekst maak je daar zelf, dus die keuze telt niet mee. */
+function freeTheme(f: SlideFields, images: ResolvedImages, brand: Brand): Theme {
+  return theme({ ...f, [panel.name]: "geen" }, images, brand, LIGHT_BG);
+}
+
+/** Wat de editor nodig heeft om onderdelen tijdens het slepen te tekenen zoals op de dia. */
+export function freeStage(f: SlideFields, images: ResolvedImages, brand: Brand) {
+  const t = freeTheme(f, images, brand);
+  return { ink: t.ink, heading: t.heading, line: t.line, frame: t.frame, footerTop: t.footer ? t.h - FOOTER_H : null, primary: brand.primary, accent: brand.accent, orgName: brand.orgName };
+}
+
+/** Kleuren voor tekst op een vrije dia; "auto" kijkt naar het vlak waar de tekst op ligt. */
+function freeColors(items: FreeItem[], i: number, t: Theme, brand: Brand) {
+  const fixed = (c: string, auto: string) => ({ auto, hoofdkleur: brand.primary, accent: brand.accent, wit: "#ffffff", donker: INK })[c] ?? c;
+  const it = items[i]!;
+  const behind = shapeBehind(items, i);
+  const light = behind ? luminance(fixed(behind.color, brand.accent)) < 0.3 : t.ink === "#ffffff";
+  const ink = fixed(it.color, light ? "#ffffff" : INK);
+  return {
+    ink,
+    heading: it.color === "auto" ? (light ? "#ffffff" : brand.primary) : ink,
+    line: light ? "rgba(255,255,255,0.35)" : "#dde3ea",
+    fill: fixed(it.color, brand.accent),
+  };
+}
+
+const ALIGN = { links: ["flex-start", "left"], midden: ["center", "center"], rechts: ["flex-end", "right"] } as const;
+const VALIGN = { boven: "flex-start", midden: "center", onder: "flex-end" } as const;
+
+/** De binnenkant van het kader om een afbeelding of video op een vrije dia. */
+function freeFrame(it: FreeItem, t: Theme): { radius: number; border: number } {
+  if (!it.frame) return { radius: 0, border: 0 };
+  // Een rand die niet in een klein vak past, wordt dunner (even, want de video ligt erbinnen).
+  const border = Math.min(t.frame.border, even(Math.min(it.w, it.h) / 8));
+  return { radius: Math.min(t.frame.radius, Math.floor(Math.min(it.w, it.h) / 2)), border };
+}
+
+function freeElement(items: FreeItem[], i: number, t: Theme, images: ResolvedImages, brand: Brand): El | null {
+  const it = items[i]!;
+  const box: Style = { display: "flex", position: "absolute", left: it.x, top: it.y, width: it.w, height: it.h };
+  const c = freeColors(items, i, t, brand);
+  switch (it.type) {
+    case "title":
+    case "text": {
+      const head = it.type === "title";
+      const [justifyContent, textAlign] = ALIGN[it.align];
+      return h(
+        "div",
+        {
+          ...box,
+          flexDirection: "column",
+          justifyContent: VALIGN[it.valign],
+          fontFamily: head ? t.headFont : t.font,
+          fontWeight: head || it.bold ? 700 : 400,
+          fontSize: it.size,
+          lineHeight: head ? 1.1 : 1.35,
+          color: head ? c.heading : c.ink,
+        },
+        // Een lege regel is een halve regel wit, net als tussen alinea's op de andere dia's.
+        ...it.text.split("\n").map((l) =>
+          l.trim()
+            ? h("div", { display: "flex", flexShrink: 0, width: it.w, justifyContent, textAlign, wordBreak: "break-word" }, l.trim())
+            : h("div", { display: "flex", flexShrink: 0, height: Math.round(it.size * 0.5) }),
+        ),
+      );
+    }
+    case "list":
+      return h(
+        "div",
+        { ...box, flexDirection: "column", justifyContent: VALIGN[it.valign] },
+        listRows(parseLines(it.text), { size: it.size, leftW: Math.round(it.w * 0.307), stack: it.w < 1000, left: c.heading, right: c.ink, line: c.line, bullet: brand.accent }),
+      );
+    case "shape": {
+      const radius = { huisstijl: t.frame.radius, recht: 0, rond: 9999 }[it.corners];
+      return h("div", { ...box, backgroundColor: c.fill, opacity: it.opacity / 100, borderRadius: Math.min(radius, Math.floor(Math.min(it.w, it.h) / 2)) });
+    }
+    case "logo": {
+      if (!brand.logo) return h("div", { ...box, alignItems: "center", fontFamily: t.headFont, fontWeight: 700, fontSize: Math.round(it.h * 0.5), color: c.heading }, brand.orgName);
+      const pad = it.badge ? Math.round(it.h * 0.1) : 0;
+      return h(
+        "div",
+        { ...box, ...(it.badge ? { backgroundColor: "#ffffff", borderRadius: Math.round(it.h / 5) } : {}) },
+        img(brand.logo, { position: "absolute", left: pad * 2, top: pad, width: Math.max(1, it.w - pad * 4), height: Math.max(1, it.h - pad * 2), objectFit: "contain" }),
+      );
+    }
+    default: {
+      // Zonder gekozen afbeelding of video komt er niets op de tv; de editor laat wel een leeg vak zien.
+      const src = it.type === "video" ? images.video : it.src && images[it.src];
+      if (!src) return null;
+      const { radius, border } = freeFrame(it, t);
+      const contain = it.fit === "passend";
+      const inner: Style = { width: it.w - 2 * border, height: it.h - 2 * border, borderRadius: Math.max(0, radius - border) };
+      return h(
+        "div",
+        {
+          ...box,
+          borderRadius: radius,
+          ...(border ? { backgroundColor: t.frame.borderColor } : {}),
+          // Een passende afbeelding heeft lege randen; daar hoort geen schaduw om een onzichtbaar vak.
+          ...(it.frame && t.frame.shadow && (!contain || border || it.type === "video") ? { boxShadow: "0 18px 50px rgba(0,0,0,0.35)" } : {}),
+        },
+        h(
+          "div",
+          { display: "flex", position: "absolute", left: border, top: border, overflow: "hidden", ...inner, ...(contain && (border || it.type === "video") ? { backgroundColor: brand.primary } : {}) },
+          img(src, { ...inner, objectFit: contain ? "contain" : "cover" }),
+        ),
+      );
+    }
+  }
+}
+
+const vrij: TemplateDef = {
+  id: "vrij",
+  label: "Vrij indelen",
+  description: "Zelf titel, tekst, afbeeldingen, video, logo en vlakken op de dia slepen. Voor als de andere soorten niet passen.",
+  initialFor: (portrait) => ({ layout: initialLayout(portrait) }),
+  fields: [{ name: "layout", label: "Indeling", kind: "layout" }, ...freeMedia, ...pageStyleFields.filter((f) => f !== panel)],
+  clean: cleanFreeFields,
+  videoFit: (f) => itemsFor(f.layout, false).find((i) => i.type === "video")?.fit ?? "vullen",
+  videoFrame(f, portrait) {
+    const t = freeTheme(f, {}, { orgName: "", primary: "#000000", accent: "#000000", logo: null, portrait });
+    const it = itemsFor(f.layout, !!portrait).find((i) => i.type === "video");
+    if (!it) return { x: 0, y: 0, w: t.w, h: t.h, radius: 0 };
+    const { radius, border: b } = freeFrame(it, t);
+    return { x: it.x + b, y: it.y + b, w: it.w - 2 * b, h: it.h - 2 * b, radius: Math.max(0, radius - b) };
+  },
+  build(f, images, brand) {
+    const t = freeTheme(f, images, brand);
+    const items = itemsFor(f.layout, t.portrait);
+    return screen(
+      t,
+      t.sideBar ? h("div", { display: "flex", position: "absolute", top: 0, left: 0, width: 28, height: t.footer ? t.h - FOOTER_H : t.h, backgroundColor: brand.accent }) : null,
+      t.footer ? h("div", { display: "flex", position: "absolute", left: 0, bottom: 0, width: t.w, flexDirection: "column" }, footer(brand, t)) : null,
+      ...items.map((_, i) => freeElement(items, i, t, images, brand)),
+    );
+  },
+};
+
+export const templates: Record<string, TemplateDef> = { info, lijst, foto, mededeling, kader, vrij, menu, nieuws, weer, agenda, webpagina, video };
 
 export function getTemplate(id: string): TemplateDef {
   const t = templates[id];

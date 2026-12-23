@@ -14,22 +14,23 @@ nodig, behalve bij het [installeren van een speler](#een-speler-aansluiten).
 3. [De huisstijl instellen](#de-huisstijl-instellen)
 4. [Dia's maken](#dias-maken)
 5. [De opmaak van een dia](#de-opmaak-van-een-dia)
-6. [Wanneer een dia te zien is](#wanneer-een-dia-te-zien-is)
-7. [De klok](#de-klok)
-8. [Foto's en video's](#fotos-en-videos)
-9. [Agenda en webpagina's](#agenda-en-webpaginas)
-10. [Menukaart voor horeca](#menukaart-voor-horeca)
-11. [Een staand scherm](#een-staand-scherm)
-12. [Spoedmelding](#spoedmelding)
-13. [Delen voor review](#delen-voor-review)
-14. [Een speler aansluiten](#een-speler-aansluiten)
-15. [Spelers beheren](#spelers-beheren)
-16. [Koppelingen met andere systemen](#koppelingen-met-andere-systemen)
-17. [Gebruikers en rollen](#gebruikers-en-rollen)
-18. [Meerdere organisaties](#meerdere-organisaties)
-19. [Exporteren en importeren](#exporteren-en-importeren)
-20. [Backups](#backups)
-21. [Problemen oplossen](#problemen-oplossen)
+6. [Een dia zelf indelen](#een-dia-zelf-indelen)
+7. [Wanneer een dia te zien is](#wanneer-een-dia-te-zien-is)
+8. [De klok](#de-klok)
+9. [Foto's en video's](#fotos-en-videos)
+10. [Agenda en webpagina's](#agenda-en-webpaginas)
+11. [Menukaart voor horeca](#menukaart-voor-horeca)
+12. [Een staand scherm](#een-staand-scherm)
+13. [Spoedmelding](#spoedmelding)
+14. [Delen voor review](#delen-voor-review)
+15. [Een speler aansluiten](#een-speler-aansluiten)
+16. [Spelers beheren](#spelers-beheren)
+17. [Koppelingen met andere systemen](#koppelingen-met-andere-systemen)
+18. [Gebruikers en rollen](#gebruikers-en-rollen)
+19. [Meerdere organisaties](#meerdere-organisaties)
+20. [Exporteren en importeren](#exporteren-en-importeren)
+21. [Backups](#backups)
+22. [Problemen oplossen](#problemen-oplossen)
 
 ## Inloggen
 
@@ -150,6 +151,7 @@ eventueel een naam (die zie alleen jij) en klik op **Toevoegen**.
 | **Foto** | Een foto over het hele scherm met een bijschrift en een langzame zoom. |
 | **Mededeling** | Grote tekst op een gekleurde achtergrond, voor korte en belangrijke berichten. |
 | **Kader met foto of video** | Tekst met een kader waarin een foto staat of een video speelt. |
+| **Vrij indelen** | Zelf titel, tekst, afbeeldingen, video, logo en vlakken op de dia slepen. Voor als de andere soorten niet passen. Zie [Een dia zelf indelen](#een-dia-zelf-indelen). |
 | **Video** | Een filmpje over het hele scherm, zonder geluid. |
 | **Nieuws (RSS-feed)** | De laatste berichten uit een RSS- of Atom-feed, bijvoorbeeld van een nieuwssite of je eigen website. Vul het adres van de feed in en kies hoe vaak hij ververst (elk kwartier tot elke drie uur). Alleen bij echt nieuws komt er een nieuwe versie op de tv. |
 | **Agenda** | De afspraken van vandaag of de komende dagen uit een agenda van Google, Outlook/Microsoft 365 of Apple, bijvoorbeeld van een vergaderruimte. Zie [Agenda en webpagina's](#agenda-en-webpaginas). |
@@ -202,6 +204,42 @@ anders, open dan in de editor **Achtergrond** of **Kaders en opmaak** en kies da
 
 Tip: houd de tekst kort. Op een tv-scherm lezen mensen in het voorbijgaan; drie tot vijf regels per dia
 werkt het best.
+
+## Een dia zelf indelen
+
+Past geen van de soorten dia's bij wat je wilt, dan kun je alles zelf op zijn plek slepen. Dat kan op twee
+manieren:
+
+- Kies bij **Dia toevoegen** de soort **Vrij indelen**. Je begint dan met een titel en een tekst.
+- Open een bestaande dia (Informatie, Lijst, Foto, Mededeling of Kader) en klik onderaan op **Zelf indelen**.
+  Je krijgt een kopie waarin alles al op dezelfde plek staat. De oude dia blijft zoals hij is. Sla wijzigingen
+  in de oude dia eerst op, want de kopie gaat uit van de opgeslagen versie. Bij een foto vervalt de langzame zoom.
+
+![De editor van een vrije dia](img/dia-vrij-indelen.png)
+
+- **Toevoegen**: met de knoppen boven de dia zet je er een titel, tekst, lijst, afbeelding, video, logo of
+  gekleurd vlak bij.
+- **Verplaatsen en vergroten**: sleep een onderdeel, of trek aan de vierkantjes op de rand. Het klikt vast op de
+  randen, het midden en de marges van de dia en op de andere onderdelen; dan zie je een roze lijn. Houd **Alt**
+  ingedrukt om dat even uit te zetten, of **Shift** om recht opzij of recht omhoog te schuiven. Met de
+  pijltjestoetsen verschuif je in kleine stappen.
+- **Wijzigen**: klik op een onderdeel en pas rechts de tekst, grootte, uitlijning, kleur of afbeelding aan. Bij
+  *Automatisch* kiest Dialoop donkere of witte tekst, passend bij het vlak of de achtergrond erachter.
+- **Voor of achter**: met **Naar voren** en **Naar achteren**. In de lijst **Onderdelen** staat wat vooraan ligt
+  bovenaan; daar kies je ook iets dat achter een ander onderdeel zit.
+- **Vergissing?** Klik op **Ongedaan maken** of druk op Ctrl+Z.
+
+Tijdens het slepen tekent de editor de dia zelf. Kort nadat je loslaat zie je het echte beeld, zoals het op de
+tv komt. Pas als je op **Opslaan** klikt, verandert er iets op het scherm.
+
+Goed om te weten:
+
+- Er past één video op een dia. Die ligt altijd bovenop, en de dia duurt zo lang als de video.
+- Een indeling is voor een liggend of een staand scherm. Zet je de presentatie om, dan staat de indeling
+  verkleind in het midden tot je hem opnieuw indeelt.
+- Verslepen kan op een computer of tablet. Op een telefoon pas je alleen de inhoud aan.
+- Lettertypen, achtergrond, streep en balk komen uit de [huisstijl](#de-huisstijl-instellen), net als bij de
+  andere dia's.
 
 ## Wanneer een dia te zien is
 
