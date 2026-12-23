@@ -173,6 +173,21 @@ describe("aftel-dia op het scherm", () => {
     }
   });
 
+  it("werkt als dezelfde dia in twee presentaties staat; verwijderen in de ene laat de andere heel", async () => {
+    const o = await setup();
+    const id = await o.add("aftellen", { event: "het schoolfeest", date: "2026-06-02" });
+    const second = (await db.query("INSERT INTO presentations (org_id, name) VALUES ($1, 'Kantine') RETURNING id", [o.orgId])).rows[0].id;
+    await post(app, o.cookie, `/slides/${id}/presentations`, { presentation_id: second });
+    await o.work();
+    const other = (await db.query("SELECT day_clips FROM slides WHERE presentation_id = $1", [second])).rows[0];
+    expect(Object.keys(other.day_clips).sort()).toEqual(["2026-06-01", "2026-06-02"]);
+    await post(app, o.cookie, `/slides/${id}/delete`, {});
+    vi.setSystemTime(new Date("2026-06-02T00:01:00+02:00"));
+    const { slides } = await currentPlaylist(db, second, o.orgId, TZ);
+    expect(slides.map((s) => s.clip_sha)).toEqual([other.day_clips["2026-06-02"]]);
+    await fs.stat(clipPath(slides[0]!.clip_sha!));
+  });
+
   it("laat een speler ook de clips van de komende dagen downloaden, maar niet die van een ander", async () => {
     const o = await setup();
     const id = await o.add("aftellen", { event: "het toernooi", date: "2026-06-02" });

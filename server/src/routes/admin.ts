@@ -3,9 +3,10 @@ import fs from "node:fs";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { BRAND, LOGO_MARK_SVG } from "../brand.js";
 import { z } from "zod";
-import { SESSION_COOKIE, createSession, deleteSession, getSessionUser, isPlatformAdmin, sha256, switchSessionOrg, verifyPassword, type SessionUser } from "../auth.js";
+import { DUMMY_HASH, SESSION_COOKIE, createSession, deleteSession, getSessionUser, isPlatformAdmin, sha256, switchSessionOrg, verifyPassword, type SessionUser } from "../auth.js";
 import { config } from "../config.js";
 import type { Db } from "../db.js";
+import { waitText } from "../login-guard.js";
 import { createOrganization } from "../orgs.js";
 import { generateSettingsPin, normalizePairingCode } from "../pairing.js";
 import { todayIn } from "../playlist.js";
@@ -37,6 +38,7 @@ import { billingRoutes } from "./billing.js";
 import { backupRoutes } from "./backup.js";
 import { openCommentCounts, shareAdminRoutes, shareSections } from "./share.js";
 import { groupOptions, groupedPlayers, groupsSection, loadGroups, ownGroup, playerGroupRoutes } from "./player-groups.js";
+import { existingSlideForm, sharedCard, sharedSlideRoutes, sharedUses, useNames, type SharedUse } from "./shared-slides.js";
 import { reportsSection, supportAdminRoutes } from "./support.js";
 
 declare module "fastify" {
@@ -167,8 +169,11 @@ function fieldInput(f: FieldDef, value: string, media: MediaOption[], inherit: s
 }
 
 /** Knop om een dia te verwijderen, met een bevestiging die de naam van de dia noemt. */
-function deleteSlideForm(s: { id: string; label: string }, text = "Verwijderen") {
-  return html`<form class="inline" method="post" action="/slides/${s.id}/delete" data-confirm="Dia “${s.label}” verwijderen? Dit kun je niet ongedaan maken. Wil je hem alleen tijdelijk van het scherm halen, zet hem dan uit." onsubmit="return confirm(this.dataset.confirm)"><button class="danger" type="submit">${text}</button></form>`;
+function deleteSlideForm(s: { id: string; label: string }, uses: SharedUse[] = [], text = "Verwijderen") {
+  const question = uses.length
+    ? `Dia “${s.label}” uit deze presentatie verwijderen? In ${useNames(uses)} blijft hij staan.`
+    : `Dia “${s.label}” verwijderen? Dit kun je niet ongedaan maken. Wil je hem alleen tijdelijk van het scherm halen, zet hem dan uit.`;
+  return html`<form class="inline" method="post" action="/slides/${s.id}/delete" data-confirm="${question}" onsubmit="return confirm(this.dataset.confirm)"><button class="danger" type="submit">${text}</button></form>`;
 }
 
 function slideState(s: { template: string; fields: Record<string, string>; enabled: boolean; show_from: string | null; show_until: string | null; render_status: string }, today: string) {
@@ -196,6 +201,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   });
 
   await previewRoutes(app, { db });
+  await sharedSlideRoutes(app, { db });
   await editorRoutes(app);
   await userRoutes(app, { db });
   await billingRoutes(app, { db });
@@ -213,28 +219,41 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
 
   // ---------- Inloggen en aanmelden ----------
 
-  app.get("/login", async (req, reply) => {
-    if (req.user) return go(reply, "/presentations");
-    return send(
+  const loginPage = async (req: FastifyRequest, reply: FastifyReply, error = "") =>
+    send(
       reply,
       req,
       "Inloggen",
       html`<div class="login-mark">${raw(LOGO_MARK_SVG)}</div><div class="card" style="max-width:420px;margin:0 auto 40px"><h1>Inloggen bij ${BRAND.name}</h1>
+      ${error ? html`<div class="flash" role="alert">${error}</div>` : ""}
       <form method="post" action="/login"><label for="email">E-mailadres</label><input id="email" type="email" name="email" required autofocus>
       <label for="password">Wachtwoord</label><input id="password" type="password" name="password" required>
       <p><button type="submit">Inloggen</button></p></form>
       <p><a href="/wachtwoord-vergeten">Wachtwoord vergeten?</a></p>
       ${(await signupOpen(db)) ? html`<p class="muted">Nog geen account? <a href="/signup">Maak een organisatie aan</a>.</p>` : ""}</div>`,
     );
+
+  app.get("/login", async (req, reply) => {
+    if (req.user) return go(reply, "/presentations");
+    return loginPage(req, reply);
   });
 
   app.post("/login", async (req, reply) => {
     const body = z.object({ email: z.string(), password: z.string() }).safeParse(req.body);
     if (!body.success) return go(reply, "/login", "Vul je e-mailadres en wachtwoord in.");
     const { rows } = await db.query("SELECT id, password_hash FROM users WHERE email = lower($1)", [body.data.email.trim()]);
+    // Een onbekend e-mailadres telt net zo mee, zodat de rem niet verraadt welke accounts bestaan.
+    const account = rows[0]?.id ?? sha256(body.data.email.trim().toLowerCase());
+    const wait = app.loginGuard.attempt(account, req.ip);
+    if (wait) {
+      req.log.warn({ ip: req.ip }, "Inloggen geweigerd: te veel mislukte pogingen");
+      reply.code(429).header("retry-after", wait);
+      return loginPage(req, reply, `Er is te vaak een verkeerd wachtwoord ingevuld. Wacht ${waitText(wait)} en probeer het opnieuw, of klik hieronder op Wachtwoord vergeten.`);
+    }
     // Altijd een hash vergelijken, ook als de gebruiker niet bestaat, zodat de responstijd niets verraadt.
-    const ok = await verifyPassword(body.data.password, rows[0]?.password_hash ?? "$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvali");
+    const ok = await verifyPassword(body.data.password, rows[0]?.password_hash ?? DUMMY_HASH);
     if (!rows[0] || !ok) return go(reply, "/login", "E-mailadres of wachtwoord klopt niet.");
+    app.loginGuard.success(account, req.ip);
     const member = await db.query("SELECT 1 FROM memberships WHERE user_id = $1", [rows[0].id]);
     if (!member.rowCount && !isPlatformAdmin(body.data.email.trim())) return go(reply, "/login", "Je account hoort niet (meer) bij een organisatie. Vraag een beheerder om je toe te voegen.");
     setSessionCookie(reply, await createSession(db, rows[0].id));
@@ -377,6 +396,9 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     // Deellinks en opmerkingen van kijkers.
     const review = await shareSections(db, req, pres.id);
     const openComments = await openCommentCounts(db, pres.id, pres.org_id);
+    // Dia's die ook in andere presentaties staan, en dia's die je hier kunt hergebruiken.
+    const shared = await sharedUses(db, pres.org_id, pres.id);
+    const existing = await existingSlideForm(db, pres.org_id, pres.id);
     const webNote = (s: Record<string, any>) => {
       const web = webSlide(s.template, s.fields);
       if (!web) return "";
@@ -415,12 +437,13 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
             ${s.show_days?.length ? html` · alleen ${s.show_days.map((d: number) => DAY_NAMES[d - 1]).join(", ")}` : ""}
             ${s.show_time_from || s.show_time_until ? html` · ${s.show_time_from ?? "00:00"}-${s.show_time_until ?? "24:00"}` : ""}
             ${pres.clock_enabled && !s.show_clock ? " · zonder klok" : ""}</div>
+            ${shared.has(s.id) ? html`<div class="muted">Staat ook in ${useNames(shared.get(s.id)!)}</div>` : ""}
             ${webNote(s)}
             ${s.render_error ? html`<div class="help">${s.render_error}</div>` : ""}</div>
           <form class="inline" method="post" action="/slides/${s.id}/toggle"><button class="secondary" type="submit">${s.enabled ? "Uitzetten" : "Aanzetten"}</button></form>
           <form class="inline" method="post" action="/slides/${s.id}/move"><input type="hidden" name="dir" value="up"><button class="secondary" type="submit" ${i === 0 ? raw("disabled") : ""} aria-label="Omhoog">↑</button></form>
           <form class="inline" method="post" action="/slides/${s.id}/move"><input type="hidden" name="dir" value="down"><button class="secondary" type="submit" ${i === slides.length - 1 ? raw("disabled") : ""} aria-label="Omlaag">↓</button></form>
-          ${deleteSlideForm(s)}
+          ${deleteSlideForm(s, shared.get(s.id))}
         </div>`,
       )}
       ${review.comments}
@@ -446,6 +469,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         <label for="template">Soort dia</label><select id="template" name="template">${Object.values(templates).map((t) => html`<option value="${t.id}">${t.label}: ${t.description}</option>`)}</select>
         <label for="label">Naam (alleen voor jezelf)</label><input id="label" type="text" name="label" required placeholder="Bijvoorbeeld Zomerrooster">
         <p><button type="submit">Toevoegen</button></p></form>
+      ${existing}
       <h2>Instellingen</h2>
       <form class="card" method="post" action="/presentations/${pres.id}">
         <label for="name">Naam</label><input id="name" type="text" name="name" value="${pres.name}" required>
@@ -708,6 +732,8 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
             ${isStyleField(group(g)[0]!) ? html`<div class="help">Standaard volgt een dia de opmaak die bij <a href="/settings">Huisstijl</a> staat. Kies hier alleen iets als deze dia moet afwijken.</div>` : ""}
             ${group(g).map(field)}</details>`
         : "";
+    const uses = (await sharedUses(db, s.org_id, s.presentation_id)).get(s.id) ?? [];
+    const shared = await sharedCard(db, s.org_id, s, uses);
     const portrait = s.orientation !== "liggend";
     const layout = free ? parseLayout(s.fields.layout) : null;
     const editor = free
@@ -726,9 +752,10 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       req,
       s.label,
       html`<p><a href="/presentations/${s.presentation_id}">← ${s.presentation_name}</a></p><h1>${s.label}</h1>
+      ${uses.length ? html`<p>Staat ook in <strong>${useNames(uses)}</strong>. Wat je opslaat, verandert daar mee. <a href="#presentaties">Meer hierover</a></p>` : ""}
       <div class="row" style="align-items:flex-start">
         <form class="card grow" method="post" action="/slides/${s.id}" data-live-url="/slides/${s.id}/live-preview.png" data-live-note="Voorbeeld van je wijzigingen. Klik op Opslaan om ze op de tv te zetten." ${s.render_status === "done" ? "" : raw("data-live-now")}>
-          <label><input type="checkbox" name="enabled" value="1" ${s.enabled ? raw("checked") : ""}> Deze dia staat aan</label>
+          <label><input type="checkbox" name="enabled" value="1" ${s.enabled ? raw("checked") : ""}> ${uses.length ? `Deze dia staat aan in ${s.presentation_name}` : "Deze dia staat aan"}</label>
           <label for="label">Naam (alleen voor jezelf)</label><input id="label" type="text" name="label" value="${s.label}" required>
           ${free ? editor : group("inhoud").map(field)}
           ${section("achtergrond", "Achtergrond")}
@@ -755,7 +782,8 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       </div>
       <p class="row"><form class="inline" method="post" action="/slides/${s.id}/duplicate"><button class="secondary" type="submit">Dupliceren</button></form>
         ${CONVERTIBLE.includes(s.template) ? html`<form class="inline" method="post" action="/slides/${s.id}/free"><button class="secondary" type="submit" title="Maakt een kopie van de opgeslagen dia, waarin je alle onderdelen kunt verslepen">Zelf indelen</button></form>` : ""}
-        ${deleteSlideForm(s, "Dia verwijderen")}</p>`,
+        ${deleteSlideForm(s, uses, uses.length ? "Uit deze presentatie verwijderen" : "Dia verwijderen")}</p>
+      ${shared}`,
     );
   });
 
@@ -782,9 +810,11 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     if (parsed.data.show_from && parsed.data.show_until && parsed.data.show_from > parsed.data.show_until)
       return go(reply, `/slides/${s.id}`, "De einddatum ligt vóór de begindatum.");
     const fields = await slideFields(def, form, req.user!.orgId);
+    // Staat de dia in meer presentaties, dan veranderen die mee; aan of uit geldt alleen hier.
     await db.query(
-      `UPDATE slides SET label = $2, fields = $3, enabled = $4, show_from = $5, show_until = $6, duration_s = $7,
-              show_days = $8, show_time_from = $9, show_time_until = $10, show_clock = $11, render_status = 'pending', updated_at = now() WHERE id = $1`,
+      `UPDATE slides SET label = $2, fields = $3, enabled = CASE WHEN id = $1 THEN $4 ELSE enabled END, show_from = $5, show_until = $6, duration_s = $7,
+              show_days = $8, show_time_from = $9, show_time_until = $10, show_clock = $11, render_status = 'pending', updated_at = now()
+        WHERE org_id = $12 AND (id = $1 OR shared_id = (SELECT shared_id FROM slides WHERE id = $1))`,
       [
         s.id,
         parsed.data.label,
@@ -797,9 +827,11 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         parsed.data.show_time_from,
         parsed.data.show_time_until,
         form.show_clock === "1",
+        req.user!.orgId,
       ],
     );
-    return go(reply, `/slides/${s.id}`, "Opgeslagen. Het voorbeeld wordt bijgewerkt.");
+    const uses = (await sharedUses(db, s.org_id, s.presentation_id)).get(s.id);
+    return go(reply, `/slides/${s.id}`, uses ? `Opgeslagen, ook voor ${useNames(uses)}. Het voorbeeld wordt bijgewerkt.` : "Opgeslagen. Het voorbeeld wordt bijgewerkt.");
   });
 
   app.post<{ Params: { id: string } }>("/slides/:id/toggle", async (req, reply) => {
@@ -978,7 +1010,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     if (!uuid.safeParse(req.params.id).success) return reply.code(404).send("Niet gevonden");
     const orgId = req.user!.orgId;
     const used = await db.query(
-      `SELECT label FROM slides WHERE org_id = $1 AND EXISTS (SELECT 1 FROM jsonb_each_text(fields) WHERE value = $2)
+      `SELECT DISTINCT label FROM slides WHERE org_id = $1 AND EXISTS (SELECT 1 FROM jsonb_each_text(fields) WHERE value = $2)
        UNION ALL SELECT 'logo in de huisstijl' FROM organizations WHERE id = $1 AND logo_media_id = $2::uuid
        UNION ALL SELECT 'achtergrond in de huisstijl' FROM organizations WHERE id = $1 AND slide_style->>'bg_image' = $2
        UNION ALL SELECT 'lettertype in de huisstijl' FROM organizations WHERE id = $1 AND $2::uuid IN (font_regular_media_id, font_bold_media_id)`,

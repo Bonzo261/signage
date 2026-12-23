@@ -39,7 +39,7 @@ export async function createOrgBackup(db: Db, orgId: string, dir: string): Promi
   if (!org) throw new Error("Organisatie niet gevonden");
   const { rows: pres } = await db.query("SELECT id, name, default_duration_s, orientation, clock_enabled, clock_position, transition FROM presentations WHERE org_id = $1 ORDER BY created_at", [orgId]);
   const { rows: slides } = await db.query(
-    `SELECT presentation_id, label, template, fields, enabled, show_from, show_until, duration_s, show_days, show_time_from, show_time_until, show_clock
+    `SELECT presentation_id, label, template, fields, enabled, show_from, show_until, duration_s, show_days, show_time_from, show_time_until, show_clock, shared_id AS shared
        FROM slides WHERE org_id = $1 ORDER BY presentation_id, position`,
     [orgId],
   );
@@ -150,6 +150,8 @@ const manifestSchema = z.object({
               show_time_from: time,
               show_time_until: time,
               show_clock: z.boolean().default(true),
+              // Dezelfde dia in meerdere presentaties; ontbreekt in oudere backups (dan los).
+              shared: id.nullable().default(null),
             }),
           )
           .max(500),
@@ -251,24 +253,33 @@ export async function restoreOrgBackup(db: Db, orgId: string, archive: string, o
         return out;
       };
 
+      // Gedeelde dia's blijven onderling gekoppeld, maar niet aan dia's die er al stonden.
+      const sharedIds = new Map<string, string>();
       let slideCount = 0;
       for (const p of data.presentations) {
         const { rows } = await client.query("INSERT INTO presentations (org_id, name, default_duration_s, orientation, clock_enabled, clock_position, transition) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
           [orgId, p.name, p.default_duration_s, p.orientation, p.clock_enabled, p.clock_position, p.transition],
         );
         let pos = 0;
+        const inPresentation = new Set<string>();
         for (const s of p.slides) {
           if (!templates[s.template]) {
             skipped.push(`dia "${s.label}" (onbekend sjabloon)`);
             continue;
           }
           const days = s.show_days?.length ? [...new Set(s.show_days)].sort() : null;
+          let shared: string | null = null;
+          if (s.shared && !inPresentation.has(s.shared)) {
+            inPresentation.add(s.shared);
+            shared = sharedIds.get(s.shared) ?? crypto.randomUUID();
+            sharedIds.set(s.shared, shared);
+          }
           await client.query(
             `INSERT INTO slides (org_id, presentation_id, position, label, template, fields, enabled, show_from, show_until, duration_s,
-                                 show_days, show_time_from, show_time_until, show_clock)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+                                 show_days, show_time_from, show_time_until, show_clock, shared_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
             [orgId, rows[0].id, pos++, s.label, s.template, remap(s.fields), s.enabled, s.show_from, s.show_until, s.duration_s,
-             days && days.length < 7 ? days : null, s.show_time_from, s.show_time_until, s.show_clock],
+             days && days.length < 7 ? days : null, s.show_time_from, s.show_time_until, s.show_clock, shared],
           );
           slideCount++;
         }
