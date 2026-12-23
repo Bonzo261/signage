@@ -10,6 +10,9 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
 
 ### Nieuw
 
+- **Overgang tussen dia's** per presentatie, bij *Instellingen*: *Via zwart* (zoals tot nu toe, elke dia
+  faadt in en uit) of *Direct* (geen zwart tussen de dia's). Bestaande presentaties blijven via zwart.
+  Gaat mee in export, import en backup.
 - De Android-speler is te downloaden vanaf je eigen Dialoop-server: open `https://<jouw-server>/apk` in de
   browser van het apparaat of in de app *Downloader*. De server-image bevat steeds de APK van dezelfde versie.
 - **Delen voor review**: bij een presentatie maak je een deellink (`/bekijk/<code>`) waarmee iemand de
