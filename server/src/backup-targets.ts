@@ -11,15 +11,19 @@ import http from "node:http";
 import https from "node:https";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
+import { Client as SshClient, type SFTPWrapper } from "ssh2";
 
 export type S3Settings = { endpoint: string; region: string; bucket: string; prefix: string; accessKey: string; secretKey: string };
 export type WebdavSettings = { url: string; user: string; pass: string };
 export type FolderSettings = { path: string };
-export type TargetKind = "s3" | "webdav" | "map";
+/** `hostKey`: vingerafdruk (SHA256:...) van de server, vastgelegd bij de eerste verbinding. */
+export type SftpSettings = { host: string; port: number; user: string; pass: string; privateKey: string; path: string; hostKey: string };
+export type TargetKind = "s3" | "webdav" | "sftp" | "map";
 
 export type TargetSettings =
   | { kind: "s3"; s3: S3Settings }
   | { kind: "webdav"; webdav: WebdavSettings }
+  | { kind: "sftp"; sftp: SftpSettings }
   | { kind: "map"; map: FolderSettings };
 
 export interface BackupTarget {
@@ -32,10 +36,26 @@ export interface BackupTarget {
   download(name: string, file: string): Promise<void>;
 }
 
-type HttpResult = { status: number; body: Buffer };
+type HttpResult = { status: number; body: Buffer; location?: string; /** Het adres na omleidingen. */ url?: URL };
 
-/** Eén HTTP-verzoek; `body` mag een bestand zijn (wordt gestreamd). Volgt geen omleidingen. */
-function request(method: string, url: URL, headers: Record<string, string>, body?: { file: string } | Buffer, timeoutMs = 60_000): Promise<HttpResult> {
+/**
+ * Eén HTTP-verzoek; `body` mag een bestand zijn (wordt gestreamd). Volgt tot drie omleidingen
+ * (bijvoorbeeld van http naar https of naar een adres met een / erachter); het wachtwoord gaat
+ * alleen mee naar dezelfde server.
+ */
+async function request(method: string, url: URL, headers: Record<string, string>, body?: { file: string } | Buffer, timeoutMs = 60_000): Promise<HttpResult> {
+  let current = url;
+  let h = headers;
+  for (let i = 0; ; i++) {
+    const res = await requestOnce(method, current, h, body, timeoutMs);
+    if (![301, 302, 307, 308].includes(res.status) || !res.location || i === 3) return { ...res, url: current };
+    const next = new URL(res.location, current);
+    if (next.host !== current.host) h = Object.fromEntries(Object.entries(h).filter(([k]) => k.toLowerCase() !== "authorization"));
+    current = next;
+  }
+}
+
+function requestOnce(method: string, url: URL, headers: Record<string, string>, body?: { file: string } | Buffer, timeoutMs = 60_000): Promise<HttpResult> {
   return new Promise((resolve, reject) => {
     const lib = url.protocol === "https:" ? https : http;
     const req = lib.request(url, { method, headers }, (res) => {
@@ -43,7 +63,7 @@ function request(method: string, url: URL, headers: Record<string, string>, body
       res.on("data", (c: Buffer) => {
         if (chunks.reduce((n, b) => n + b.length, 0) < 4 * 1024 * 1024) chunks.push(c);
       });
-      res.on("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) }));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks), location: res.headers.location }));
       res.on("error", reject);
     });
     // Geen antwoord binnen de tijd (een upload van een groot bestand mag lang duren, zolang er iets gebeurt).
@@ -82,10 +102,14 @@ function httpError(what: string, res: HttpResult): Error {
   const code = /<Code>([^<]+)<\/Code>/.exec(text)?.[1];
   const message = /<Message>([^<]+)<\/Message>/.exec(text)?.[1];
   const hint =
-    res.status === 401 || res.status === 403
-      ? " Controleer de gebruikersnaam/sleutel en het wachtwoord/geheim."
-      : res.status === 404
-        ? " Bestaat de bucket of map?"
+    res.status === 401
+      ? " Controleer de gebruikersnaam en het wachtwoord (of de sleutel en het geheim)."
+      : res.status === 403
+        ? " Geen toegang: controleer de gebruikersnaam/sleutel, het wachtwoord/geheim en of je in deze map mag schrijven."
+      : res.status === 405
+        ? " Dit adres is geen WebDAV-map. Bij Stack is het https://jouwnaam.stackstorage.com/remote.php/webdav/ met de map erachter."
+        : res.status === 404 || res.status === 409
+        ? " Bestaat de bucket of map? Controleer het adres."
         : "";
   return new Error(`${what} mislukt (HTTP ${res.status}${code ? ` ${code}` : ""})${message ? `: ${message}` : "."}${hint}`);
 }
@@ -188,10 +212,31 @@ const decodeXml = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").r
 
 // ---------- WebDAV ----------
 
+/** Map voor de backups als er geen gekozen is (WebDAV-hoofdmap of SFTP zonder map). */
+export const DEFAULT_FOLDER = "Dialoop-backups";
+
+/**
+ * Maakt van wat iemand invult een bruikbaar WebDAV-adres. Bij Stack (TransIP) mag je ook alleen
+ * https://naam.stackstorage.com of een map daarachter invullen: dan komt /remote.php/webdav ervoor.
+ */
+export function webdavBase(input: string): URL {
+  const u = new URL(input.trim().includes("://") ? input.trim() : `https://${input.trim()}`);
+  if (/\.stackstorage\.com$/i.test(u.hostname) && !/^\/remote\.php\/(web)?dav(\/|$)/i.test(u.pathname)) {
+    // Een adres uit de browser, zoals /files/Backups of /s/..., wijst niet naar WebDAV.
+    const folder = u.pathname.replace(/^\/(files|apps\/files)(\/|$)/i, "/").replace(/^\/+|\/+$/g, "");
+    u.pathname = `/remote.php/webdav/${folder}`;
+    u.search = "";
+  }
+  if (!u.pathname.endsWith("/")) u.pathname += "/";
+  // Geen map gekozen (de hoofdmap van Stack of Nextcloud): dan een eigen map, niet los in de hoofdmap.
+  if (/^\/remote\.php\/(webdav|dav\/files\/[^/]+)\/$/i.test(u.pathname)) u.pathname += `${DEFAULT_FOLDER}/`;
+  return u;
+}
+
 class WebdavTarget implements BackupTarget {
   private base: URL;
   constructor(private s: WebdavSettings) {
-    this.base = new URL(s.url.endsWith("/") ? s.url : `${s.url}/`);
+    this.base = webdavBase(s.url);
   }
   describe() {
     return `WebDAV: ${this.base.host}${decodeURIComponent(this.base.pathname)}`;
@@ -202,10 +247,28 @@ class WebdavTarget implements BackupTarget {
   private file(name: string) {
     return new URL(encodeURIComponent(name), this.base);
   }
+  /**
+   * Zorgt dat de map bestaat. Eerst kijken of hij er al is; zo niet, dan elke map in het pad
+   * aanmaken (de bovenste bestaan meestal al en geven dan een fout die we negeren).
+   */
+  private async ensureFolder() {
+    const probe = await request("PROPFIND", this.base, this.headers({ depth: "0" }));
+    if (probe.status === 401) throw httpError("Inloggen bij WebDAV", probe);
+    // 405: dit adres kent geen WebDAV (vaak het adres van de website in plaats van de WebDAV-map).
+    if (probe.status === 405) throw httpError("Verbinden met WebDAV", probe);
+    if (probe.status === 207 || probe.status === 200) {
+      // Omgeleid (bijvoorbeeld naar een adres met een / erachter): de bestanden daar neerzetten.
+      if (probe.url && probe.url.href !== this.base.href) this.base = new URL(probe.url.href.endsWith("/") ? probe.url.href : `${probe.url.href}/`);
+      return;
+    }
+    const parts = this.base.pathname.split("/").filter(Boolean);
+    for (let i = 1; i <= parts.length; i++) {
+      const res = await request("MKCOL", new URL(`/${parts.slice(0, i).join("/")}/`, this.base), this.headers());
+      if (res.status === 401) throw httpError("Inloggen bij WebDAV", res);
+    }
+  }
   async upload(name: string, file: string) {
-    // De map aanmaken als die er nog niet is (405 = bestaat al).
-    const mk = await request("MKCOL", this.base, this.headers());
-    if (mk.status === 401 || mk.status === 403) throw httpError("Inloggen bij WebDAV", mk);
+    await this.ensureFolder();
     const size = (await fs.stat(file)).size;
     const res = await request("PUT", this.file(name), this.headers({ "content-length": String(size), "content-type": "application/octet-stream" }), { file }, 10 * 60_000);
     if (res.status < 200 || res.status >= 300) throw httpError("Uploaden naar WebDAV", res);
@@ -228,6 +291,112 @@ class WebdavTarget implements BackupTarget {
   async remove(name: string) {
     const res = await request("DELETE", this.file(name), this.headers());
     if (res.status !== 204 && res.status !== 200 && res.status !== 404) throw httpError("Verwijderen bij WebDAV", res);
+  }
+}
+
+// ---------- SFTP ----------
+
+/** Vingerafdruk van een host key zoals ssh die toont: SHA256:... */
+export const fingerprint = (key: Buffer) => `SHA256:${crypto.createHash("sha256").update(key).digest("base64").replace(/=+$/, "")}`;
+
+class SftpTarget implements BackupTarget {
+  constructor(
+    private s: SftpSettings,
+    private onHostKey?: (fp: string) => Promise<void> | void,
+  ) {}
+  describe() {
+    return `SFTP: ${this.s.user}@${this.s.host}${this.s.port && this.s.port !== 22 ? `:${this.s.port}` : ""}${this.dir().startsWith("/") ? "" : ":"}${this.dir()}`;
+  }
+  private dir() {
+    return this.s.path.trim().replace(/\/+$/, "") || DEFAULT_FOLDER;
+  }
+  private remote(name: string) {
+    return path.posix.join(this.dir(), name);
+  }
+  /** Opent een verbinding, voert `fn` uit en sluit weer. Weigert als de server een andere host key heeft dan eerder. */
+  private session<T>(fn: (sftp: SFTPWrapper) => Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const conn = new SshClient();
+      let seen = "";
+      let settled = false;
+      const done = (err: Error | null, value?: T) => {
+        if (settled) return;
+        settled = true;
+        conn.end();
+        if (err) reject(err);
+        else resolve(value as T);
+      };
+      conn.on("ready", () => {
+        conn.sftp((err, sftp) => {
+          if (err) return done(new Error(`SFTP is niet beschikbaar op deze server: ${err.message}`));
+          Promise.resolve(seen && !this.s.hostKey ? this.onHostKey?.(seen) : undefined)
+            .then(() => fn(sftp))
+            .then((v) => done(null, v), (e) => done(e));
+        });
+      });
+      conn.on("error", (err: Error & { level?: string; code?: string }) => {
+        if (err.level === "client-authentication") return done(new Error("Inloggen bij SFTP mislukt: controleer de gebruikersnaam en het wachtwoord of de sleutel."));
+        if (err.level === "client-timeout") return done(new Error(`Geen antwoord van ${this.s.host} (time-out).`));
+        if (err.code === "ENOTFOUND") return done(new Error(`Server ${this.s.host} niet gevonden.`));
+        if (err.code === "ECONNREFUSED") return done(new Error(`Geen verbinding met ${this.s.host}:${this.s.port || 22}. Klopt de poort?`));
+        if (seen && this.s.hostKey && seen !== this.s.hostKey)
+          return done(new Error(`De server ${this.s.host} heeft een andere sleutel (${seen}) dan eerder (${this.s.hostKey}). Is dit echt jouw server? Wis dan de opgeslagen vingerafdruk en test opnieuw.`));
+        done(new Error(`SFTP: ${err.message}`));
+      });
+      try {
+        conn.connect({
+          host: this.s.host,
+          port: this.s.port || 22,
+          username: this.s.user,
+          password: this.s.pass || undefined,
+          privateKey: this.s.privateKey || undefined,
+          readyTimeout: 20_000,
+          hostVerifier: (key: Buffer) => {
+            seen = fingerprint(key);
+            return !this.s.hostKey || seen === this.s.hostKey;
+          },
+        });
+      } catch (err) {
+        done(new Error(`SFTP: ${(err as Error).message}`));
+      }
+    });
+  }
+  private static call<T>(fn: (cb: (err: Error | null | undefined, v?: T) => void) => void): Promise<T> {
+    return new Promise((resolve, reject) => fn((err, v) => (err ? reject(err) : resolve(v as T))));
+  }
+  async upload(name: string, file: string) {
+    await this.session(async (sftp) => {
+      // De map (en de mappen erboven) aanmaken; bestaat hij al, dan geeft dat een fout die we negeren.
+      const dir = this.dir();
+      const parts = dir.split("/").filter(Boolean);
+      for (let i = 1; i <= parts.length; i++) {
+        const p = `${dir.startsWith("/") ? "/" : ""}${parts.slice(0, i).join("/")}`;
+        await SftpTarget.call<void>((cb) => sftp.mkdir(p, (e) => cb(e))).catch(() => {});
+      }
+      const tmp = this.remote(`.${name}.tmp`);
+      await SftpTarget.call<void>((cb) => sftp.fastPut(file, tmp, (e) => cb(e))).catch((e: Error) => {
+        throw new Error(`Uploaden naar SFTP mislukt: ${e.message}. Bestaat de map ${dir} en mag je erin schrijven?`);
+      });
+      await SftpTarget.call<void>((cb) => sftp.rename(tmp, this.remote(name), (e) => cb(e))).catch(async () => {
+        await SftpTarget.call<void>((cb) => sftp.unlink(this.remote(name), (e) => cb(e))).catch(() => {});
+        await SftpTarget.call<void>((cb) => sftp.rename(tmp, this.remote(name), (e) => cb(e)));
+      });
+    });
+  }
+  async list() {
+    return this.session(async (sftp) => {
+      const entries = await SftpTarget.call<Array<{ filename: string; attrs: { mode: number } }>>((cb) => sftp.readdir(this.dir(), (e, l) => cb(e, l))).catch((e: Error) => {
+        throw new Error(`Map ${this.dir()} lezen via SFTP mislukt: ${e.message}`);
+      });
+      // Alleen gewone bestanden (S_IFREG).
+      return entries.filter((e) => (e.attrs.mode & 0o170000) === 0o100000).map((e) => e.filename);
+    });
+  }
+  async download(name: string, file: string) {
+    await this.session((sftp) => SftpTarget.call<void>((cb) => sftp.fastGet(this.remote(name), file, (e) => cb(e))));
+  }
+  async remove(name: string) {
+    await this.session((sftp) => SftpTarget.call<void>((cb) => sftp.unlink(this.remote(name), (e) => cb(e))));
   }
 }
 
@@ -255,15 +424,17 @@ class FolderTarget implements BackupTarget {
   }
 }
 
-export function makeTarget(t: TargetSettings): BackupTarget {
+/** `onHostKey`: wordt aangeroepen met de vingerafdruk van een SFTP-server die nog niet bekend was. */
+export function makeTarget(t: TargetSettings, opts: { onHostKey?: (fp: string) => Promise<void> | void } = {}): BackupTarget {
   if (t.kind === "s3") return new S3Target(t.s3);
   if (t.kind === "webdav") return new WebdavTarget(t.webdav);
+  if (t.kind === "sftp") return new SftpTarget(t.sftp, opts.onHostKey);
   return new FolderTarget(t.map);
 }
 
 /** Probeert een klein testbestand te schrijven, terug te vinden en weer te verwijderen. */
-export async function testTarget(t: TargetSettings, tmpDir: string): Promise<void> {
-  const target = makeTarget(t);
+export async function testTarget(t: TargetSettings, tmpDir: string, opts: { onHostKey?: (fp: string) => Promise<void> | void } = {}): Promise<void> {
+  const target = makeTarget(t, opts);
   const name = `dialoop-verbindingstest-${Date.now()}.txt`;
   const file = path.join(tmpDir, name);
   await fs.mkdir(tmpDir, { recursive: true });

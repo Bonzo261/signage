@@ -10,6 +10,11 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
 
 ### Nieuw
 
+- **Backup via SFTP**: bij Platformbeheer > Backups kun je nu ook een server of NAS met SFTP kiezen
+  (wachtwoord of privésleutel). De vingerafdruk van de server wordt bij de eerste verbinding onthouden.
+- **WebDAV en Stack**: het adres uit de browser (zoals `https://naam.stackstorage.com/files/Backups`) wordt
+  vanzelf het WebDAV-adres, ontbrekende mappen worden aangemaakt, omleidingen worden gevolgd en *HTTP 405*
+  krijgt een uitleg.
 - **Wachtwoord van de speler in de beheeromgeving**: de speler geeft het wachtwoord van zijn hotspot en
   instelpagina door aan het platform. Een beheerder ziet het bij **Spelers**, ook als de speler offline is,
   en het staat vanzelf op de sticker. De speler doet dit zodra hij zichzelf heeft bijgewerkt. Het wachtwoord

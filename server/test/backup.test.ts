@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -7,7 +8,8 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { autoBackup, backupSettings, createBackupFile, decryptFile, queueScheduledBackup, saveBackupSettings, BACKUP_DEFAULTS, type BackupSettings } from "../src/backup.js";
-import { testTarget } from "../src/backup-targets.js";
+import { makeTarget, testTarget, webdavBase } from "../src/backup-targets.js";
+import { fakeSftp } from "./fake-sftp.js";
 import { readRestoreJob, runRestore } from "../src/backup-restore.js";
 import type { Db } from "../src/db.js";
 import { migrate } from "../src/migrate.js";
@@ -233,6 +235,89 @@ describe("volledige backup", () => {
     const res = await post(app, beheer, "/platform/backups", { schedule: "dagelijks", hour: "3", keep: "14", target: "" });
     expect(decodeURIComponent(res.headers.location as string)).toContain("Kies een externe opslag");
     await saveBackupSettings(db, settings({}));
+  });
+});
+
+describe("Stack, WebDAV-mappen en SFTP", () => {
+  it("maakt van een Stack-adres uit de browser het WebDAV-adres", () => {
+    // Zonder map: een eigen map Dialoop-backups.
+    expect(webdavBase("https://bonne.stackstorage.com").href).toBe("https://bonne.stackstorage.com/remote.php/webdav/Dialoop-backups/");
+    expect(webdavBase("https://cloud.voorbeeld.nl/remote.php/dav/files/bonne").href).toBe("https://cloud.voorbeeld.nl/remote.php/dav/files/bonne/Dialoop-backups/");
+    expect(webdavBase("bonne.stackstorage.com/files/Backups/Dialoop").href).toBe("https://bonne.stackstorage.com/remote.php/webdav/Backups/Dialoop/");
+    expect(webdavBase("https://bonne.stackstorage.com/remote.php/webdav/Backups").href).toBe("https://bonne.stackstorage.com/remote.php/webdav/Backups/");
+    expect(webdavBase("https://cloud.voorbeeld.nl/remote.php/dav/files/b/Backups/").href).toBe("https://cloud.voorbeeld.nl/remote.php/dav/files/b/Backups/");
+  });
+
+  it("WebDAV: maakt ontbrekende mappen aan, volgt een omleiding en legt een 405 uit", async () => {
+    const dirs = new Set(["/", "/remote.php/", "/remote.php/webdav/"]);
+    const files = new Map<string, number>();
+    const server = http.createServer((req, res) => {
+      req.resume();
+      req.on("end", () => {
+        const p = decodeURIComponent(new URL(req.url!, "http://x").pathname);
+        if (p === "/oud/") return res.writeHead(301, { location: "/remote.php/webdav/Backups/Dialoop/" }).end();
+        if (p === "/files/Backups/") return res.writeHead(405).end();
+        if (req.method === "PROPFIND") return dirs.has(p) ? res.writeHead(207).end(`<d:multistatus xmlns:d="DAV:"><d:response><d:href>${p}</d:href></d:response>${[...files.keys()].filter((f) => f.startsWith(p)).map((f) => `<d:response><d:href>${f}</d:href></d:response>`).join("")}</d:multistatus>`) : res.writeHead(404).end();
+        if (req.method === "MKCOL") {
+          if (dirs.has(p)) return res.writeHead(405).end();
+          if (!dirs.has(p.replace(/[^/]+\/$/, ""))) return res.writeHead(409).end();
+          dirs.add(p);
+          return res.writeHead(201).end();
+        }
+        if (req.method === "PUT") {
+          if (!dirs.has(p.replace(/[^/]+$/, ""))) return res.writeHead(409).end();
+          files.set(p, 1);
+          return res.writeHead(201).end();
+        }
+        if (req.method === "DELETE") return files.delete(p), res.writeHead(204).end();
+        res.writeHead(400).end();
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      await testTarget({ kind: "webdav", webdav: { url: `${base}/remote.php/webdav/Backups/Dialoop`, user: "", pass: "" } }, await tmp());
+      expect(dirs.has("/remote.php/webdav/Backups/Dialoop/")).toBe(true);
+      await testTarget({ kind: "webdav", webdav: { url: `${base}/oud/`, user: "", pass: "" } }, await tmp());
+      await expect(testTarget({ kind: "webdav", webdav: { url: `${base}/files/Backups/`, user: "", pass: "" } }, await tmp())).rejects.toThrow(/HTTP 405.*geen WebDAV-map/);
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  });
+
+  it("SFTP: schrijft, vindt terug, ruimt op en onthoudt de vingerafdruk van de server", async () => {
+    const root = await tmp();
+    const sftp = fakeSftp(root, "bonne", "geheim");
+    const port = await sftp.start();
+    try {
+      // Zonder map komt er een map Dialoop-backups.
+      expect(makeTarget({ kind: "sftp", sftp: { host: "h", port: 22, user: "u", pass: "p", privateKey: "", path: "", hostKey: "" } }).describe()).toBe("SFTP: u@h:Dialoop-backups");
+      const form = { schedule: "uit", hour: "3", keep: "1", target: "sftp", sftp_host: "127.0.0.1", sftp_port: String(port), sftp_user: "bonne", sftp_pass: "geheim", sftp_path: "backups/dialoop" };
+      let res = await post(app, beheer, "/platform/backups/test", form);
+      expect(decodeURIComponent(res.headers.location as string)).toContain("De verbinding werkt");
+      const s = await backupSettings(db);
+      expect(s.sftp.hostKey).toMatch(/^SHA256:/);
+      expect(fsSync.existsSync(path.join(root, "backups", "dialoop"))).toBe(true);
+
+      await fs.writeFile(path.join(root, "backups", "dialoop", "dialoop-backup-2020-01-01T03-00-00Z.tar.gz"), "oud");
+      await db.query("INSERT INTO backups (trigger) VALUES ('handmatig')");
+      await autoBackup(db);
+      const names = await fs.readdir(path.join(root, "backups", "dialoop"));
+      expect(names).toHaveLength(1);
+      expect(names[0]).toMatch(/^dialoop-backup-.*\.tar\.gz$/);
+      const t = makeTarget({ kind: "sftp", sftp: s.sftp });
+      const local = path.join(await tmp(), "terug.tar.gz");
+      await t.download(names[0]!, local);
+      expect((await fs.stat(local)).size).toBe((await fs.stat(path.join(root, "backups", "dialoop", names[0]!))).size);
+
+      // Verkeerd wachtwoord, en een server met een andere sleutel.
+      res = await post(app, beheer, "/platform/backups/test", { ...form, sftp_pass: "fout" });
+      expect(decodeURIComponent(res.headers.location as string)).toContain("Inloggen bij SFTP mislukt");
+      await expect(testTarget({ kind: "sftp", sftp: { ...s.sftp, hostKey: "SHA256:iets-anders" } }, await tmp())).rejects.toThrow(/andere sleutel/);
+    } finally {
+      await sftp.stop();
+      await saveBackupSettings(db, settings({}));
+    }
   });
 });
 
