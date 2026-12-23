@@ -5,9 +5,12 @@ import type { Db } from "../db.js";
 import { html, type Raw } from "../views.js";
 import { API_SLIDE_LABEL, newApiKey } from "./api.js";
 import { go, send, uuid } from "./common.js";
+import { instagramCard, instagramRoutes } from "./instagram.js";
 
-/** Koppelingen: API-sleutels waarmee andere systemen een spoedmelding starten. Alleen voor beheerders. */
+/** Koppelingen: Instagram, en API-sleutels waarmee andere systemen een spoedmelding starten. Alleen voor beheerders. */
 export async function integrationRoutes(app: FastifyInstance, { db }: { db: Db }) {
+  await instagramRoutes(app, { db });
+
   async function page(req: FastifyRequest, reply: FastifyReply, created?: { name: string; key: string }) {
     const orgId = req.user!.orgId;
     const { rows: keys } = await db.query("SELECT id, name, prefix, created_at, last_used_at FROM api_keys WHERE org_id = $1 ORDER BY created_at", [orgId]);
@@ -24,13 +27,15 @@ export async function integrationRoutes(app: FastifyInstance, { db }: { db: Db }
       req,
       "Koppelingen",
       html`<h1>Koppelingen</h1>
+      ${created ? "" : await instagramCard(db, orgId)}
+      <h2>Andere systemen</h2>
       <p class="muted">Laat een ander systeem, zoals een kassasysteem, planning of ontruimingsalarm, zelf een spoedmelding op de schermen zetten.
         Dat systeem gebruikt daarvoor een API-sleutel van deze organisatie.</p>
       ${created
         ? html`<div class="card" style="border:2px solid #1e8e3e"><strong>Sleutel "${created.name}" aangemaakt.</strong>
             <p>Kopieer hem nu; hij wordt hierna niet meer getoond.</p><pre class="snippet">${created.key}</pre></div>`
         : ""}
-      <h2>API-sleutels</h2>
+      <h3>API-sleutels</h3>
       ${keys.length
         ? keys.map(
             (k) => html`<div class="card row"><div class="grow"><strong>${k.name}</strong> <span class="muted">${k.prefix}…</span>
@@ -41,7 +46,7 @@ export async function integrationRoutes(app: FastifyInstance, { db }: { db: Db }
       <form class="card row" method="post" action="/integrations"><input class="grow" type="text" name="name" required maxlength="100" placeholder="Naam, bijvoorbeeld Ontruimingsalarm" style="width:auto">
         <button type="submit">Sleutel aanmaken</button></form>
 
-      <h2>Zo gebruik je de API</h2>
+      <h3>Zo gebruik je de API</h3>
       <div class="card">
         <p><strong>Een tekst op alle schermen</strong>, 30 minuten lang. De server maakt er een rode mededeling van ("${API_SLIDE_LABEL}"); dat duurt een paar seconden.</p>
         ${example('{"text": "Bad tijdelijk gesloten", "subtext": "Excuses voor het ongemak", "minutes": 30}')}

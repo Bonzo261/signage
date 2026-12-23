@@ -12,13 +12,14 @@ import { usesClip } from "./presentation-playlist.js";
 import { composeClip, joinClips, planTicker, pngToClip, probeVideo, renderHash, renderSlidePng, tickerPng, tickerSeconds, tickerWidth, videoFrame, videoInFrameClip, videoToClip, type ClipShape, type Rotation, type VideoFit } from "./render.js";
 import { clipPath, ensureDirs, mediaPath, mimeLike, previewPath, writeAtomic } from "./storage.js";
 import { loadNews } from "./news.js";
-import { HEIGHT, WIDTH, getTemplate, pick, resolveFields, templates, type Brand, type LiveData, type ResolvedImages, type SlideFields, type TemplateDef } from "./templates.js";
+import { HEIGHT, WIDTH, getTemplate, oneByOne, pick, resolveFields, templates, type Brand, type LiveData, type ResolvedImages, type SlideFields, type TemplateDef } from "./templates.js";
 import { checkPlayers } from "./monitor.js";
 import { autoBilling } from "./billing.js";
 import { loadWeather } from "./weather.js";
 import { loadAgenda } from "./agenda.js";
 import { snapshot, waitOf, zoomOf } from "./webpage.js";
 import { loadMenu } from "./menu.js";
+import { loadInstagram, renewTokens } from "./instagram.js";
 import { autoBackup } from "./backup.js";
 import { runRestore } from "./backup-restore.js";
 
@@ -101,6 +102,7 @@ export async function loadLive(def: TemplateDef, fields: SlideFields, shape?: Cl
     return own.feed === "weather" ? { weather: await loadWeather(own.fields) } : { agenda: await loadAgenda(own.fields) };
   }
   if (def.feed === "menu") return ctx ? { menu: await loadMenu(ctx.db, ctx.orgId, fields.categories) } : undefined;
+  if (def.feed === "instagram") return ctx ? { instagram: await loadInstagram(ctx.db, ctx.orgId, fields) } : undefined;
   if (def.feed === "news") return { news: await loadNews(fields) };
   if (def.feed === "weather") return { weather: await loadWeather(fields) };
   if (def.feed === "agenda") return { agenda: await loadAgenda(fields) };
@@ -116,10 +118,12 @@ function liveHash(live: LiveData | undefined) {
     agenda: live?.agenda,
     web: live?.web?.sha,
     menu: live?.menu,
+    // De foto's zelf niet: bij een bericht hoort altijd dezelfde foto.
+    instagram: live?.instagram && { username: live.instagram.username, posts: live.instagram.posts.map(({ image: _, ...p }) => p) },
   };
 }
 
-const FEED_NAMES: Record<NonNullable<TemplateDef["feed"]>, string> = { news: "Nieuws ophalen", weather: "Weer ophalen", agenda: "Agenda ophalen", web: "Momentopname maken", menu: "Menukaart lezen" };
+const FEED_NAMES: Record<NonNullable<TemplateDef["feed"]>, string> = { news: "Nieuws ophalen", weather: "Weer ophalen", agenda: "Agenda ophalen", web: "Momentopname maken", menu: "Menukaart lezen", instagram: "Instagram ophalen" };
 
 async function saveClip(clip: Buffer): Promise<string> {
   const sha = sha256(clip);
@@ -282,6 +286,12 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
     }
 
     if (def.clockSpot) live = { ...live, clock };
+    // Instagram met de berichten na elkaar: elk bericht staat `durationS` seconden in beeld.
+    let postCount = 1;
+    if (live?.instagram && oneByOne(fields)) {
+      postCount = Math.min(live.instagram.posts.length, pagesThatFit(pageS, MAX_VIDEO_S));
+      durationS = pageS * postCount;
+    }
 
     const hash = renderHash({
       template: slide.template,
@@ -368,6 +378,14 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       // Momentopname van een webpagina: al precies op schermformaat.
       await writeAtomic(previewPath(slide.id), live.web.png);
       clip = await pngToClip(live.web.png, durationS, { shape, fade });
+    } else if (postCount > 1) {
+      const clips: Buffer[] = [];
+      for (let show = 0; show < postCount; show++) {
+        const png = await renderSlidePng(slide.template, fields, images, brand, { instagram: { ...live!.instagram!, show } }, fonts.files);
+        if (show === 0) await writeAtomic(previewPath(slide.id), png);
+        clips.push(await pngToClip(png, pageS, { shape, fade }));
+      }
+      clip = await joinClips(clips);
     } else {
       const png = await renderSlidePng(slide.template, fields, images, brand, live, fonts.files);
       await writeAtomic(previewPath(slide.id), png);
@@ -431,6 +449,7 @@ export async function runWorker(db: Db, signal?: AbortSignal): Promise<void> {
       lastRefresh = Date.now();
       await queueFeedRefresh(db).catch((err) => console.error("Nieuws en weer verversen mislukt:", err));
       await queueNewDay(db).catch((err) => console.error("Aftel-dia's bijwerken mislukt:", err));
+      await renewTokens(db).catch((err) => console.error("Instagram-koppelingen verlengen mislukt:", err));
       // Mail als een scherm offline is (of weer online).
       await checkPlayers(db).catch((err) => console.error("Schermen controleren mislukt:", err));
       // Op de 1e van de maand de facturen van de vorige maand (als dat aanstaat).

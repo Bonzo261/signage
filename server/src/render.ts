@@ -151,6 +151,8 @@ export function renderHash(input: {
   webError?: string;
   /** Bij een scherm in vakken: de plek van de klok, waar de dia ruimte voor vrijhoudt. */
   clock?: string;
+  /** Bij een Instagram-dia: het account en de berichten (zonder de foto's). */
+  instagram?: unknown;
   /** Lettertypen uit de huisstijl (BrandFonts.key). */
   fonts?: string;
   /** Liggend of staand, en hoe gedraaid. */
