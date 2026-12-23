@@ -4,8 +4,8 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
-import { BACKUP_NAME, backupSettings, createBackupFile, saveBackupSettings, targetOf, tmpDir, type BackupSettings } from "../backup.js";
-import { makeTarget, testTarget } from "../backup-targets.js";
+import { BACKUP_NAME, backupSettings, openTarget, createBackupFile, saveBackupSettings, targetOf, tmpDir, type BackupSettings } from "../backup.js";
+import { makeTarget, testTarget, webdavBase } from "../backup-targets.js";
 import { readRestoreJob, requestRestore, type RestoreJob } from "../backup-restore.js";
 import { config } from "../config.js";
 import type { Db } from "../db.js";
@@ -27,7 +27,8 @@ const SCHEDULES: Record<BackupSettings["schedule"], string> = {
 const TARGETS: Record<string, string> = {
   "": "Kies...",
   s3: "S3-compatibele opslag (Amazon S3, Backblaze B2, Wasabi, Hetzner, Scaleway, MinIO)",
-  webdav: "WebDAV (Nextcloud, Stack, ownCloud, Synology/QNAP-NAS)",
+  webdav: "WebDAV (Stack, Nextcloud, ownCloud, Synology/QNAP-NAS)",
+  sftp: "SFTP (een server of NAS met SSH)",
   map: "Map op de server (bijvoorbeeld een gekoppelde netwerkschijf)",
 };
 
@@ -85,7 +86,7 @@ export async function backupRoutes(app: FastifyInstance, { db }: { db: Db }) {
     let listError = "";
     if (target) {
       try {
-        stored = (await makeTarget(target).list()).filter((n) => BACKUP_NAME.test(n)).sort().reverse().slice(0, 30);
+        stored = (await openTarget(db, target).list()).filter((n) => BACKUP_NAME.test(n)).sort().reverse().slice(0, 30);
       } catch (err) {
         listError = (err as Error).message;
       }
@@ -137,10 +138,26 @@ export async function backupRoutes(app: FastifyInstance, { db }: { db: Db }) {
             Voor Amazon S3: endpoint s3.eu-central-1.amazonaws.com en regio eu-central-1.</div>
         </div>
         <div data-target="webdav">
-          <label for="wu">Adres van de map</label><input id="wu" type="url" name="webdav_url" value="${s.webdav.url}" placeholder="https://cloud.voorbeeld.nl/remote.php/dav/files/gebruiker/Backups/">
+          <label for="wu">Adres van de map</label><input id="wu" type="text" name="webdav_url" value="${s.webdav.url}" placeholder="https://cloud.voorbeeld.nl/remote.php/dav/files/gebruiker/Backups/">
           <div class="row"><div class="grow"><label for="wn">Gebruikersnaam</label><input id="wn" type="text" name="webdav_user" value="${s.webdav.user}" autocomplete="off"></div>
             <div class="grow"><label for="wp">Wachtwoord</label><input id="wp" type="password" name="webdav_pass" value="" autocomplete="new-password" placeholder="${secret(s.webdav.pass)}"></div></div>
-          <div class="help">Stack (TransIP): https://jouwnaam.stackstorage.com/remote.php/webdav/Backups/ met je Stack-gebruikersnaam en -wachtwoord. Nextcloud: maak een app-wachtwoord aan (Instellingen > Beveiliging) en gebruik dat hier.</div>
+          <div class="help">Stack (TransIP): https://jouwnaam.stackstorage.com/remote.php/webdav/Backups/ met je Stack-gebruikersnaam en -wachtwoord.
+            Vul je het adres uit de browser in (zoals https://jouwnaam.stackstorage.com/files/Backups), dan maakt de server er zelf het WebDAV-adres van.
+            Nextcloud: maak een app-wachtwoord aan (Instellingen > Beveiliging) en gebruik dat hier.</div>
+        </div>
+        <div data-target="sftp">
+          <div class="row"><div class="grow"><label for="fh">Server</label><input id="fh" type="text" name="sftp_host" value="${s.sftp.host}" placeholder="nas.voorbeeld.nl"></div>
+            <div><label for="fo">Poort</label><input id="fo" type="number" name="sftp_port" min="1" max="65535" value="${String(s.sftp.port || 22)}" style="width:110px"></div></div>
+          <div class="row"><div class="grow"><label for="fu">Gebruikersnaam</label><input id="fu" type="text" name="sftp_user" value="${s.sftp.user}" autocomplete="off"></div>
+            <div class="grow"><label for="fw">Wachtwoord</label><input id="fw" type="password" name="sftp_pass" value="" autocomplete="new-password" placeholder="${secret(s.sftp.pass)}"></div></div>
+          <label for="fk">Of een privésleutel (OpenSSH-formaat, zonder wachtwoordzin)</label>
+          <textarea id="fk" name="sftp_key" rows="3" placeholder="${s.sftp.privateKey ? "Laat leeg om de huidige sleutel te houden" : "-----BEGIN OPENSSH PRIVATE KEY-----"}"></textarea>
+          <label for="fp">Map</label><input id="fp" type="text" name="sftp_path" value="${s.sftp.path}" placeholder="/backups/dialoop">
+          <div class="help">Een pad dat met / begint, of een map in je thuismap (zoals backups/dialoop). Bestaat hij niet, dan maakt de server hem aan.
+            ${s.sftp.hostKey
+              ? html`Vingerafdruk van de server: <span class="code">${s.sftp.hostKey}</span>. Een server met een andere sleutel wordt geweigerd.
+                <label><input type="checkbox" name="sftp_forget_key" value="1"> Vingerafdruk vergeten (alleen als je de server bewust hebt vervangen)</label>`
+              : "Bij de eerste verbinding onthoudt de server de vingerafdruk van de SFTP-server."}</div>
         </div>
         <div data-target="map">
           <label for="mp">Map</label><input id="mp" type="text" name="map_path" value="${s.map.path}" placeholder="/backups">
@@ -275,7 +292,14 @@ export async function backupRoutes(app: FastifyInstance, { db }: { db: Db }) {
         schedule: z.enum(["uit", "dagelijks", "wekelijks"]).default("uit"),
         hour: z.coerce.number().int().min(0).max(23).default(3),
         keep: z.coerce.number().int().min(1).max(365).default(14),
-        target: z.enum(["", "s3", "webdav", "map"]).default(""),
+        target: z.enum(["", "s3", "webdav", "sftp", "map"]).default(""),
+        sftp_host: f,
+        sftp_port: z.coerce.number().int().min(1).max(65535).default(22),
+        sftp_user: f,
+        sftp_pass: z.string().max(500).default(""),
+        sftp_key: z.string().max(20000).default(""),
+        sftp_path: f,
+        sftp_forget_key: z.string().optional(),
         s3_endpoint: f,
         s3_region: f,
         s3_bucket: f,
@@ -308,6 +332,16 @@ export async function backupRoutes(app: FastifyInstance, { db }: { db: Db }) {
         secretKey: b.s3_secretKey || (b.s3_accessKey ? prev.s3.secretKey : ""),
       },
       webdav: { url: b.webdav_url, user: b.webdav_user, pass: b.webdav_pass || (b.webdav_user ? prev.webdav.pass : "") },
+      sftp: {
+        host: b.sftp_host.replace(/^sftp:\/\//i, "").replace(/\/.*$/, ""),
+        port: b.sftp_port,
+        user: b.sftp_user,
+        pass: b.sftp_pass || (b.sftp_user ? prev.sftp.pass : ""),
+        privateKey: b.sftp_key.trim() ? `${b.sftp_key.trim()}\n` : b.sftp_user ? prev.sftp.privateKey : "",
+        path: b.sftp_path,
+        // Andere server of bewust vergeten: bij de volgende verbinding opnieuw vastleggen.
+        hostKey: b.sftp_forget_key || b.sftp_host !== prev.sftp.host || b.sftp_port !== prev.sftp.port ? "" : prev.sftp.hostKey,
+      },
       map: { path: b.map_path },
       password: b.password_clear ? "" : b.password || prev.password,
       notify: b.notify === "1",
@@ -324,11 +358,16 @@ export async function backupRoutes(app: FastifyInstance, { db }: { db: Db }) {
     }
     if (s.target === "webdav") {
       try {
-        const u = new URL(s.webdav.url);
+        const u = webdavBase(s.webdav.url);
         if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error();
       } catch {
         return "Vul bij WebDAV het volledige adres van de map in, beginnend met https://.";
       }
+    }
+    if (s.target === "sftp") {
+      if (!/^[a-z0-9.\-:\[\]]+$/i.test(s.sftp.host)) return "Vul bij SFTP de naam of het IP-adres van de server in, zoals nas.voorbeeld.nl.";
+      if (!s.sftp.user || !(s.sftp.pass || s.sftp.privateKey)) return "Vul bij SFTP de gebruikersnaam en een wachtwoord of privésleutel in.";
+      if (s.sftp.privateKey && !/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(s.sftp.privateKey)) return "De privésleutel moet beginnen met -----BEGIN ... PRIVATE KEY-----.";
     }
     if (s.target === "map" && !path.isAbsolute(s.map.path)) return "Vul bij Map een volledig pad in, zoals /backups.";
     if (s.schedule !== "uit" && !s.target) return "Kies een externe opslag voor de automatische backup.";
@@ -349,7 +388,12 @@ export async function backupRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const target = targetOf(s);
     if (!target) return back("Opgeslagen. Kies en vul eerst een externe opslag in om de verbinding te testen.", "#instellingen")(reply);
     try {
-      await testTarget(target, tmpDir());
+      await testTarget(target, tmpDir(), {
+        onHostKey: async (fp) => {
+          const cur = await backupSettings(db);
+          await saveBackupSettings(db, { ...cur, sftp: { ...cur.sftp, hostKey: fp } });
+        },
+      });
     } catch (err) {
       return back(`Opgeslagen, maar de verbinding werkt niet: ${(err as Error).message}`, "#instellingen")(reply);
     }

@@ -18,7 +18,7 @@ import { BRAND } from "./brand.js";
 import { config, paths } from "./config.js";
 import type { Db } from "./db.js";
 import { mailConfigured, sendMail } from "./mail.js";
-import { makeTarget, type TargetKind, type TargetSettings } from "./backup-targets.js";
+import { makeTarget, type SftpSettings, type TargetKind, type TargetSettings } from "./backup-targets.js";
 import { createRequire } from "node:module";
 
 const pkg = createRequire(import.meta.url)("../package.json") as { version: string };
@@ -34,6 +34,7 @@ export type BackupSettings = {
   target: TargetKind | "";
   s3: { endpoint: string; region: string; bucket: string; prefix: string; accessKey: string; secretKey: string };
   webdav: { url: string; user: string; pass: string };
+  sftp: SftpSettings;
   map: { path: string };
   /** Leeg = niet versleutelen. */
   password: string;
@@ -48,6 +49,7 @@ export const BACKUP_DEFAULTS: BackupSettings = {
   target: "",
   s3: { endpoint: "", region: "", bucket: "", prefix: "dialoop", accessKey: "", secretKey: "" },
   webdav: { url: "", user: "", pass: "" },
+  sftp: { host: "", port: 22, user: "", pass: "", privateKey: "", path: "", hostKey: "" },
   map: { path: "" },
   password: "",
   notify: true,
@@ -65,6 +67,7 @@ export async function backupSettings(db: Db): Promise<BackupSettings> {
     ...s,
     s3: { ...BACKUP_DEFAULTS.s3, ...(s.s3 ?? {}) },
     webdav: { ...BACKUP_DEFAULTS.webdav, ...(s.webdav ?? {}) },
+    sftp: { ...BACKUP_DEFAULTS.sftp, ...(s.sftp ?? {}) },
     map: { ...BACKUP_DEFAULTS.map, ...(s.map ?? {}) },
   };
 }
@@ -81,8 +84,22 @@ export async function saveBackupSettings(db: Db, s: BackupSettings): Promise<voi
 export function targetOf(s: BackupSettings): TargetSettings | null {
   if (s.target === "s3" && s.s3.endpoint && s.s3.bucket && s.s3.accessKey && s.s3.secretKey) return { kind: "s3", s3: s.s3 };
   if (s.target === "webdav" && s.webdav.url) return { kind: "webdav", webdav: s.webdav };
+  if (s.target === "sftp" && s.sftp.host && s.sftp.user && (s.sftp.pass || s.sftp.privateKey)) return { kind: "sftp", sftp: s.sftp };
   if (s.target === "map" && path.isAbsolute(s.map.path)) return { kind: "map", map: s.map };
   return null;
+}
+
+/**
+ * De opslag openen. Bij SFTP wordt de vingerafdruk van de server bij de eerste verbinding bewaard;
+ * daarna weigert de koppeling een server met een andere sleutel.
+ */
+export function openTarget(db: Db, target: TargetSettings) {
+  return makeTarget(target, {
+    onHostKey: async (fp) => {
+      const s = await backupSettings(db);
+      if (s.sftp.host === (target.kind === "sftp" ? target.sftp.host : "") && !s.sftp.hostKey) await saveBackupSettings(db, { ...s, sftp: { ...s.sftp, hostKey: fp } });
+    },
+  });
 }
 
 export const tmpDir = () => path.join(config.dataDir, "backup-tmp");
@@ -213,7 +230,7 @@ export async function runBackup(db: Db, id: string): Promise<void> {
       let made: Awaited<ReturnType<typeof createBackupFile>> | null = null;
       try {
         if (!target) throw new Error("Er is geen externe opslag ingesteld.");
-        const t = makeTarget(target);
+        const t = openTarget(db, target);
         await client.query("UPDATE backups SET target = $2, encrypted = $3 WHERE id = $1", [id, t.describe(), Boolean(s.password)]);
         made = await createBackupFile(tmpDir(), { password: s.password || undefined });
         await t.upload(made.name, made.file);

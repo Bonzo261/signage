@@ -10,6 +10,12 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
 
 ### Nieuw
 
+- **Backup via SFTP**: bij Platformbeheer > Backups kun je nu ook een server of NAS met SFTP kiezen
+  (wachtwoord of privésleutel). De vingerafdruk van de server wordt bij de eerste verbinding onthouden.
+- **WebDAV en Stack**: het adres uit de browser (zoals `https://naam.stackstorage.com/files/Backups`) wordt
+  vanzelf het WebDAV-adres, ontbrekende mappen worden aangemaakt, omleidingen worden gevolgd en *HTTP 405*
+  krijgt een uitleg.
+
 - **Sticker met QR-code en storing melden**: bij een speler maak je met **Sticker maken** een label voor een
   labelprinter (zoals de DYMO MobileLabeler, vanaf 12 mm tape) met het wachtwoord van de speler en een
   QR-code. Die opent `/storing/<code>`, waar iedereen zonder inloggen een storing meldt of iets vraagt over

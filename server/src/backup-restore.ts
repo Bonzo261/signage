@@ -13,8 +13,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import zlib from "node:zlib";
-import { BACKUP_NAME, backupSettings, createBackupFile, decryptFile, pgEnv, targetOf, tmpDir, withBackupLock } from "./backup.js";
-import { makeTarget } from "./backup-targets.js";
+import { BACKUP_NAME, backupSettings, openTarget, createBackupFile, decryptFile, pgEnv, targetOf, tmpDir, withBackupLock } from "./backup.js";
 import { config, paths } from "./config.js";
 import type { Db } from "./db.js";
 import { migrate } from "./migrate.js";
@@ -119,7 +118,7 @@ export async function runRestore(db: Db): Promise<boolean> {
         const target = targetOf(await backupSettings(db));
         if (!target) throw new Error("Er is geen externe opslag ingesteld.");
         file = path.join(work, job.source.name);
-        await makeTarget(target).download(job.source.name, file);
+        await openTarget(db, target).download(job.source.name, file);
       } else file = job.source.file;
 
       // 2. Ontsleutelen.
@@ -158,7 +157,7 @@ export async function runRestore(db: Db): Promise<boolean> {
       const safety = await createBackupFile(tmpDir(), { password: s.password || undefined });
       const target = targetOf(s);
       if (target) {
-        const t = makeTarget(target);
+        const t = openTarget(db, target);
         await t.upload(safety.name, safety.file);
         await fs.rm(safety.file, { force: true });
         job.safety = `${t.describe()}/${safety.name}`;

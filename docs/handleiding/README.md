@@ -809,7 +809,13 @@ in: die maakt de server na het terugzetten opnieuw.
     bij je aanbieder een aparte bucket en een sleutel die alleen in die bucket mag.
   - **WebDAV**, zoals Stack, Nextcloud of een Synology- of QNAP-NAS. Vul het volledige adres van de map in
     (bij Stack: `https://jouwnaam.stackstorage.com/remote.php/webdav/Backups/`),
-    met gebruikersnaam en wachtwoord (bij Nextcloud een app-wachtwoord).
+    met gebruikersnaam en wachtwoord (bij Nextcloud een app-wachtwoord). Vul je bij Stack het adres uit de
+    browser in, zoals `https://jouwnaam.stackstorage.com/files/Backups`, dan maakt de server er zelf het
+    WebDAV-adres van. Mappen die nog niet bestaan, worden aangemaakt. Krijg je *HTTP 405*, dan is het adres
+    geen WebDAV-map.
+  - **SFTP**: een server of NAS waarop je met SSH inlogt. Vul de server, de poort (meestal 22), de
+    gebruikersnaam, een wachtwoord of privésleutel en de map in. Bij de eerste verbinding onthoudt Dialoop de
+    vingerafdruk van de server; een server met een andere sleutel wordt daarna geweigerd.
   - **Map op de server**: een map in de container, bijvoorbeeld een netwerkschijf die je in
     `docker-compose.yml` bij `server` en `worker` koppelt (`- /mnt/nas/dialoop:/backups`). Een map op dezelfde schijf
     als de server helpt niet als die schijf kapotgaat.
