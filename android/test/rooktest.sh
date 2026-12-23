@@ -44,18 +44,24 @@ shot 3-einde
 
 # ---------- Bijwerken ----------
 
-# Tikt op de knop met precies deze tekst (hoofdletters maken niet uit).
+# Tikt op de knop met precies deze tekst (hoofdletters maken niet uit); schuift naar beneden
+# zolang de knop nog niet in beeld is.
 tap() {
-  local xy
+  local xy size
+  size="$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)"
+  # Het scherm ligt: de korte kant is de hoogte.
+  local a="${size%x*}" b="${size#*x}"
+  local h=$((a < b ? a : b)) w=$((a < b ? b : a))
   for _ in $(seq 1 10); do
-    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+    adb shell "rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml" || true
     xy="$(adb exec-out cat /sdcard/ui.xml | python3 "$HERE/zoekknop.py" "$@" || true)"
     if [ -n "$xy" ]; then
       # shellcheck disable=SC2086
       adb shell input tap $xy
       return 0
     fi
-    sleep 2
+    adb shell input swipe $((w / 2)) $((h * 70 / 100)) $((w / 2)) $((h * 45 / 100)) 500
+    sleep 1
   done
   echo "Knop niet gevonden: $*"
   adb exec-out cat /sdcard/ui.xml || true
@@ -77,7 +83,8 @@ update_fail=0
 adb shell appops set "$APP" SYSTEM_ALERT_WINDOW allow
 adb shell appops set "$APP" REQUEST_INSTALL_PACKAGES allow
 adb shell am start -n "$APP/.PlayerActivity"
-sleep 3
+# Tijd voor de afspeellijst zonder live webpagina (na de lopende clip van 8 seconden).
+sleep 25
 adb shell input keyevent KEYCODE_MENU
 sleep 5
 shot 4-instellingen
@@ -95,7 +102,7 @@ mv "$OUT/requests.log" "$OUT/requests-1.log"
 adb install "$APK"
 adb shell dpm set-device-owner "$APP/.KioskAdmin"
 adb shell am start -n "$APP/.PlayerActivity" --es server http://10.0.2.2:8000
-sleep 15
+sleep 25
 adb shell input keyevent KEYCODE_MENU
 sleep 5
 tap Bijwerken || update_fail=1

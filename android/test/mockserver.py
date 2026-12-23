@@ -5,7 +5,9 @@ Doet wat de echte server doet volgens docs/speler-api.md, met een vast verloop:
 1. De eerste twee manifesten: nog niet gekoppeld (koppelcode ABC234).
 2. Daarna gekoppeld: twee clips uit --clips (de tweede met een live webpagina), klok in de balk.
 3. Zodra de speler meldt dat er een clip speelt: opdracht "screenshot".
-4. Met --update biedt hij die APK aan via /apk en /apk/versie, zoals de echte server.
+4. Is die binnen, dan volgt een lijst (v2) zonder de live webpagina. Die verandert steeds en dan kan uiautomator
+   het scherm niet uitlezen, wat de updatetest nodig heeft.
+5. Met --update biedt hij die APK aan via /apk en /apk/versie, zoals de echte server.
 Alles wat de speler stuurt, komt in --out (status.jsonl, screenshot.jpg, requests.log).
 """
 
@@ -112,6 +114,10 @@ def handler(state: State):
                     "command": {"id": "shot1", "type": "screenshot"} if state.playing_seen else None,
                     "agent": {"version": "x", "sha256": "x", "url": "/install/player.tar.gz"},
                 }
+                if (state.out / "screenshot.jpg").exists():
+                    manifest["version"] = "v2"
+                    for clip in manifest["clips"]:
+                        clip.pop("web", None)
                 self.send_json(manifest)
                 return
             if self.path.startswith("/api/player/clips/"):

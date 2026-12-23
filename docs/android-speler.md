@@ -134,6 +134,7 @@ Koppeling, serveradres en clips blijven staan.
 
 - **Bevestigen.** In kioskmodus vraagt Android niets, en vanaf Android 12 meestal ook niet. Anders toont Android
   zelf een bevestiging. De eerste keer kan Android vragen of Dialoop *onbekende apps* mag installeren; sta dat toe.
+  Android sluit de app daarbij soms af: open hem dan weer en kies nog een keer **Bijwerken**.
 - **Daarna starten.** De speler komt vanzelf terug als automatisch starten aan staat (zie hierboven). Zo niet, open
   Dialoop dan zelf.
 - **Andere sleutel.** Android weigert een versie die met een andere sleutel is ondertekend. Verwijder de app dan

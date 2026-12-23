@@ -169,7 +169,7 @@ class Updater(private val context: Context, private val controller: Controller) 
         when (status) {
             PackageInstaller.STATUS_SUCCESS -> Unit
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                message = "Bevestig het bijwerken op het scherm. Vraagt Android om toestemming voor onbekende apps, sta dat dan toe voor Dialoop."
+                message = "Bevestig het bijwerken op het scherm. Vraagt Android om toestemming voor onbekende apps, sta dat dan toe voor Dialoop. Sluit de app daarbij, open hem dan en kies nog een keer Bijwerken."
                 @Suppress("DEPRECATION")
                 val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
                 try {
