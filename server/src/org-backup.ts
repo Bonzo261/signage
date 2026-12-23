@@ -16,7 +16,7 @@ import type { Db } from "./db.js";
 import { FONT_CHOICES } from "./fonts.js";
 import { storeUpload } from "./media.js";
 import { mediaPath } from "./storage.js";
-import { CLOCK_POSITIONS } from "./presentation-playlist.js";
+import { CLOCK_POSITIONS, TRANSITIONS } from "./presentation-playlist.js";
 import { templates } from "./templates.js";
 
 export const ORG_BACKUP_FORMAT = "dialoop-organisatie";
@@ -37,7 +37,7 @@ function tar(args: string[]): Promise<void> {
 export async function createOrgBackup(db: Db, orgId: string, dir: string): Promise<{ file: string; name: string }> {
   const org = (await db.query("SELECT * FROM organizations WHERE id = $1", [orgId])).rows[0];
   if (!org) throw new Error("Organisatie niet gevonden");
-  const { rows: pres } = await db.query("SELECT id, name, default_duration_s, orientation, clock_enabled, clock_position FROM presentations WHERE org_id = $1 ORDER BY created_at", [orgId]);
+  const { rows: pres } = await db.query("SELECT id, name, default_duration_s, orientation, clock_enabled, clock_position, transition FROM presentations WHERE org_id = $1 ORDER BY created_at", [orgId]);
   const { rows: slides } = await db.query(
     `SELECT presentation_id, label, template, fields, enabled, show_from, show_until, duration_s, show_days, show_time_from, show_time_until, show_clock
        FROM slides WHERE org_id = $1 ORDER BY presentation_id, position`,
@@ -85,6 +85,7 @@ export async function createOrgBackup(db: Db, orgId: string, dir: string): Promi
         orientation: p.orientation,
         clock_enabled: p.clock_enabled,
         clock_position: p.clock_position,
+        transition: p.transition,
         slides: slides.filter((s) => s.presentation_id === p.id).map(({ presentation_id: _, ...s }) => s),
       })),
       menu: cats.map((c) => ({
@@ -133,6 +134,8 @@ const manifestSchema = z.object({
         // Klok; ontbreekt in oudere backups (dan uit).
         clock_enabled: z.boolean().default(false),
         clock_position: z.enum(CLOCK_POSITIONS.map(([v]) => v) as [string, ...string[]]).default("footer"),
+        // Overgang tussen dia's; ontbreekt in oudere bestanden (dan via zwart).
+        transition: z.enum(TRANSITIONS.map(([v]) => v) as [string, ...string[]]).default("fade"),
         slides: z
           .array(
             z.object({
@@ -250,8 +253,8 @@ export async function restoreOrgBackup(db: Db, orgId: string, archive: string, o
 
       let slideCount = 0;
       for (const p of data.presentations) {
-        const { rows } = await client.query("INSERT INTO presentations (org_id, name, default_duration_s, orientation, clock_enabled, clock_position) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
-          [orgId, p.name, p.default_duration_s, p.orientation, p.clock_enabled, p.clock_position],
+        const { rows } = await client.query("INSERT INTO presentations (org_id, name, default_duration_s, orientation, clock_enabled, clock_position, transition) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+          [orgId, p.name, p.default_duration_s, p.orientation, p.clock_enabled, p.clock_position, p.transition],
         );
         let pos = 0;
         for (const s of p.slides) {

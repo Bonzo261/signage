@@ -128,7 +128,7 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
   if (!slide) return false;
 
   try {
-    const orgRes = await db.query("SELECT o.*, p.default_duration_s, p.orientation FROM organizations o JOIN presentations p ON p.id = $2 WHERE o.id = $1", [
+    const orgRes = await db.query("SELECT o.*, p.default_duration_s, p.orientation, p.transition FROM organizations o JOIN presentations p ON p.id = $2 WHERE o.id = $1", [
       slide.org_id,
       slide.presentation_id,
     ]);
@@ -193,6 +193,7 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       webError: live?.webError,
       fonts: fonts.key,
       orientation: org.orientation,
+      ...(org.transition === "direct" ? { transition: "direct" } : {}),
     });
 
     const renderError = live?.webError ?? null;
@@ -202,13 +203,14 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
     }
 
     let clip: Buffer;
+    const fade = org.transition !== "direct";
     const fitField = def.fields.find((f) => f.name === "fit" && f.kind === "select");
     const fit = def.videoFit ? def.videoFit(fields) : fitField ? pick(fields, fitField) : "vullen";
     if (video && def.video) {
       const input = mediaPath(video.stored_name);
       const opts = { fit: fit as VideoFit, color: brand.primary };
       await writeAtomic(previewPath(slide.id), await videoFrame(input, videoMs, { ...opts, portrait: brand.portrait }));
-      clip = await videoToClip(input, durationS, { ...opts, shape });
+      clip = await videoToClip(input, durationS, { ...opts, shape, fade });
     } else if (video && def.videoFrame) {
       // Video in een kader: de dia met een beeld uit de video als voorbeeld, en de video speelt
       // in de clip precies binnen de rand van het kader.
@@ -221,15 +223,16 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
         fit: fit === "passend" ? "kleur" : "vullen",
         color: brand.primary,
         shape,
+        fade,
       });
     } else if (live?.web) {
       // Momentopname van een webpagina: al precies op schermformaat.
       await writeAtomic(previewPath(slide.id), live.web.png);
-      clip = await pngToClip(live.web.png, durationS, { shape });
+      clip = await pngToClip(live.web.png, durationS, { shape, fade });
     } else {
       const png = await renderSlidePng(slide.template, fields, images, brand, live, fonts.files);
       await writeAtomic(previewPath(slide.id), png);
-      clip = await pngToClip(png, durationS, { kenBurns: def.kenBurns, shape });
+      clip = await pngToClip(png, durationS, { kenBurns: def.kenBurns, shape, fade });
     }
     const clipSha = sha256(clip);
     await writeAtomic(clipPath(clipSha), clip);

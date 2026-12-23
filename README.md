@@ -31,7 +31,7 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   achtergrond (huisstijlkleur, eigen kleur, kleurverloop of foto, eventueel donkerder of lichter gemaakt),
   de tekstkleur, een wit of donker vlak achter de tekst, en de rand, hoeken en schaduw van kaders. De
   streep links en de balk met logo onderin kunnen uit.
-- **Vooraf gerenderd.** De server maakt van elke dia een korte H.264-clip (1080p, 30 fps, met fade).
+- **Vooraf gerenderd.** De server maakt van elke dia een korte H.264-clip (1080p, 30 fps, per presentatie met fade via zwart of een directe overgang).
   De Pi Zero 2 W speelt die vloeiend af met hardware-decodering; er draait geen browser op de Pi.
 - **Delen voor review.** Bij een presentatie maak je een deellink (`/bekijk/<code>`): wie hem opent, ziet de
   presentatie in de browser zoals op de tv, zonder account, en kan per dia een opmerking achterlaten. Links
@@ -245,7 +245,7 @@ Tests: `cd player && python3 -m unittest discover -s tests -t .`
 
 - Een kant-en-klaar SD-kaart-image (pi-gen/sdm) in plaats van Pi OS Lite plus het installatiecommando.
 - Wachtwoord vergeten per e-mail (nu: een beheerder maakt een nieuw account of tijdelijk wachtwoord aan).
-- Overgangen anders dan fade, geluid bij video's.
+- Overvloeien van de ene dia in de andere, geluid bij video's.
 
 ## Naam en logo
 

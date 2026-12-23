@@ -14,7 +14,7 @@ import { clipPath, mediaPath, previewPath, screenshotPath } from "../storage.js"
 import { mailConfigured, parseEmails, sendMail } from "../mail.js";
 import { PLAYER_COMMANDS, type PlayerCommand } from "./player.js";
 import { STYLE_FIELDS, freeStage, getTemplate, isStyleField, pick, resolveFields, templates, type FieldDef, type FieldGroup, type LiveData, type TemplateDef } from "../templates.js";
-import { CLOCK_POSITIONS, webMode, webSlide } from "../presentation-playlist.js";
+import { CLOCK_POSITIONS, TRANSITIONS, webMode, webSlide } from "../presentation-playlist.js";
 import { branchPicker, html, raw } from "../views.js";
 import { applyBranch, getBranch } from "../branches.js";
 import { renderSlidePng, videoFrame, type VideoFit } from "../render.js";
@@ -443,6 +443,10 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           ([v, l]) => html`<option value="${v}" ${v === pres.orientation ? raw("selected") : ""}>${l}</option>`,
         )}</select>
         <div class="help">Hangt de tv staand (portrait)? Kies dan aan welke kant hij gedraaid is. De dia's worden dan staand opgemaakt en gedraaid naar de tv gestuurd; de speler hoeft niets in te stellen.</div>
+        <label for="transition">Overgang tussen dia's</label><select id="transition" name="transition">${TRANSITIONS.map(
+          ([v, l]) => html`<option value="${v}" ${v === pres.transition ? raw("selected") : ""}>${l}</option>`,
+        )}</select>
+        <div class="help">Via zwart: elke dia komt in een halve seconde op uit zwart en zakt aan het eind weer weg. Direct: de volgende dia staat er meteen. Na wijzigen worden alle dia's opnieuw gemaakt.</div>
         <p><button type="submit">Opslaan</button></p></form>
       <form method="post" action="/presentations/${pres.id}/delete" onsubmit="return confirm('Presentatie en alle dia\\'s verwijderen?')"><button class="danger" type="submit">Presentatie verwijderen</button></form>`,
       busy ? 5 : undefined,
@@ -457,18 +461,26 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         name: z.string().trim().min(1).max(100),
         default_duration_s: z.coerce.number().int().min(3).max(600),
         orientation: z.enum(ORIENTATIONS.map(([v]) => v) as [string, ...string[]]).default(pres.orientation),
+        transition: z.enum(TRANSITIONS.map(([v]) => v) as [string, ...string[]]).default(pres.transition),
       })
       .safeParse(req.body);
     if (!body.success) return go(reply, `/presentations/${pres.id}`, "Controleer de naam en de duur (3 tot 600 seconden).");
-    await db.query("UPDATE presentations SET name = $2, default_duration_s = $3, orientation = $4 WHERE id = $1", [
+    await db.query("UPDATE presentations SET name = $2, default_duration_s = $3, orientation = $4, transition = $5 WHERE id = $1", [
       pres.id,
       body.data.name,
       body.data.default_duration_s,
       body.data.orientation,
+      body.data.transition,
     ]);
-    if (body.data.orientation !== pres.orientation) {
+    if (body.data.orientation !== pres.orientation || body.data.transition !== pres.transition) {
       await db.query("UPDATE slides SET render_status = 'pending', updated_at = now() WHERE presentation_id = $1", [pres.id]);
-      return go(reply, `/presentations/${pres.id}`, "Opgeslagen. Alle dia's worden opnieuw gemaakt voor het andere scherm.");
+      return go(
+        reply,
+        `/presentations/${pres.id}`,
+        body.data.orientation !== pres.orientation
+          ? "Opgeslagen. Alle dia's worden opnieuw gemaakt voor het andere scherm."
+          : "Opgeslagen. Alle dia's worden opnieuw gemaakt met de nieuwe overgang.",
+      );
     }
     if (body.data.default_duration_s !== pres.default_duration_s) {
       await db.query("UPDATE slides SET render_status = 'pending', updated_at = now() WHERE presentation_id = $1 AND duration_s IS NULL", [pres.id]);

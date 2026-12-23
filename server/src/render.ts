@@ -70,7 +70,8 @@ export async function measureHeight(el: El, width: number, fontFiles?: SatoriFon
  */
 export type Rotation = "rechtsom" | "linksom" | null;
 
-const transpose = (rotation: Rotation) => (rotation === "rechtsom" ? ",transpose=cclock" : rotation === "linksom" ? ",transpose=clock" : "");
+/** Draaiing voor een staand scherm, met een komma erachter (zoals de andere filterstukken). */
+const transpose = (rotation: Rotation) => (rotation === "rechtsom" ? "transpose=cclock," : rotation === "linksom" ? "transpose=clock," : "");
 
 export type ClipShape = { w: number; h: number; rotation: Rotation };
 const LANDSCAPE: ClipShape = { w: WIDTH, h: HEIGHT, rotation: null };
@@ -86,9 +87,9 @@ function maskPng(box: FrameBox): Promise<Buffer> {
 
 /**
  * Maakt van een dia-afbeelding een H.264-clip van `durationS` seconden, met een fade
- * vanuit en naar zwart. Met kenBurns zoomt het beeld langzaam in.
+ * vanuit en naar zwart (tenzij `fade: false`). Met kenBurns zoomt het beeld langzaam in.
  */
-export async function pngToClip(png: Buffer, durationS: number, opts: { kenBurns?: boolean; shape?: ClipShape } = {}): Promise<Buffer> {
+export async function pngToClip(png: Buffer, durationS: number, opts: { kenBurns?: boolean; shape?: ClipShape; fade?: boolean } = {}): Promise<Buffer> {
   const { w, h: hgt, rotation } = opts.shape ?? LANDSCAPE;
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "signage-render-"));
   try {
@@ -96,7 +97,7 @@ export async function pngToClip(png: Buffer, durationS: number, opts: { kenBurns
     const output = path.join(dir, "clip.mp4");
     await fs.writeFile(input, png);
     const frames = Math.round(durationS * FPS);
-    const fade = `fade=t=in:st=0:d=${FADE_S},fade=t=out:st=${(durationS - FADE_S).toFixed(2)}:d=${FADE_S}`;
+    const fade = fadeFilter(durationS, opts.fade);
     const zoom = opts.kenBurns
       ? `scale=${w * 2}:${hgt * 2},zoompan=z='min(1+0.08*on/${frames},1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=${w}x${hgt}:fps=${FPS},`
       : "";
@@ -104,7 +105,7 @@ export async function pngToClip(png: Buffer, durationS: number, opts: { kenBurns
       "-y", "-loglevel", "error",
       "-loop", "1", "-framerate", String(FPS), "-i", input,
       "-t", String(durationS),
-      "-vf", `${zoom}${fade}${transpose(rotation)},format=yuv420p`,
+      "-vf", `${zoom}${fade}${transpose(rotation)}format=yuv420p`,
       "-c:v", "libx264", "-preset", "veryfast", "-tune", opts.kenBurns ? "film" : "stillimage",
       "-profile:v", "high", "-level", "4.1", "-r", String(FPS),
       "-movflags", "+faststart", "-an",
@@ -136,6 +137,8 @@ export function renderHash(input: {
   fonts?: string;
   /** Liggend of staand, en hoe gedraaid. */
   orientation?: string;
+  /** Alleen bij 'direct' (geen fade); bij de standaard blijft de hash gelijk aan die van vroeger. */
+  transition?: string;
 }): string {
   return sha256(JSON.stringify({ v: RENDER_VERSION, ...input }));
 }
@@ -189,19 +192,21 @@ const videoArgs = (durationS: number, output: string) => [
   output,
 ];
 
-const fadeFilter = (durationS: number) =>
-  `fade=t=in:st=0:d=${FADE_S},fade=t=out:st=${Math.max(0, durationS - FADE_S).toFixed(2)}:d=${FADE_S}`;
+/** Fade vanuit en naar zwart, met een komma erachter; leeg bij een directe overgang. */
+function fadeFilter(durationS: number, fade = true): string {
+  return fade ? `fade=t=in:st=0:d=${FADE_S},fade=t=out:st=${Math.max(0, durationS - FADE_S).toFixed(2)}:d=${FADE_S},` : "";
+}
 
 /**
  * Zet een geüploade video om naar een clip voor de speler: 1920x1080 volgens `fit`, 30 fps,
  * H.264 zonder geluid, met fade, `durationS` seconden lang (een kortere video wordt herhaald).
  */
-export async function videoToClip(input: string, durationS: number, opts: { fit?: VideoFit; color?: string; shape?: ClipShape } = {}): Promise<Buffer> {
+export async function videoToClip(input: string, durationS: number, opts: { fit?: VideoFit; color?: string; shape?: ClipShape; fade?: boolean } = {}): Promise<Buffer> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "signage-video-"));
   try {
     const output = path.join(dir, "clip.mp4");
     const { w, h: hgt, rotation } = opts.shape ?? LANDSCAPE;
-    const graph = `${fitFilter(opts.fit ?? "vullen", w, hgt, opts.color ?? "#000000")};[fit]fps=${FPS},${fadeFilter(durationS)}${transpose(rotation)},format=yuv420p[out]`;
+    const graph = `${fitFilter(opts.fit ?? "vullen", w, hgt, opts.color ?? "#000000")};[fit]fps=${FPS},${fadeFilter(durationS, opts.fade)}${transpose(rotation)}format=yuv420p[out]`;
     await run(
       "ffmpeg",
       // Herhalen als de dia langer moet duren dan de video zelf.
@@ -224,7 +229,7 @@ export async function videoInFrameClip(
   input: string,
   box: FrameBox,
   durationS: number,
-  opts: { fit: "vullen" | "kleur"; color: string; shape?: ClipShape },
+  opts: { fit: "vullen" | "kleur"; color: string; shape?: ClipShape; fade?: boolean },
 ): Promise<Buffer> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "signage-frame-"));
   try {
@@ -238,7 +243,7 @@ export async function videoInFrameClip(
       `[2:v]format=gray[mask]`,
       `[vid]fps=${FPS},format=yuv420p[vidf]`,
       `[vidf][mask]alphamerge[clip]`,
-      `[0:v][clip]overlay=${box.x}:${box.y}:format=auto,${fadeFilter(durationS)}${transpose(opts.shape?.rotation ?? null)},format=yuv420p[out]`,
+      `[0:v][clip]overlay=${box.x}:${box.y}:format=auto,${fadeFilter(durationS, opts.fade)}${transpose(opts.shape?.rotation ?? null)}format=yuv420p[out]`,
     ].join(";");
     await run(
       "ffmpeg",
