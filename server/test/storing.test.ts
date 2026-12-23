@@ -109,6 +109,8 @@ describe("sticker en storing melden", () => {
     for (let i = 0; i < 9; i++) expect((await post(app, "", url, { kind: "vast", name: "Piet" })).statusCode).toBe(303);
     expect((await post(app, "", url, { kind: "vast", name: "Piet" })).statusCode).toBe(429);
     expect(await count()).toBe(10);
+    // Elke melding mailt op de achtergrond naar de organisatie en het platform; wachten, anders komen ze in de volgende test.
+    await vi.waitFor(() => expect(sentMail).toHaveLength(18), { timeout: 10_000 });
   });
 
   it("valt na ontkoppelen terug op de algemene pagina, die alleen naar het platform gaat", async () => {

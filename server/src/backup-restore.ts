@@ -182,7 +182,7 @@ export async function runRestore(db: Db): Promise<boolean> {
       // 7. Bijwerken naar deze versie en alle dia's opnieuw laten maken.
       await step("Bijwerken en dia's opnieuw maken");
       await migrate(db);
-      await db.query("UPDATE slides SET render_status = 'pending', updated_at = now()");
+      await db.query("UPDATE slides SET render_status = 'pending', day_clips = '{}', updated_at = now()");
     });
     job.status = "klaar";
     job.step = undefined;

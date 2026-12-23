@@ -137,6 +137,24 @@ describe("dagplanning in de beheeromgeving", () => {
     expect(day.clips.map((c: { sha256: string; when: unknown }) => [c.sha256, c.when])).toEqual([[sha("Dagkaart"), { until: "2099-01-01", days: [1, 2], timeFrom: "08:00" }]]);
   });
 
+  it("stuurt een aftel-dia mee met een clip per dag, ook voor de komende dagen", async () => {
+    const day = (n: number) => localNow("Europe/Amsterdam", new Date(Date.now() + n * 86_400_000)).date;
+    const clips = { [day(0)]: sha("nog 2"), [day(1)]: sha("nog 1"), [day(2)]: sha("vandaag") };
+    const { rows } = await db.query(
+      `INSERT INTO slides (org_id, presentation_id, position, label, template, fields, clip_sha, clip_duration_ms, day_clips)
+       VALUES ($1, $2, 3, 'Aftellen', 'aftellen', $3, $4, 5000, $5) RETURNING id`,
+      [orgId, pres.Dagkaart, { event: "feest", date: day(2) }, sha("nog 2"), clips],
+    );
+    const id = rows[0].id;
+    const list = async () => (await manifest()).plan.playlists.find((p: { id: string }) => p.id === pres.Dagkaart);
+    const mine = (await list()).clips.filter((c: { id: string }) => c.id === id);
+    expect(mine.map((c: { sha256: string; when: unknown }) => [c.sha256, c.when])).toEqual(Object.entries(clips).map(([d, s]) => [s, { from: d, until: d }]));
+    // Als spoedmelding alleen het aantal dagen van vandaag.
+    await db.query("UPDATE presentations SET urgent_slide_id = $2 WHERE id = $1", [pres.Dagkaart, id]);
+    expect((await list()).urgent.clips.map((c: { sha256: string }) => c.sha256)).toEqual([sha("nog 2")]);
+    await db.query("DELETE FROM slides WHERE id = $1", [id]);
+  });
+
   it("toont een spoedmelding van elke presentatie van het scherm", async () => {
     await db.query("UPDATE presentations SET urgent_slide_id = (SELECT id FROM slides WHERE label = 'Dagkaart'), urgent_until = now() + interval '1 hour' WHERE id = $1", [pres.Dagkaart]);
     const m = await manifest();

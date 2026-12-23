@@ -5,7 +5,7 @@ import { z } from "zod";
 import { BRAND, LOGO_MARK_SVG } from "../brand.js";
 import { config } from "../config.js";
 import type { Db } from "../db.js";
-import { currentPlaylist } from "../presentation-playlist.js";
+import { currentPlaylist, usesClip } from "../presentation-playlist.js";
 import { clipPath } from "../storage.js";
 import { escapeHtml, html, raw, type Raw } from "../views.js";
 import { go, uuid } from "./common.js";
@@ -130,7 +130,7 @@ export async function sharePublicRoutes(app: FastifyInstance, { db }: { db: Db }
     const share = await load(req.params.token);
     if (!share || !isOpen(share)) return reply.code(410).send("Deze link werkt niet meer.");
     // Alleen clips van dia's in de gedeelde presentatie.
-    const own = await db.query("SELECT 1 FROM slides WHERE clip_sha = $1 AND presentation_id = $2 AND org_id = $3 LIMIT 1", [sha, share.presentation_id, share.org_id]);
+    const own = await db.query(`SELECT 1 FROM slides WHERE presentation_id = $2 AND org_id = $3 AND ${usesClip(1)} LIMIT 1`, [sha, share.presentation_id, share.org_id]);
     const file = clipPath(sha);
     if (!own.rowCount || !fs.existsSync(file)) return reply.code(404).send("Niet gevonden");
     return sendClip(req, reply, file, "private, max-age=86400");

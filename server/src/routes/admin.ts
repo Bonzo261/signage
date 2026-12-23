@@ -10,8 +10,10 @@ import { waitText } from "../login-guard.js";
 import { createOrganization } from "../orgs.js";
 import { generateSettingsPin, normalizePairingCode } from "../pairing.js";
 import { todayIn } from "../playlist.js";
+import { isDay } from "../countdown.js";
+import { parsePages, pdfPageCount, pdfPagePng } from "../pdf.js";
 import { MAX_VIDEO_BYTES, storeUpload } from "../media.js";
-import { clipPath, mediaPath, previewPath, screenshotPath } from "../storage.js";
+import { mediaPath, mimeLike, previewPath, screenshotPath } from "../storage.js";
 import { mailConfigured, parseEmails, sendMail } from "../mail.js";
 import { PLAYER_COMMANDS, type PlayerCommand } from "./player.js";
 import { STYLE_FIELDS, freeStage, getTemplate, isStyleField, pick, resolveFields, templates, type FieldDef, type FieldGroup, type LiveData, type TemplateDef } from "../templates.js";
@@ -23,7 +25,7 @@ import { BUILTIN_FONTS, CUSTOM_FONT, FONT_CHOICES, builtinFont } from "../fonts.
 import { MAX_LAYOUT, itemsFor, parseLayout } from "../free.js";
 import { CONVERTIBLE, toFree } from "../free-convert.js";
 import { VRIJ_EDITOR_URL, editorRoutes, freeEditor } from "./free-editor.js";
-import { dataUri, loadBrand, loadLive, loadMedia } from "../worker.js";
+import { dataUri, loadBrand, loadLive, loadMedia, removeUnusedClips } from "../worker.js";
 import { menuCategories } from "../menu.js";
 import { menuRoutes } from "./menu.js";
 import { ADMIN_ONLY_PREFIXES, go, send, uuid } from "./common.js";
@@ -150,17 +152,19 @@ function fieldInput(f: FieldDef, value: string, media: MediaOption[], inherit: s
   const input =
     f.kind === "text"
       ? html`<input id="${id}" type="text" name="${id}" value="${value}" ${f.placeholder ? html`placeholder="${f.placeholder}"` : ""} ${f.required ? raw("required") : ""}>`
+      : f.kind === "date"
+        ? html`<input id="${id}" type="date" name="${id}" value="${value}" ${f.required ? raw("required") : ""}>`
       : f.kind === "select"
         ? html`<select id="${id}" name="${id}">${inherit !== null ? html`<option value="" ${value ? "" : raw("selected")}>Zoals bij Huisstijl (${inherit})</option>` : ""}${f.options!.map(
             ([v, l]) => html`<option value="${v}" ${(inherit !== null ? v === value : v === pick({ [f.name]: value }, f)) ? raw("selected") : ""}>${l}</option>`,
           )}</select>`
         : f.kind === "color"
           ? html`<input id="${id}" type="color" name="${id}" value="${/^#[0-9a-fA-F]{6}$/.test(value) ? value : f.default}" style="width:80px;height:40px;padding:2px">`
-          : f.kind === "image" || f.kind === "video"
+          : f.kind === "image" || f.kind === "video" || f.kind === "pdf"
             ? html`<select id="${id}" name="${id}"><option value="">Geen</option>${media
-                .filter((m) => m.mime.startsWith(`${f.kind}/`))
+                .filter((m) => m.mime.startsWith(mimeLike(f.kind).replace("%", "")))
                 .map((m) => html`<option value="${m.id}" ${m.id === value ? raw("selected") : ""}>${m.filename}</option>`)}</select>
-                <div class="help">Nieuwe ${f.kind === "video" ? "video's" : "foto's"} upload je bij <a href="/media">Media</a>.</div>`
+                <div class="help">Nieuwe ${{ video: "video's", pdf: "pdf's", image: "foto's" }[f.kind]} upload je bij <a href="/media">Media</a>.</div>`
             : html`<textarea id="${id}" name="${id}">${value}</textarea>`;
   const cond = f.showIf ? raw(` data-show-field="f_${f.showIf.field}" data-show-values="${f.showIf.values.join(",")}"`) : "";
   return html`<div class="field"${cond}><label for="${id}">${f.label}</label>${input}${f.help ? html`<div class="help">${f.help}</div>` : ""}</div>`;
@@ -174,8 +178,10 @@ function deleteSlideForm(s: { id: string; label: string }, uses: SharedUse[] = [
   return html`<form class="inline" method="post" action="/slides/${s.id}/delete" data-confirm="${question}" onsubmit="return confirm(this.dataset.confirm)"><button class="danger" type="submit">${text}</button></form>`;
 }
 
-function slideState(s: { enabled: boolean; show_from: string | null; show_until: string | null; render_status: string }, today: string) {
+function slideState(s: { template: string; fields: Record<string, string>; enabled: boolean; show_from: string | null; show_until: string | null; render_status: string }, today: string) {
   if (!s.enabled) return html`<span class="badge">Uit</span>`;
+  if (getTemplate(s.template).daily && !isDay(s.fields.date)) return html`<span class="badge warn">Nog geen datum</span>`;
+  if (getTemplate(s.template).daily && s.fields.date! < today) return html`<span class="badge warn">Verlopen</span>`;
   if (s.show_until && s.show_until < today) return html`<span class="badge warn">Verlopen</span>`;
   if (s.show_from && s.show_from > today) return html`<span class="badge warn">Vanaf ${s.show_from}</span>`;
   if (s.render_status === "error") return html`<span class="badge err">Fout bij renderen</span>`;
@@ -429,7 +435,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <a href="/slides/${s.id}"><img class="thumb" src="/slides/${s.id}/preview.png?v=${s.render_hash ?? "none"}" alt=""></a>
           <div class="grow"><a href="/slides/${s.id}"><strong>${s.label}</strong></a> ${slideState(s, today)}
             ${openComments.get(s.id) ? html` <a class="badge warn" href="#opmerkingen">${openComments.get(s.id) === 1 ? "1 opmerking" : `${openComments.get(s.id)} opmerkingen`}</a>` : ""}
-            <div class="muted">${getTemplate(s.template).label} · ${s.duration_s ?? (getTemplate(s.template).video || (getTemplate(s.template).videoFrame && s.fields.video) ? (s.clip_duration_ms ? Math.round(s.clip_duration_ms / 1000) : "?") : pres.default_duration_s)} s
+            <div class="muted">${getTemplate(s.template).label} · ${(getTemplate(s.template).pdf && s.clip_duration_ms ? Math.round(s.clip_duration_ms / 1000) : s.duration_s) ?? (getTemplate(s.template).video || (getTemplate(s.template).videoFrame && s.fields.video) ? (s.clip_duration_ms ? Math.round(s.clip_duration_ms / 1000) : "?") : pres.default_duration_s)} s
             ${s.show_from || s.show_until ? html` · tonen ${s.show_from ? html`vanaf ${s.show_from} ` : ""}${s.show_until ? html`t/m ${s.show_until}` : ""}` : ""}
             ${s.show_days?.length ? html` · alleen ${s.show_days.map((d: number) => DAY_NAMES[d - 1]).join(", ")}` : ""}
             ${s.show_time_from || s.show_time_until ? html` · ${s.show_time_from ?? "00:00"}-${s.show_time_until ?? "24:00"}` : ""}
@@ -559,12 +565,13 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const fields: Record<string, string> = {};
     for (const f of defs) {
       const value = String(form[`f_${f.name}`] ?? "").slice(0, f.kind === "layout" ? MAX_LAYOUT : 4000);
-      if ((f.kind === "image" || f.kind === "video") && value) {
+      if ((f.kind === "image" || f.kind === "video" || f.kind === "pdf") && value) {
         if (!uuid.safeParse(value).success) continue;
-        const own = await db.query("SELECT 1 FROM media WHERE id = $1 AND org_id = $2 AND mime LIKE $3", [value, orgId, `${f.kind}/%`]);
+        const own = await db.query("SELECT 1 FROM media WHERE id = $1 AND org_id = $2 AND mime LIKE $3", [value, orgId, mimeLike(f.kind)]);
         if (!own.rowCount) continue;
       }
       if (f.kind === "select" && !f.options!.some(([o]) => o === value)) continue;
+      if (f.kind === "date" && value && !isDay(value)) continue;
       if (f.kind === "color" && !/^#[0-9a-fA-F]{6}$/.test(value)) continue;
       if (f.kind === "categories") {
         // Vinkjes komen als lijst binnen; alleen categorieën van deze organisatie bewaren, in de volgorde van de menukaart.
@@ -625,9 +632,22 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       }
       images[videoField!.name] = `data:image/png;base64,${(await videoFrame(input, ms)).toString("base64")}`;
     }
+    const pdf = def.pdf ? await loadMedia(db, orgId, fields.pdf, "pdf") : null;
+    if (pdf) {
+      // De eerste gekozen pagina; bij een onjuiste keuze pagina 1. De fout komt na het opslaan bij de dia te staan.
+      const file = mediaPath(pdf.stored_name);
+      const count = await pdfPageCount(file);
+      let page = 1;
+      try {
+        page = parsePages(fields.pages, count)[0]!;
+      } catch {
+        // Nog aan het typen.
+      }
+      images.pdf = `data:image/png;base64,${(await pdfPagePng(file, page)).toString("base64")}`;
+    }
     // Nieuws- of weerdia: de echte gegevens tonen, of op de dia waarom het ophalen niet lukt.
     let live: LiveData | undefined;
-    if (def.feed) {
+    if (def.feed || def.daily) {
       live = await loadLive(def, fields, undefined, { db, orgId }).catch((err) => {
         const error = String((err as Error).message ?? err);
         return def.feed === "menu"
@@ -756,7 +776,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <div class="help">${s.clock_enabled
             ? "Haal het vinkje weg als de klok op deze dia in de weg staat."
             : html`De klok staat nu uit voor de hele presentatie. Zet hem aan bij <a href="/presentations/${s.presentation_id}">${s.presentation_name}</a>, onder Klok.`}</div>
-          <label for="dur">Duur in seconden</label><input id="dur" type="number" name="duration_s" min="3" max="600" value="${s.duration_s ?? ""}" placeholder="${def.video ? "lengte van de video" : def.videoFrame && s.fields.video ? "lengte van de video" : `${s.default_duration_s} (standaard)`}">
+          <label for="dur">${def.pdf ? "Duur per pagina in seconden" : "Duur in seconden"}</label><input id="dur" type="number" name="duration_s" min="3" max="600" value="${s.duration_s ?? ""}" placeholder="${def.video ? "lengte van de video" : def.videoFrame && s.fields.video ? "lengte van de video" : `${s.default_duration_s} (standaard)`}">
           <p><button type="submit">Opslaan</button></p>
           <script>${raw(SHOW_IF_SCRIPT)}${free ? "" : raw(LIVE_SCRIPT)}</script>${free ? raw(`<script src="${VRIJ_EDITOR_URL}" defer></script>`) : ""}
         </form>
@@ -905,13 +925,11 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const s = await loadSlide(req, req.params.id);
     if (!s) return reply.code(404).send("Niet gevonden");
     const client = await db.connect();
-    let clipUnused = false;
     try {
       await client.query("BEGIN");
       // Open opmerkingen van kijkers over deze dia gelden als afgehandeld; ze blijven bewaard met "Dia verwijderd".
       await client.query("UPDATE share_comments SET resolved_at = now() WHERE slide_id = $1 AND resolved_at IS NULL", [s.id]);
       await client.query("DELETE FROM slides WHERE id = $1", [s.id]);
-      if (s.clip_sha) clipUnused = !(await client.query("SELECT 1 FROM slides WHERE clip_sha = $1 LIMIT 1", [s.clip_sha])).rowCount;
       await client.query("COMMIT");
     } catch (err) {
       await client.query("ROLLBACK");
@@ -921,7 +939,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     }
     await fs.promises.rm(previewPath(s.id), { force: true }).catch(() => {});
     // Het filmpje is gedeeld tussen dia's met precies dezelfde inhoud; alleen weggooien als geen dia het meer gebruikt.
-    if (clipUnused) await fs.promises.rm(clipPath(s.clip_sha), { force: true }).catch(() => {});
+    await removeUnusedClips(db, [s.clip_sha, ...Object.values(s.day_clips as Record<string, string>)].filter(Boolean)).catch(() => {});
     return go(reply, `/presentations/${s.presentation_id}`, `Dia "${s.label}" verwijderd.`);
   });
 
@@ -947,15 +965,17 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       "Media",
       html`<h1>Media</h1>
       <form class="card" method="post" action="/media" enctype="multipart/form-data">
-        <label for="file">Foto, logo, video of lettertype uploaden</label><input id="file" type="file" name="file" accept="image/png,image/jpeg,video/*,.ttf,.otf,.woff" required>
+        <label for="file">Foto, logo, video, pdf of lettertype uploaden</label><input id="file" type="file" name="file" accept="image/png,image/jpeg,video/*,application/pdf,.ttf,.otf,.woff" required>
         <div class="help">Foto's: PNG of JPEG, maximaal 20 MB. Video's: MP4, MOV of WebM, maximaal 200 MB en 10 minuten; geluid wordt niet afgespeeld.
-          Lettertypen: TTF, OTF of WOFF; kies ze daarna bij Huisstijl.</div>
+          Pdf's: maximaal 20 MB, zonder wachtwoord. Lettertypen: TTF, OTF of WOFF; kies ze daarna bij Huisstijl.</div>
         <p><button type="submit">Uploaden</button></p></form>
       <div class="grid">${rows.map(
         (m) => html`<div class="card">${m.mime.startsWith("video/")
             ? html`<video src="/media/${m.id}#t=1" preload="metadata" muted controls></video>`
             : m.mime.startsWith("font/")
               ? html`<div class="font-tile">Aa<span>Lettertype</span></div>`
+            : m.mime === "application/pdf"
+              ? html`<a class="font-tile" href="/media/${m.id}" target="_blank" style="text-decoration:none">Pdf<span>Openen</span></a>`
               : html`<img src="/media/${m.id}" alt="">`}<div class="muted" style="word-break:break-all">${m.filename}${m.duration_ms ? ` · ${Math.round(m.duration_ms / 1000)} s` : ""}</div>
           <form method="post" action="/media/${m.id}/delete"><button class="danger" type="submit">Verwijderen</button></form></div>`,
       )}</div>`,
@@ -1139,7 +1159,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
          LEFT JOIN presentations pr ON pr.id = pl.presentation_id
          LEFT JOIN LATERAL (
            SELECT s.id, s.label, s.render_hash, sp.orientation FROM slides s JOIN presentations sp ON sp.id = s.presentation_id
-            WHERE s.org_id = pl.org_id AND s.clip_sha = pl.status->>'clipSha'
+            WHERE s.org_id = pl.org_id AND (s.clip_sha = pl.status->>'clipSha' OR EXISTS (SELECT 1 FROM jsonb_each_text(s.day_clips) WHERE value = pl.status->>'clipSha'))
             ORDER BY (s.presentation_id = pl.presentation_id) DESC NULLS LAST LIMIT 1) cur ON true
         WHERE pl.org_id = $1 ORDER BY pl.name`,
       [orgId],

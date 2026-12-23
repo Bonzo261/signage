@@ -117,6 +117,22 @@ export async function pngToClip(png: Buffer, durationS: number, opts: { kenBurns
   }
 }
 
+/** Plakt clips van `pngToClip` achter elkaar tot één clip, zonder opnieuw te coderen. */
+export async function joinClips(clips: Buffer[]): Promise<Buffer> {
+  if (clips.length === 1) return clips[0]!;
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "signage-join-"));
+  try {
+    for (const [i, c] of clips.entries()) await fs.writeFile(path.join(dir, `${i}.mp4`), c);
+    const list = path.join(dir, "list.txt");
+    const output = path.join(dir, "clip.mp4");
+    await fs.writeFile(list, clips.map((_, i) => `file '${i}.mp4'`).join("\n"));
+    await run("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-i", list, "-c", "copy", "-movflags", "+faststart", output]);
+    return await fs.readFile(output);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}
+
 /** Alles waar het eindresultaat van afhangt; gelijk hash = niet opnieuw renderen. */
 export function renderHash(input: {
   template: string;

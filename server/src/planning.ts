@@ -150,7 +150,7 @@ export async function loadPlan(db: Db, player: Screen & { org_id: string; clock_
   const today = localNow(config.timezone, now).date;
   const playlists = await Promise.all(
     ids.map(async (id): Promise<PlanPlaylist> => {
-      const list = await loadPlaylist(db, id, player.org_id);
+      const list = await loadPlaylist(db, id, player.org_id, config.timezone);
       // Dia's die uit staan of voorgoed voorbij zijn, hoeft de speler niet te bewaren.
       const slides = list.slides.filter((s) => s.enabled && !(s.show_until && s.show_until < today));
       return {
