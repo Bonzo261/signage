@@ -305,6 +305,11 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         <div class="help">Maakt een nieuwe presentatie met voorbeelddia's (die staan uit tot je ze aanzet). Bij horeca komen de voorbeeldproducten op de menukaart, behalve categorieën die je al hebt. Je huisstijl blijft zoals hij is.</div>
         ${branchPicker("")}
         <p><button type="submit">Presentatie maken</button></p></form></details>
+      <h2>PowerPoint importeren</h2>
+      <form class="card" method="post" action="/presentations/import-pptx" enctype="multipart/form-data">
+        <label for="pptx">PowerPoint-bestand (.pptx)</label><input id="pptx" type="file" name="file" accept=".pptx,.ppsx,.potx,.pptm,application/vnd.openxmlformats-officedocument.presentationml.presentation" required>
+        <div class="help">Je krijgt een nieuwe presentatie waarin je teksten, foto's en vlakken gewoon kunt aanpassen. Kleuren en plekken blijven zoals in de PowerPoint, lettertypen komen uit je huisstijl. Animaties en grafieken gaan niet mee. Een groot bestand kan een minuut duren.</div>
+        <p><button type="submit">PowerPoint importeren</button></p></form>
       <h2>Presentatie importeren</h2>
       <form class="card" method="post" action="/presentations/import" enctype="multipart/form-data">
         <label for="imp">Exportbestand (.json)</label><input id="imp" type="file" name="file" accept="application/json,.json" required>

@@ -1857,6 +1857,13 @@ function freeElement(items: FreeItem[], i: number, t: Theme, images: ResolvedIma
   }
 }
 
+/** Tekst of een lijst op een vrije dia zonder vaste hoogte, om te meten hoe hoog die wordt (zie measureHeight in render.ts). */
+export function freeText(it: FreeItem, brand: Brand): El {
+  const el = freeElement([it], 0, freeTheme({}, {}, brand), {}, brand)!;
+  const { height, position, left, top, ...style } = el.props.style as Style;
+  return { ...el, props: { ...el.props, style } };
+}
+
 const vrij: TemplateDef = {
   id: "vrij",
   label: "Vrij indelen",
