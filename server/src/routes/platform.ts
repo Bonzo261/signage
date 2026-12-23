@@ -7,12 +7,14 @@ import { config, paths } from "../config.js";
 import type { Db } from "../db.js";
 import { BRAND } from "../brand.js";
 import { parseEmails, sendMail } from "../mail.js";
+import { redirectUri } from "../instagram.js";
 import { createOrganization } from "../orgs.js";
 import { DELETED_BACKUP_NAME, deleteOrganization, deletedOrgBackups } from "../org-delete.js";
 import {
   DEFAULT_PORT,
   PRICE_DEFAULTS,
   contactSettings,
+  instagramSettings,
   mailTransport,
   priceSettings,
   saveSetting,
@@ -273,6 +275,7 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const price = await priceSettings(db);
     const mail = await storedMailSettings(db);
     const active = await mailTransport(db);
+    const instagram = await instagramSettings(db);
     const sec = mail?.security ?? "starttls";
     return html`<h1>Instellingen</h1>
       <p class="muted">Deze instellingen gelden voor het hele platform. Contactgegevens en prijs staan op de homepage
@@ -312,7 +315,21 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <div class="grow"><label for="mw">Wachtwoord</label><input id="mw" type="password" name="pass" value="" autocomplete="new-password" placeholder="${mail?.pass ? "Laat leeg om het huidige te houden" : ""}"></div></div>
         <label for="mf">Afzender</label><input id="mf" type="text" name="from" value="${mail?.from ?? ""}" placeholder="${BRAND.name} <meldingen@voorbeeld.nl>">
         <div class="help">Leeg = de gebruikersnaam. Laat je de server leeg, dan wordt de mailserver hier gewist.</div>
-        <p class="row"><button type="submit">Opslaan</button>${active ? html`<button class="secondary" type="submit" formaction="/platform/instellingen/mail/test">Testmail naar mij sturen</button>` : ""}</p></form>`;
+        <p class="row"><button type="submit">Opslaan</button>${active ? html`<button class="secondary" type="submit" formaction="/platform/instellingen/mail/test">Testmail naar mij sturen</button>` : ""}</p></form>
+
+      <h2 id="instagram">Instagram</h2>
+      <form class="card" method="post" action="/platform/instellingen/instagram">
+        <p>${instagram ? html`<span class="badge ok">ingesteld</span> Beheerders zien bij Koppelingen de knop <em>Instagram koppelen</em>.` : html`<span class="badge">niet ingesteld</span> Koppelen kan nu alleen met een toegangscode uit het dashboard van Meta.`}</p>
+        ${config.publicUrl.startsWith("https://") ? "" : html`<p><span class="badge warn">let op</span> De knop werkt pas als <code>PUBLIC_URL</code> op de server is ingesteld (het adres van deze site, met https://).</p>`}
+        <div class="row"><div class="grow"><label for="ia">Instagram app ID</label><input id="ia" type="text" name="app_id" value="${instagram?.appId ?? ""}" autocomplete="off"></div>
+          <div class="grow"><label for="is">Instagram app secret</label><input id="is" type="password" name="app_secret" value="" autocomplete="new-password" placeholder="${instagram ? "Laat leeg om het huidige te houden" : ""}"></div></div>
+        <div class="help">Beide staan in het dashboard van Meta bij <em>API setup with Instagram login</em>. Laat je het app ID leeg, dan wordt dit gewist.</div>
+        ${config.publicUrl
+          ? html`<p class="muted">Vul bij <em>Business login settings</em> in:<br>OAuth redirect URI: <code>${redirectUri()}</code><br>
+              Deauthorize callback URL en Data deletion request URL: <code>${config.publicUrl}/instagram/afmelden</code></p>`
+          : ""}
+        <p class="help">Zolang Meta de app niet heeft goedgekeurd (App Review), werkt de knop alleen voor accounts die in de Meta-app een rol hebben.</p>
+        <p><button type="submit">Opslaan</button></p></form>`;
   }
 
   app.get("/platform/instellingen", async (req, reply) => send(reply, req, "Platformbeheer", await settingsPage()));
@@ -361,6 +378,22 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const pass = b.pass || (b.user ? (previous?.pass ?? "") : "");
     await saveSetting(db, "mail", { host: b.host, port, security: b.security, user: b.user, pass, from: b.from });
     return go(reply, back("mail"), "Mailserver opgeslagen. Stuur een testmail om te zien of hij werkt.");
+  });
+
+  app.post("/platform/instellingen/instagram", async (req, reply) => {
+    const body = z.object({ app_id: z.string().trim().regex(/^\d{0,30}$/), app_secret: z.string().trim().regex(/^\w{0,100}$/) }).safeParse(req.body ?? {});
+    if (!body.success) return go(reply, back("instagram"), "Het app ID bestaat alleen uit cijfers, het app secret uit letters en cijfers.");
+    const { app_id: appId, app_secret } = body.data;
+    if (!appId) {
+      await db.query("DELETE FROM platform_settings WHERE key = 'instagram'");
+      return go(reply, back("instagram"), "De Meta-app is gewist. Gekoppelde accounts blijven werken.");
+    }
+    // Net als bij de mailserver: leeg = het huidige houden, maar niet bij een andere app.
+    const previous = await instagramSettings(db);
+    const appSecret = app_secret || (previous?.appId === appId ? previous.appSecret : "");
+    if (!appSecret) return go(reply, back("instagram"), "Vul ook het app secret in.");
+    await saveSetting(db, "instagram", { appId, appSecret });
+    return go(reply, back("instagram"), "Meta-app opgeslagen.");
   });
 
   app.post("/platform/instellingen/mail/test", async (req, reply) => {

@@ -12,6 +12,9 @@ export type PriceSettings = { amount: string; note: string; points: string[] };
 export type SmtpSecurity = "ssl" | "starttls" | "none";
 export type MailSettings = { host: string; port: number; security: SmtpSecurity; user: string; pass: string; from: string };
 
+/** App bij Meta waarmee organisaties hun Instagram-account met één knop koppelen. */
+export type InstagramSettings = { appId: string; appSecret: string };
+
 export const PRICE_DEFAULTS: PriceSettings = {
   amount: "Prijs op aanvraag",
   note: "Een prijs op maat voor het aantal schermen dat je hebt.",
@@ -26,7 +29,7 @@ async function read<T>(db: Db, key: string): Promise<Partial<T>> {
   return value && typeof value === "object" ? (value as Partial<T>) : {};
 }
 
-export async function saveSetting(db: Db, key: "contact" | "price" | "mail", value: object): Promise<void> {
+export async function saveSetting(db: Db, key: "contact" | "price" | "mail" | "instagram", value: object): Promise<void> {
   await db.query(
     `INSERT INTO platform_settings (key, value) VALUES ($1, $2::jsonb)
      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
@@ -47,6 +50,12 @@ export async function priceSettings(db: Db): Promise<PriceSettings> {
     note: s.note ?? PRICE_DEFAULTS.note,
     points: Array.isArray(s.points) ? s.points : PRICE_DEFAULTS.points,
   };
+}
+
+/** De Meta-app zoals ingevuld in het platform, of null als die er (nog) niet is. */
+export async function instagramSettings(db: Db): Promise<InstagramSettings | null> {
+  const s = await read<InstagramSettings>(db, "instagram");
+  return s.appId && s.appSecret ? { appId: s.appId, appSecret: s.appSecret } : null;
 }
 
 /** De mailserver zoals ingevuld in het platform, of null als daar niets staat. */

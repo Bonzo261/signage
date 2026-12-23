@@ -17,7 +17,7 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
 ## Hoe het werkt
 
 - **Dia's uit sjablonen.** De beheerder kiest een sjabloon (Informatie, Lijst of data, Foto, Mededeling,
-  Kader met foto of video, Nieuws (RSS-feed), Weer, Agenda, Aftellen, QR-code, Pdf, Live webpagina, Video) en vult tekst, datums en foto's in. Kleuren,
+  Kader met foto of video, Nieuws (RSS-feed), Weer, Agenda, Aftellen, QR-code, Pdf, Instagram, Canva, Live webpagina, Video) en vult tekst, datums en foto's in. Kleuren,
   logo en lettertypen komen uit de huisstijl.
 - **Lettertypen bij Huisstijl.** Kies een lettertype voor koppen en een voor tekst uit elf meegeleverde
   (Inter, Roboto, Open Sans, Lato, Montserrat, Poppins, Nunito, Oswald, Space Grotesk, Merriweather,
@@ -81,6 +81,13 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   (keuze per dia). Spelers melden met de kop `X-Player-Capabilities` wat ze kunnen; bij de presentatie en
   bij Spelers staat per scherm wat het toont. Live alleen op liggende schermen. Ook de browser van de
   server mag niet naar het eigen netwerk, tenzij `FEED_ALLOW_PRIVATE=true`.
+- **Instagram.** Het sjabloon *Instagram* toont de nieuwste berichten van een zakelijk of creator-account, via de
+  *Instagram API with Instagram Login* van Meta (alleen `instagram_business_basic`). Per organisatie koppelt een
+  beheerder één account bij *Koppelingen*: met een toegangscode uit het dashboard van Meta, of met een knop als bij
+  *Platformbeheer > Instellingen* een Meta-app is ingevuld (vereist `PUBLIC_URL` met https). Voor accounts van
+  klanten zonder rol in de app vraagt Meta App Review en Business Verification. De worker verlengt de codes.
+- **Canva.** Het sjabloon *Canva* is een live webpagina met de insluitlink van een ontwerp. De Connect API van Canva
+  gebruikt Dialoop niet: een publieke app moet door hun review en een privé-app vraagt Canva Enterprise.
 - **Staande schermen.** Per presentatie kies je *liggend* of *staand* (tv rechtsom of linksom gedraaid).
   Staande dia's worden 1080x1920 opgemaakt en gedraaid in een gewone 1920x1080-clip gezet, zodat elke
   speler en hardwaredecoder ze aankan; de klok draait mee.
