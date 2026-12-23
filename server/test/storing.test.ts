@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { config } from "../src/config.js";
+import { sha256 } from "../src/auth.js";
 import type { Db } from "../src/db.js";
 import { sentMail } from "../src/mail.js";
 import { saveSetting } from "../src/settings.js";
@@ -48,6 +49,21 @@ describe("sticker en storing melden", () => {
     await get(`/players/${playerId}/sticker`, cookie);
     expect(await codeOf()).toBe(code);
     expect((await get(`/players/${playerId}/sticker`, other)).statusCode).toBe(404);
+  });
+
+  it("bewaart het wachtwoord dat de speler doorgeeft en toont het alleen de eigen beheerder", async () => {
+    const report = (body: object) => app.inject({ method: "POST", url: "/api/player/status", headers: { authorization: "Bearer geheim" }, payload: body });
+    await db.query("UPDATE players SET secret_hash = $2 WHERE id = $1", [playerId, sha256("geheim")]);
+    expect((await report({ setupPassword: "ab3kx9mpq2" })).statusCode).toBe(204);
+    // Een speler die het niet kan lezen (of niet stuurt) wist het bekende wachtwoord niet.
+    await report({ setupPassword: null });
+    await report({});
+    expect((await get("/players", cookie)).body).toContain("ab3kx9mpq2");
+    expect((await get(`/players/${playerId}/sticker`, cookie)).body).toContain('value="ab3kx9mpq2"');
+    expect((await get("/players", other)).body).not.toContain("ab3kx9mpq2");
+    expect((await get(`/storing/${await codeOf()}`)).body).not.toContain("ab3kx9mpq2");
+    // Niet in de losse status.
+    expect(JSON.stringify((await db.query("SELECT status FROM players WHERE id = $1", [playerId])).rows[0])).not.toContain("ab3kx9mpq2");
   });
 
   it("bewaart een melding zonder inloggen en mailt organisatie en platform", async () => {

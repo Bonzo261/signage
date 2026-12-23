@@ -13,12 +13,15 @@ import { MAX_VIDEO_BYTES, storeUpload } from "../media.js";
 import { clipPath, mediaPath, previewPath, screenshotPath } from "../storage.js";
 import { mailConfigured, parseEmails, sendMail } from "../mail.js";
 import { PLAYER_COMMANDS, type PlayerCommand } from "./player.js";
-import { STYLE_FIELDS, getTemplate, isStyleField, pick, resolveFields, templates, type FieldDef, type FieldGroup, type LiveData } from "../templates.js";
+import { STYLE_FIELDS, freeStage, getTemplate, isStyleField, pick, resolveFields, templates, type FieldDef, type FieldGroup, type LiveData, type TemplateDef } from "../templates.js";
 import { CLOCK_POSITIONS, TRANSITIONS, webMode, webSlide } from "../presentation-playlist.js";
 import { branchPicker, html, raw } from "../views.js";
 import { applyBranch, getBranch } from "../branches.js";
 import { renderSlidePng, videoFrame, type VideoFit } from "../render.js";
-import { CUSTOM_FONT, FONT_CHOICES } from "../fonts.js";
+import { BUILTIN_FONTS, CUSTOM_FONT, FONT_CHOICES, builtinFont } from "../fonts.js";
+import { MAX_LAYOUT, itemsFor, parseLayout } from "../free.js";
+import { CONVERTIBLE, toFree } from "../free-convert.js";
+import { VRIJ_EDITOR_URL, editorRoutes, freeEditor } from "./free-editor.js";
 import { dataUri, loadBrand, loadLive, loadMedia } from "../worker.js";
 import { menuCategories } from "../menu.js";
 import { menuRoutes } from "./menu.js";
@@ -184,6 +187,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   });
 
   await previewRoutes(app, { db });
+  await editorRoutes(app);
   await userRoutes(app, { db });
   await billingRoutes(app, { db });
   await transferRoutes(app, { db });
@@ -301,6 +305,11 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         <div class="help">Maakt een nieuwe presentatie met voorbeelddia's (die staan uit tot je ze aanzet). Bij horeca komen de voorbeeldproducten op de menukaart, behalve categorieën die je al hebt. Je huisstijl blijft zoals hij is.</div>
         ${branchPicker("")}
         <p><button type="submit">Presentatie maken</button></p></form></details>
+      <h2>PowerPoint importeren</h2>
+      <form class="card" method="post" action="/presentations/import-pptx" enctype="multipart/form-data">
+        <label for="pptx">PowerPoint-bestand (.pptx)</label><input id="pptx" type="file" name="file" accept=".pptx,.ppsx,.potx,.pptm,application/vnd.openxmlformats-officedocument.presentationml.presentation" required>
+        <div class="help">Je krijgt een nieuwe presentatie waarin je teksten, foto's en vlakken gewoon kunt aanpassen. Kleuren en plekken blijven zoals in de PowerPoint, lettertypen komen uit je huisstijl. Animaties en grafieken gaan niet mee. Een groot bestand kan een minuut duren.</div>
+        <p><button type="submit">PowerPoint importeren</button></p></form>
       <h2>Presentatie importeren</h2>
       <form class="card" method="post" action="/presentations/import" enctype="multipart/form-data">
         <label for="imp">Exportbestand (.json)</label><input id="imp" type="file" name="file" accept="application/json,.json" required>
@@ -500,10 +509,11 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     if (!pres) return reply.code(404).send("Niet gevonden");
     const body = z.object({ template: z.enum(Object.keys(templates) as [string, ...string[]]), label: z.string().trim().min(1).max(100) }).safeParse(req.body);
     if (!body.success) return go(reply, `/presentations/${pres.id}`, "Kies een soort dia en geef hem een naam.");
+    const def = getTemplate(body.data.template);
     const { rows } = await db.query(
       `INSERT INTO slides (org_id, presentation_id, position, label, template, fields, enabled)
        VALUES ($1, $2, (SELECT coalesce(max(position) + 1, 0) FROM slides WHERE presentation_id = $2), $3, $4, $5, false) RETURNING id`,
-      [req.user!.orgId, pres.id, body.data.label, body.data.template, getTemplate(body.data.template).initial ?? {}],
+      [req.user!.orgId, pres.id, body.data.label, body.data.template, def.initialFor?.(pres.orientation !== "liggend") ?? def.initial ?? {}],
     );
     return go(reply, `/slides/${rows[0].id}`, "Vul de dia in en zet hem aan.");
   });
@@ -516,7 +526,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   async function parseFields(defs: readonly FieldDef[], form: Record<string, string>, orgId: string, slide: boolean) {
     const fields: Record<string, string> = {};
     for (const f of defs) {
-      const value = String(form[`f_${f.name}`] ?? "").slice(0, 4000);
+      const value = String(form[`f_${f.name}`] ?? "").slice(0, f.kind === "layout" ? MAX_LAYOUT : 4000);
       if ((f.kind === "image" || f.kind === "video") && value) {
         if (!uuid.safeParse(value).success) continue;
         const own = await db.query("SELECT 1 FROM media WHERE id = $1 AND org_id = $2 AND mime LIKE $3", [value, orgId, `${f.kind}/%`]);
@@ -540,6 +550,26 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     return fields;
   }
 
+  /** Velden van een dia uit het formulier van de editor. */
+  async function slideFields(def: TemplateDef, form: Record<string, string>, orgId: string) {
+    const fields = await parseFields(def.fields, form, orgId, true);
+    return def.clean ? def.clean(fields) : fields;
+  }
+
+  /** Huisstijl, opgeloste velden en afbeeldingen waarmee een dia wordt gemaakt. */
+  async function slideInput(orgId: string, template: string, own: Record<string, string>, opts: { style?: Record<string, string>; orientation?: string; org?: Record<string, unknown> } = {}) {
+    const org = { ...(await db.query("SELECT * FROM organizations WHERE id = $1", [orgId])).rows[0], ...opts.org };
+    const def = getTemplate(template);
+    const fields = resolveFields(def, opts.style ?? org.slide_style, own);
+    const { brand, fonts } = await loadBrand(db, org, opts.orientation);
+    const images: Record<string, string | null> = {};
+    for (const f of def.fields.filter((f) => f.kind === "image")) {
+      const m = await loadMedia(db, orgId, fields[f.name]);
+      images[f.name] = m ? await dataUri(m) : null;
+    }
+    return { def, fields, brand, fonts, images };
+  }
+
   /**
    * Maakt een voorbeeld van een dia zonder iets op te slaan. `own` zijn de velden van de dia;
    * `style` de standaardopmaak (standaard die van de organisatie). Bij een video een beeld uit
@@ -551,15 +581,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     own: Record<string, string>,
     opts: { style?: Record<string, string>; orientation?: string; org?: Record<string, unknown> } = {},
   ): Promise<Buffer> {
-    const org = { ...(await db.query("SELECT * FROM organizations WHERE id = $1", [orgId])).rows[0], ...opts.org };
-    const def = getTemplate(template);
-    const fields = resolveFields(def, opts.style ?? org.slide_style, own);
-    const { brand, fonts } = await loadBrand(db, org, opts.orientation);
-    const images: Record<string, string | null> = {};
-    for (const f of def.fields.filter((f) => f.kind === "image")) {
-      const m = await loadMedia(db, orgId, fields[f.name]);
-      images[f.name] = m ? await dataUri(m) : null;
-    }
+    const { def, fields, brand, fonts, images } = await slideInput(orgId, template, own, opts);
     const videoField = def.fields.find((f) => f.kind === "video");
     const video = videoField ? await loadMedia(db, orgId, fields[videoField.name], "video") : null;
     if (video) {
@@ -604,8 +626,26 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   app.post<{ Params: { id: string } }>("/slides/:id/live-preview.png", async (req, reply) => {
     const s = await loadSlide(req, req.params.id);
     if (!s) return reply.code(404).send("Niet gevonden");
-    const own = await parseFields(getTemplate(s.template).fields, req.body as Record<string, string>, req.user!.orgId, true);
+    const own = await slideFields(getTemplate(s.template), req.body as Record<string, string>, req.user!.orgId);
     return reply.type("image/png").header("cache-control", "no-store").send(await previewPng(req.user!.orgId, s.template, own, { orientation: s.orientation }));
+  });
+
+  // Vrije dia: de lege dia (achtergrond, streep en balk) en de kleuren, om er tijdens het slepen de onderdelen op te tekenen.
+  app.post<{ Params: { id: string } }>("/slides/:id/stage.json", async (req, reply) => {
+    const s = await loadSlide(req, req.params.id);
+    if (!s || s.template !== "vrij") return reply.code(404).send({ error: "Niet gevonden" });
+    const own = await slideFields(getTemplate(s.template), req.body as Record<string, string>, req.user!.orgId);
+    delete own.layout;
+    const { fields, brand, fonts, images } = await slideInput(req.user!.orgId, s.template, own, { orientation: s.orientation });
+    const png = await renderSlidePng(s.template, fields, images, brand, undefined, fonts.files);
+    return reply.header("cache-control", "no-store").send({ background: `data:image/png;base64,${png.toString("base64")}`, ...freeStage(fields, images, brand) });
+  });
+
+  // Meegeleverde lettertypen, zodat de tekst in de editor er tijdens het slepen uitziet als op de dia.
+  app.get<{ Params: { key: string; weight: string } }>("/slide-fonts/:key/:weight.woff", async (req, reply) => {
+    const file = Object.hasOwn(BUILTIN_FONTS, req.params.key) && (await builtinFont(req.params.key)).find((f) => String(f.weight) === req.params.weight);
+    if (!file) return reply.code(404).send("Niet gevonden");
+    return reply.type("font/woff").header("cache-control", "private, max-age=86400").send(file.data);
   });
 
   app.post("/settings/live-preview.png", async (req, reply) => {
@@ -629,7 +669,9 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     if (!s) return reply.code(404).send("Niet gevonden");
     const def = getTemplate(s.template);
     const { rows: media } = await db.query("SELECT id, filename, mime FROM media WHERE org_id = $1 ORDER BY created_at DESC", [req.user!.orgId]);
-    const orgStyle = (await db.query("SELECT slide_style FROM organizations WHERE id = $1", [req.user!.orgId])).rows[0].slide_style as Record<string, string>;
+    const org = (await db.query("SELECT * FROM organizations WHERE id = $1", [req.user!.orgId])).rows[0];
+    const orgStyle = org.slide_style as Record<string, string>;
+    const free = def.id === "vrij";
     // Opmaakkeuzes: leeg = zoals bij Huisstijl ingesteld.
     const cats = def.feed === "menu" ? await menuCategories(db, req.user!.orgId) : [];
     const field = (f: FieldDef) =>
@@ -641,6 +683,19 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
             ${isStyleField(group(g)[0]!) ? html`<div class="help">Standaard volgt een dia de opmaak die bij <a href="/settings">Huisstijl</a> staat. Kies hier alleen iets als deze dia moet afwijken.</div>` : ""}
             ${group(g).map(field)}</details>`
         : "";
+    const portrait = s.orientation !== "liggend";
+    const layout = free ? parseLayout(s.fields.layout) : null;
+    const editor = free
+      ? freeEditor({
+          slideId: s.id,
+          portrait,
+          // De editor werkt met media-id's; bij het opslaan verdeelt hij die weer over de afbeeldingsvelden.
+          items: itemsFor(s.fields.layout, portrait).map(({ src, ...i }) => ({ ...i, media: (i.type === "video" ? s.fields.video : src && s.fields[src]) || null })),
+          otherOrientation: !!layout && layout.portrait !== portrait,
+          media,
+          org,
+        })
+      : null;
     return send(
       reply,
       req,
@@ -650,7 +705,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         <form class="card grow" method="post" action="/slides/${s.id}" data-live-url="/slides/${s.id}/live-preview.png" data-live-note="Voorbeeld van je wijzigingen. Klik op Opslaan om ze op de tv te zetten." ${s.render_status === "done" ? "" : raw("data-live-now")}>
           <label><input type="checkbox" name="enabled" value="1" ${s.enabled ? raw("checked") : ""}> Deze dia staat aan</label>
           <label for="label">Naam (alleen voor jezelf)</label><input id="label" type="text" name="label" value="${s.label}" required>
-          ${group("inhoud").map(field)}
+          ${free ? editor : group("inhoud").map(field)}
           ${section("achtergrond", "Achtergrond")}
           ${section("opmaak", "Kaders en opmaak")}
           <div class="row"><div class="grow"><label for="from">Tonen vanaf</label><input id="from" type="date" name="show_from" value="${s.show_from ?? ""}"></div>
@@ -668,12 +723,13 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
             : html`De klok staat nu uit voor de hele presentatie. Zet hem aan bij <a href="/presentations/${s.presentation_id}">${s.presentation_name}</a>, onder Klok.`}</div>
           <label for="dur">Duur in seconden</label><input id="dur" type="number" name="duration_s" min="3" max="600" value="${s.duration_s ?? ""}" placeholder="${def.video ? "lengte van de video" : def.videoFrame && s.fields.video ? "lengte van de video" : `${s.default_duration_s} (standaard)`}">
           <p><button type="submit">Opslaan</button></p>
-          <script>${raw(SHOW_IF_SCRIPT)}${raw(LIVE_SCRIPT)}</script>
+          <script>${raw(SHOW_IF_SCRIPT)}${free ? "" : raw(LIVE_SCRIPT)}</script>${free ? raw(`<script src="${VRIJ_EDITOR_URL}" defer></script>`) : ""}
         </form>
-        <div class="card live-preview"><strong>Voorbeeld</strong><img id="live-img" src="/slides/${s.id}/preview.png?v=${s.render_hash ?? "none"}" alt="" style="width:100%;margin-top:8px;border-radius:6px;background:#dde3ea">
-          <div class="muted" id="live-note">${s.render_status === "done" ? (s.render_error ? html`Let op: ${s.render_error}` : getTemplate(s.template).feed ? `Zo staat de dia nu op de tv. ${{ weather: "Het weer", agenda: "De agenda", web: "De momentopname", news: "Het nieuws", menu: "De menukaart" }[getTemplate(s.template).feed!]} ${getTemplate(s.template).feed === "menu" ? "wordt bijgewerkt zodra je hem wijzigt" : "ververst vanzelf"}.` : "Zo staat de dia nu op de tv. Wijzigingen zie je hier direct.") : s.render_status === "error" ? html`Fout: ${s.render_error}` : "De versie voor de tv wordt gemaakt…"}</div></div>
+        ${free ? "" : html`<div class="card live-preview"><strong>Voorbeeld</strong><img id="live-img" src="/slides/${s.id}/preview.png?v=${s.render_hash ?? "none"}" alt="" style="width:100%;margin-top:8px;border-radius:6px;background:#dde3ea">
+          <div class="muted" id="live-note">${s.render_status === "done" ? (s.render_error ? html`Let op: ${s.render_error}` : getTemplate(s.template).feed ? `Zo staat de dia nu op de tv. ${{ weather: "Het weer", agenda: "De agenda", web: "De momentopname", news: "Het nieuws", menu: "De menukaart" }[getTemplate(s.template).feed!]} ${getTemplate(s.template).feed === "menu" ? "wordt bijgewerkt zodra je hem wijzigt" : "ververst vanzelf"}.` : "Zo staat de dia nu op de tv. Wijzigingen zie je hier direct.") : s.render_status === "error" ? html`Fout: ${s.render_error}` : "De versie voor de tv wordt gemaakt…"}</div></div>`}
       </div>
       <p class="row"><form class="inline" method="post" action="/slides/${s.id}/duplicate"><button class="secondary" type="submit">Dupliceren</button></form>
+        ${CONVERTIBLE.includes(s.template) ? html`<form class="inline" method="post" action="/slides/${s.id}/free"><button class="secondary" type="submit" title="Maakt een kopie van de opgeslagen dia, waarin je alle onderdelen kunt verslepen">Zelf indelen</button></form>` : ""}
         ${deleteSlideForm(s, "Dia verwijderen")}</p>`,
     );
   });
@@ -700,7 +756,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       .sort();
     if (parsed.data.show_from && parsed.data.show_until && parsed.data.show_from > parsed.data.show_until)
       return go(reply, `/slides/${s.id}`, "De einddatum ligt vóór de begindatum.");
-    const fields = await parseFields(def.fields, form, req.user!.orgId, true);
+    const fields = await slideFields(def, form, req.user!.orgId);
     await db.query(
       `UPDATE slides SET label = $2, fields = $3, enabled = $4, show_from = $5, show_until = $6, duration_s = $7,
               show_days = $8, show_time_from = $9, show_time_until = $10, show_clock = $11, render_status = 'pending', updated_at = now() WHERE id = $1`,
@@ -756,6 +812,25 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       [s.id],
     );
     return go(reply, `/slides/${rows[0].id}`, "Kopie gemaakt. Pas hem aan en zet hem aan.");
+  });
+
+  // Kopie van een dia als vrije dia, met alles op dezelfde plek. Het origineel blijft zoals het is.
+  app.post<{ Params: { id: string } }>("/slides/:id/free", async (req, reply) => {
+    const s = await loadSlide(req, req.params.id);
+    if (!s) return reply.code(404).send("Niet gevonden");
+    if (!CONVERTIBLE.includes(s.template)) return go(reply, `/slides/${s.id}`, "Deze soort dia kun je niet zelf indelen.");
+    const { fields, brand, fonts, images } = await slideInput(req.user!.orgId, s.template, s.fields, { orientation: s.orientation });
+    const free = await toFree(s.template, s.fields, fields, images, brand, fonts.files);
+    await db.query("UPDATE slides SET position = position + 1 WHERE presentation_id = $1 AND position > $2", [s.presentation_id, s.position]);
+    const { rows } = await db.query(
+      `INSERT INTO slides (org_id, presentation_id, position, label, template, fields, enabled, show_from, show_until, duration_s,
+                           show_days, show_time_from, show_time_until, show_clock)
+       SELECT org_id, presentation_id, position + 1, left(label, 80) || ' (zelf ingedeeld)', 'vrij', $2, false, show_from, show_until, duration_s,
+              show_days, show_time_from, show_time_until, show_clock
+         FROM slides WHERE id = $1 RETURNING id`,
+      [s.id, free],
+    );
+    return go(reply, `/slides/${rows[0].id}`, "Kopie gemaakt die je zelf kunt indelen. Je oude dia is niet veranderd. Zet de kopie aan als hij klaar is, en de oude uit.");
   });
 
   // ---------- Spoedmelding ----------
@@ -1052,6 +1127,14 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const org = (await db.query("SELECT alert_emails, alert_after_min FROM organizations WHERE id = $1", [orgId])).rows[0];
     const pending = players.some((pl) => pl.command);
     const when = (d: string | Date) => new Date(d).toLocaleString("nl-NL", { timeZone: config.timezone, weekday: "short", hour: "2-digit", minute: "2-digit" });
+    // Wachtwoord van de speler: nodig als er ter plekke geen wifi is. Pas zichtbaar na openklappen.
+    const hotspot = (pl: Record<string, any>) =>
+      pl.setup_password
+        ? html`<details class="opts"><summary>Geen wifi? Wachtwoord en hotspot</summary>
+        <p>Wachtwoord: <code style="font-size:18px;font-weight:700;user-select:all">${pl.setup_password}</code></p>
+        <div class="help">Heeft de speler geen wifi, dan start een Raspberry Pi zelf het netwerk <strong>Signage-Setup-…</strong>. Verbind daarmee met dit wachtwoord en kies het nieuwe wifi-netwerk op de pagina die opent.
+          De instelpagina van de speler staat dan op <strong>http://10.41.0.1:${pl.status?.setupPort || 8080}</strong>, met hetzelfde wachtwoord.</div></details>`
+        : "";
     // Opdrachten op afstand en de laatste schermafbeelding van een speler.
     const remote = (pl: Record<string, any>) => {
       const res = pl.command_result as { type: PlayerCommand; ok: boolean; message: string | null; at: string } | null;
@@ -1084,6 +1167,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
             <span class="muted">${pl.last_seen_at ? html`laatst gezien ${new Date(pl.last_seen_at).toLocaleString("nl-NL", { timeZone: config.timezone })}` : ""}</span></div>
           ${playerStatus(pl)}
           ${webLine(pl)}
+          ${hotspot(pl)}
           ${remote(pl)}
           <div class="row"><div class="grow"><label>Naam</label><input type="text" name="name" value="${pl.name}" required></div>
             <div class="grow"><label>Presentatie</label><select name="presentation_id">${presOptions(pl.presentation_id)}</select></div></div>

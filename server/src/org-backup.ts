@@ -10,6 +10,7 @@ import crypto from "node:crypto";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { MAX_LAYOUT } from "./free.js";
 import { z } from "zod";
 import type { Db } from "./db.js";
 import { FONT_CHOICES } from "./fonts.js";
@@ -140,7 +141,7 @@ const manifestSchema = z.object({
             z.object({
               label: z.string().trim().min(1).max(100),
               template: z.string().max(50),
-              fields: z.record(z.string().max(100), z.string().max(4000)),
+              fields: z.record(z.string().max(100), z.string().max(MAX_LAYOUT)),
               enabled: z.boolean(),
               show_from: date,
               show_until: date,

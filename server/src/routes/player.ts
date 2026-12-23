@@ -183,6 +183,8 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
     total: z.number().int().min(0).max(10_000).optional(),
     addresses: z.array(z.string().max(45)).max(5).optional(),
     setupPort: z.number().int().min(0).max(65535).optional(),
+    // Wachtwoord van de hotspot en de instelpagina; een speler zonder instelpagina stuurt het niet.
+    setupPassword: z.string().max(63).nullable().optional(),
     uptimeS: z.number().int().min(0).optional(),
     diskFreeMb: z.number().int().min(0).optional(),
     error: z.string().max(200).nullable().optional(),
@@ -195,8 +197,10 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
     if (!player) return reply.code(401).send({ error: "Onbekende speler; meld opnieuw aan" });
     const body = statusSchema.safeParse(req.body ?? {});
     if (!body.success) return reply.code(400).send({ error: "Ongeldige status" });
-    const { commandDone, ...status } = body.data;
+    const { commandDone, setupPassword, ...status } = body.data;
     await db.query("UPDATE players SET status = $2, status_at = now(), last_seen_at = now(), last_ip = $3 WHERE id = $1", [player.id, status, req.ip]);
+    // Kon de speler het niet lezen, dan blijft het laatst bekende staan.
+    if (setupPassword) await db.query("UPDATE players SET setup_password = $2 WHERE id = $1 AND setup_password IS DISTINCT FROM $2", [player.id, setupPassword]);
     if (commandDone) {
       // Alleen de openstaande opdracht afsluiten; een nieuwere opdracht blijft staan.
       await db.query(

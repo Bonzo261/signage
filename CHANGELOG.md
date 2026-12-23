@@ -15,6 +15,10 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
 - **WebDAV en Stack**: het adres uit de browser (zoals `https://naam.stackstorage.com/files/Backups`) wordt
   vanzelf het WebDAV-adres, ontbrekende mappen worden aangemaakt, omleidingen worden gevolgd en *HTTP 405*
   krijgt een uitleg.
+- **Wachtwoord van de speler in de beheeromgeving**: de speler geeft het wachtwoord van zijn hotspot en
+  instelpagina door aan het platform. Een beheerder ziet het bij **Spelers**, ook als de speler offline is,
+  en het staat vanzelf op de sticker. De speler doet dit zodra hij zichzelf heeft bijgewerkt. Het wachtwoord
+  staat leesbaar in de database en dus ook in backups; stel daar een backupwachtwoord in.
 - **Overgang tussen dia's** per presentatie, bij *Instellingen*: *Via zwart* (zoals tot nu toe: elke dia
   komt op uit zwart en zakt weer weg) of *Direct* (geen zwart tussen de dia's). Bestaande presentaties blijven via zwart.
   Gaat mee in export, import en backup.
@@ -29,6 +33,15 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
   deellinks gaan mee; gebruikers die nergens anders bij hoorden ook. Facturen blijven bewaard.
 - De Android-speler is te downloaden vanaf je eigen Dialoop-server: open `https://<jouw-server>/apk` in de
   browser van het apparaat of in de app *Downloader*. De server-image bevat steeds de APK van dezelfde versie.
+- **PowerPoint importeren** (Presentaties > PowerPoint importeren): van een `.pptx` maak je een nieuwe
+  presentatie waarin teksten, foto's, vlakken, tabellen en één video per dia losse onderdelen zijn die je
+  gewoon aanpast. Kleuren en plekken blijven zoals in de PowerPoint, lettertypen komen uit de huisstijl.
+  Verborgen dia's staan uit. Animaties en grafieken gaan niet mee; na het importeren staat erbij op welke
+  dia's iets ontbreekt.
+- **Vrij indelen**: een nieuwe soort dia waarop je zelf titel, tekst, lijst, afbeeldingen, video, logo en
+  gekleurde vlakken sleept en vergroot, met hulplijnen, ongedaan maken en het echte beeld van de tv zodra je
+  loslaat. Bij bestaande dia's (Informatie, Lijst, Foto, Mededeling en Kader) maakt de knop *Zelf indelen* een
+  kopie met alles al op zijn plek. Aan de spelers verandert niets.
 - **Delen voor review**: bij een presentatie maak je een deellink (`/bekijk/<code>`) waarmee iemand de
   presentatie in de browser bekijkt zoals op de tv, zonder in te loggen en zonder speler. Kies hoe lang de
   link geldig is (1, 7 of 30 dagen of tot je hem intrekt) en of de kijker ook dia's ziet die uit staan.
