@@ -637,6 +637,24 @@ blijven de schermen gekoppeld en spelen ze gewoon door.
 
 ![Spelers per groep](img/spelers-groepen.png)
 
+### Dagplanning: op vaste tijden een andere presentatie
+
+Zo toont een scherm 's middags de lunchkaart en 's avonds de dinerkaart.
+
+1. Ga naar **Spelers** en klik bij het scherm op **Op vaste tijden een andere presentatie**. Voor een hele groep
+   klik je op **Alles in … tegelijk** en dan op **Dagplanning van …**.
+2. Kies de presentatie, de tijden en de dagen, en klik op **Inplannen**.
+
+Buiten de ingeplande tijden draait de presentatie die je bij de speler hebt gekozen. Heeft een scherm zelf iets
+ingepland op een moment waarop ook de groep iets heeft, dan gaat het scherm voor. Een spoedmelding gaat altijd voor
+en komt op elk scherm waar de presentatie gekozen of ingepland is.
+
+De speler haalt alles vooraf op en wisselt ook als er geen internet is. Een Raspberry Pi heeft daarvoor wel de
+juiste tijd nodig. Valt de stroom uit terwijl er ook geen internet is, dan loopt zijn klok achter tot het
+internet terug is. De Android-app moet je hiervoor eerst bijwerken.
+
+![Dagplanning van een scherm](img/dagplanning.png)
+
 ### Op afstand
 
 Klik bij een speler op **Op afstand** voor deze knoppen. De speler voert de opdracht binnen een halve

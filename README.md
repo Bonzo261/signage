@@ -44,8 +44,8 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   uitzetten verandert alleen de afspeellijst; er hoeft niets opnieuw gerenderd te worden.
 - **Planning per dia.** Een dia kan ook alleen op bepaalde weekdagen en/of tussen bepaalde tijden
   draaien (ook over middernacht, bijvoorbeeld 22:00-06:00). De server rekent in de tijdzone uit
-  `TZ_DISPLAY` (standaard Europe/Amsterdam); de speler haalt elke 30 seconden de afspeellijst op. Zonder internet speelt de speler de
-  laatst opgehaalde lijst door, dus dan wisselt een dia met een tijdvak niet vanzelf.
+  `TZ_DISPLAY` (standaard Europe/Amsterdam); de speler haalt elke 30 seconden de afspeellijst op. De speler kent de
+  tijden zelf, dus dia's wisselen ook zonder internet op tijd.
 - **Video als dia.** Upload een MP4, MOV of WebM (maximaal 200 MB). De server zet hem om naar een
   1080p-clip zonder geluid. Is de verhouding geen 16:9, dan vult de video standaard het scherm (randen
   vallen weg); je kunt ook kiezen voor passend met een vage kopie erachter, met de hoofdkleur of met
@@ -98,6 +98,8 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   volgende moment in het schema). De speler voert het binnen een halve minuut uit.
 - **Schermen groeperen.** Zet spelers in groepen, bijvoorbeeld per locatie, en zet in één keer een
   presentatie op de hele groep of alle tv's aan of uit. De API en de storingsmail noemen de groep.
+- **Dagplanning.** Per scherm of groep op vaste dagen en tijden een andere presentatie, bijvoorbeeld 's middags
+  de lunchkaart en 's avonds de dinerkaart. De speler downloadt alles vooraf en wisselt ook zonder internet.
 - **Mail bij storing.** Gaat een scherm offline (binnen zijn tv-schema), dan krijgt de beheerder een
   mail, en nog een als het weer online is. De mailserver stel je in bij Platformbeheer > Instellingen.
 - **Storing melden.** Per speler maak je een sticker met het wachtwoord en een QR-code naar `/storing/<code>`,

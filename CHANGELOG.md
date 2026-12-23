@@ -10,6 +10,11 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
 
 ### Nieuw
 
+- **Dagplanning per scherm of groep**: bij Spelers plan je op vaste dagen en tijden een andere presentatie in,
+  bijvoorbeeld van 11:00 tot 16:00 de lunchkaart en vanaf 17:00 de dinerkaart. Een weekoverzicht laat zien wat
+  er wanneer draait. De speler downloadt alles vooraf en wisselt ook zonder internet. Dat geldt nu ook voor de
+  datums, dagen en tijden van losse dia's en voor het einde van een spoedmelding. De Android-app moet hiervoor
+  bijgewerkt zijn; een Raspberry Pi werkt zichzelf bij.
 - **Schermen groeperen**: maak bij Spelers groepen, bijvoorbeeld per locatie. De schermen staan dan per groep
   bij elkaar, met hoeveel er online zijn, en je zet in één keer een presentatie op de hele groep of alle tv's
   aan of uit. De mail bij storing en `GET /api/v1/players` noemen de groep.

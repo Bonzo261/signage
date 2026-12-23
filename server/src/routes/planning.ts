@@ -75,7 +75,7 @@ export async function planningRoutes(app: FastifyInstance, { db }: { db: Db }) {
       ${weekOverview(mine).map(
         (parts, d) => html`<div class="week-row"><span title="${DAY_LONG[d]!}">${DAY_NAMES[d]!}</span><div>${parts.map((p) => {
           const text = `${label(p.window)} ${clock(p.start)} tot ${clock(p.end)}`;
-          return html`<span class="${p.window ? "" : "rest"}" title="${text}" style="width:${((p.end - p.start) / 1440) * 100}%${p.window ? `;background:${COLORS[used.indexOf(p.window.presentation_id) % COLORS.length]}` : ""}">${label(p.window)}</span>`;
+          return html`<span class="${p.window ? "" : "rest"}" title="${text}" style="left:${(p.start / 1440) * 100}%;width:calc(${((p.end - p.start) / 1440) * 100}% - 2px)${p.window ? `;background:${COLORS[used.indexOf(p.window.presentation_id) % COLORS.length]}` : ""}">${label(p.window)}</span>`;
         })}</div></div>`,
       )}</div>`;
   }
