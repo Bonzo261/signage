@@ -16,7 +16,7 @@ import { MAX_VIDEO_BYTES, storeUpload } from "../media.js";
 import { mediaPath, mimeLike, previewPath, screenshotPath } from "../storage.js";
 import { mailConfigured, parseEmails, sendMail } from "../mail.js";
 import { PLAYER_COMMANDS, type PlayerCommand } from "./player.js";
-import { STYLE_FIELDS, freeStage, getTemplate, isStyleField, pick, resolveFields, templates, type FieldDef, type FieldGroup, type LiveData, type TemplateDef } from "../templates.js";
+import { STYLE_FIELDS, freeStage, getTemplate, isStyleField, oneByOne, pick, resolveFields, templates, type FieldDef, type FieldGroup, type LiveData, type TemplateDef } from "../templates.js";
 import { CLOCK_POSITIONS, TRANSITIONS, webMode, webSlide } from "../presentation-playlist.js";
 import { branchPicker, html, raw } from "../views.js";
 import { applyBranch, getBranch } from "../branches.js";
@@ -652,6 +652,8 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         const error = String((err as Error).message ?? err);
         return def.feed === "menu"
           ? { menu: { categories: [] } }
+          : def.feed === "instagram"
+          ? { instagram: { username: "", posts: [], error } }
           : def.feed === "weather"
           ? { weather: { place: "", now: { temp: 0, kind: "", night: false, label: "", wind: 0, rain: 0 }, hours: [], days: [], error } }
           : def.feed === "agenda"
@@ -776,12 +778,12 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <div class="help">${s.clock_enabled
             ? "Haal het vinkje weg als de klok op deze dia in de weg staat."
             : html`De klok staat nu uit voor de hele presentatie. Zet hem aan bij <a href="/presentations/${s.presentation_id}">${s.presentation_name}</a>, onder Klok.`}</div>
-          <label for="dur">${def.pdf ? "Duur per pagina in seconden" : "Duur in seconden"}</label><input id="dur" type="number" name="duration_s" min="3" max="600" value="${s.duration_s ?? ""}" placeholder="${def.video ? "lengte van de video" : def.videoFrame && s.fields.video ? "lengte van de video" : `${s.default_duration_s} (standaard)`}">
+          <label for="dur">${def.pdf ? "Duur per pagina in seconden" : def.feed === "instagram" && oneByOne(s.fields) ? "Duur per bericht in seconden" : "Duur in seconden"}</label><input id="dur" type="number" name="duration_s" min="3" max="600" value="${s.duration_s ?? ""}" placeholder="${def.video ? "lengte van de video" : def.videoFrame && s.fields.video ? "lengte van de video" : `${s.default_duration_s} (standaard)`}">
           <p><button type="submit">Opslaan</button></p>
           <script>${raw(SHOW_IF_SCRIPT)}${free ? "" : raw(LIVE_SCRIPT)}</script>${free ? raw(`<script src="${VRIJ_EDITOR_URL}" defer></script>`) : ""}
         </form>
         ${free ? "" : html`<div class="card live-preview"><strong>Voorbeeld</strong><img id="live-img" src="/slides/${s.id}/preview.png?v=${s.render_hash ?? "none"}" alt="" style="width:100%;margin-top:8px;border-radius:6px;background:#dde3ea">
-          <div class="muted" id="live-note">${s.render_status === "done" ? (s.render_error ? html`Let op: ${s.render_error}` : getTemplate(s.template).feed ? `Zo staat de dia nu op de tv. ${{ weather: "Het weer", agenda: "De agenda", web: "De momentopname", news: "Het nieuws", menu: "De menukaart" }[getTemplate(s.template).feed!]} ${getTemplate(s.template).feed === "menu" ? "wordt bijgewerkt zodra je hem wijzigt" : "ververst vanzelf"}.` : "Zo staat de dia nu op de tv. Wijzigingen zie je hier direct.") : s.render_status === "error" ? html`Fout: ${s.render_error}` : "De versie voor de tv wordt gemaakt…"}</div></div>`}
+          <div class="muted" id="live-note">${s.render_status === "done" ? (s.render_error ? html`Let op: ${s.render_error}` : getTemplate(s.template).feed ? `Zo staat de dia nu op de tv. ${{ weather: "Het weer", agenda: "De agenda", web: "De momentopname", news: "Het nieuws", menu: "De menukaart", instagram: "Instagram" }[getTemplate(s.template).feed!]} ${getTemplate(s.template).feed === "menu" ? "wordt bijgewerkt zodra je hem wijzigt" : "ververst vanzelf"}.` : "Zo staat de dia nu op de tv. Wijzigingen zie je hier direct.") : s.render_status === "error" ? html`Fout: ${s.render_error}` : "De versie voor de tv wordt gemaakt…"}</div></div>`}
       </div>
       <p class="row"><form class="inline" method="post" action="/slides/${s.id}/duplicate"><button class="secondary" type="submit">Dupliceren</button></form>
         ${CONVERTIBLE.includes(s.template) ? html`<form class="inline" method="post" action="/slides/${s.id}/free"><button class="secondary" type="submit" title="Maakt een kopie van de opgeslagen dia, waarin je alle onderdelen kunt verslepen">Zelf indelen</button></form>` : ""}

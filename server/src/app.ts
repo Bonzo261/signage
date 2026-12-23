@@ -10,6 +10,7 @@ import { LoginGuard } from "./login-guard.js";
 import { brandRoutes } from "./brand.js";
 import { adminRoutes } from "./routes/admin.js";
 import { apiRoutes } from "./routes/api.js";
+import { instagramPublicRoutes } from "./routes/instagram.js";
 import { installRoutes } from "./routes/install.js";
 import { passwordRoutes } from "./routes/password.js";
 import { playerRoutes } from "./routes/player.js";
@@ -62,6 +63,8 @@ export async function buildApp(db: Db, opts: { logger?: boolean } = {}): Promise
   await app.register(sharePublicRoutes, { db });
   // Storing melden via de QR-code op de sticker: /storing/<code>, zonder inloggen.
   await app.register(supportPublicRoutes, { db });
+  // Meta meldt hier dat iemand Instagram heeft ontkoppeld.
+  await app.register(instagramPublicRoutes, { db });
   // Wachtwoord vergeten: link per mail, zonder inloggen.
   await app.register(passwordRoutes, { db });
   await app.register(adminRoutes, { db });
