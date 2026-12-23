@@ -2,7 +2,7 @@ import fs from "node:fs";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { config } from "../config.js";
 import type { Db } from "../db.js";
-import { CLOCK_POSITIONS, currentPlaylist } from "../presentation-playlist.js";
+import { CLOCK_POSITIONS, currentPlaylist, usesClip } from "../presentation-playlist.js";
 import { clipPath } from "../storage.js";
 import { BRAND } from "../brand.js";
 import { escapeHtml } from "../views.js";
@@ -278,7 +278,7 @@ export async function previewRoutes(app: FastifyInstance, { db }: { db: Db }) {
   app.get<{ Params: { sha: string } }>("/clips/:sha.mp4", async (req, reply) => {
     const sha = req.params.sha;
     if (!/^[a-f0-9]{64}$/.test(sha)) return reply.code(400).send("Ongeldige clip");
-    const own = await db.query("SELECT 1 FROM slides WHERE clip_sha = $1 AND org_id = $2 LIMIT 1", [sha, req.user!.orgId]);
+    const own = await db.query(`SELECT 1 FROM slides WHERE org_id = $2 AND ${usesClip(1)} LIMIT 1`, [sha, req.user!.orgId]);
     const file = clipPath(sha);
     if (!own.rowCount || !fs.existsSync(file)) return reply.code(404).send("Niet gevonden");
     return sendClip(req, reply, file, "private, max-age=31536000, immutable");

@@ -4,6 +4,8 @@
  * sjabloon en vult de velden in; kleuren en logo komen uit de huisstijl.
  */
 
+import QRCode from "qrcode";
+import { daysUntil, isDay } from "./countdown.js";
 import { IMAGE_SLOTS, cleanFreeFields, initialLayout, itemsFor, shapeBehind, type FreeItem } from "./free.js";
 import { formatPrice } from "./menu.js";
 
@@ -14,7 +16,7 @@ export const HEIGHT = 1080;
  * "categories": vinkjes voor de categorieën van de menukaart (komma-gescheiden id's).
  * "layout": de indeling van een vrije dia (JSON, zie free.ts).
  */
-export type FieldKind = "text" | "textarea" | "lines" | "image" | "video" | "select" | "color" | "categories" | "layout";
+export type FieldKind = "text" | "textarea" | "lines" | "image" | "video" | "pdf" | "date" | "select" | "color" | "categories" | "layout";
 
 export type FieldGroup = "inhoud" | "achtergrond" | "opmaak";
 
@@ -102,8 +104,8 @@ export type MenuData = {
 /** Momentopname van een webpagina (zie webpage.ts), op schermformaat. */
 export type WebData = { png: Buffer; sha: string };
 
-/** Gegevens die een dia niet zelf bevat: nieuws, weer, agenda, een momentopname van een webpagina of de menukaart. */
-export type LiveData = { news?: NewsData; weather?: WeatherData; agenda?: AgendaData; web?: WebData; webError?: string; menu?: MenuData };
+/** Gegevens die een dia niet zelf bevat: nieuws, weer, agenda, een momentopname van een webpagina, de menukaart, of de dag waarvoor de dia is ('YYYY-MM-DD', bij `daily`). */
+export type LiveData = { news?: NewsData; weather?: WeatherData; agenda?: AgendaData; web?: WebData; webError?: string; menu?: MenuData; today?: string };
 
 export type TemplateDef = {
   id: string;
@@ -122,6 +124,10 @@ export type TemplateDef = {
    * gemaakt zodra de menukaart verandert.
    */
   feed?: "news" | "weather" | "agenda" | "web" | "menu";
+  /** De dia is elke dag anders (aftellen): de worker maakt de clips voor vandaag en de komende dagen (slides.day_clips). */
+  daily?: boolean;
+  /** De pagina's van een pdf na elkaar in één clip; `build` krijgt een pagina als afbeelding "pdf". */
+  pdf?: boolean;
   /** Velden waarmee een nieuwe dia van dit sjabloon begint. */
   initial?: SlideFields;
   /** Zelfde, voor een sjabloon waarvan het begin afhangt van de stand van het scherm. */
@@ -1741,6 +1747,198 @@ const WEB_ICON = `data:image/svg+xml;base64,${Buffer.from(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19"/><path d="M12 2.5c2.6 2.6 4 6 4 9.5s-1.4 6.9-4 9.5c-2.6-2.6-4-6-4-9.5s1.4-6.9 4-9.5z"/></svg>`,
 ).toString("base64")}`;
 
+// ---------- Aftellen ----------
+
+const countUnit: FieldDef = {
+  name: "unit",
+  label: "Tellen in",
+  kind: "select",
+  options: [
+    ["dagen", "Dagen"],
+    ["nachtjes", "Nachtjes slapen"],
+  ],
+};
+const countShowDate: FieldDef = {
+  name: "show_date",
+  label: "Datum eronder",
+  kind: "select",
+  options: [
+    ["ja", "Tonen"],
+    ["nee", "Niet tonen"],
+  ],
+};
+
+/** 'YYYY-MM-DD' als "zaterdag 17 januari". */
+function longDate(day: string): string {
+  return new Intl.DateTimeFormat("nl-NL", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).format(new Date(`${day}T00:00:00Z`));
+}
+
+const aftellen: TemplateDef = {
+  id: "aftellen",
+  label: "Aftellen",
+  description: "Telt de dagen af tot een datum, bijvoorbeeld \"Nog 5 dagen tot diplomazwemmen\". Klopt elke dag vanzelf en verdwijnt na de datum.",
+  daily: true,
+  fields: [
+    { name: "event", label: "Waar tel je naar af?", kind: "text", required: true, placeholder: "diplomazwemmen", help: "Komt achter \"Nog 5 dagen tot\". Bijvoorbeeld: diplomazwemmen, de zomervakantie." },
+    { name: "date", label: "Datum", kind: "date", required: true, help: "Na deze dag verdwijnt de dia vanzelf van het scherm." },
+    { name: "today_text", label: "Tekst op de dag zelf", kind: "text", placeholder: "Vandaag is het zover!" },
+    { name: "body", label: "Kleine tekst (optioneel)", kind: "text" },
+    countUnit,
+    countShowDate,
+    ...pageStyleFields,
+  ],
+  build(f, images, brand, data) {
+    const t = theme(f, images, brand, brand.primary);
+    const today = data?.today;
+    const left = isDay(f.date) && today ? daysUntil(f.date, today) : null;
+    const event = f.event || "…";
+    const line = (text: string, size: number, style: Style = {}) =>
+      h("div", { display: "flex", justifyContent: "center", textAlign: "center", maxWidth: t.w - 2 * t.padX - (t.panel ? 128 : 0) - 60, fontSize: size, lineHeight: 1.2, color: t.ink, ...style }, text);
+    const heading: Style = { fontFamily: t.headFont, fontWeight: 700, lineHeight: 1.1, color: t.heading };
+    const big = (text: string) => line(text, fitFontSize(text.length * 3, t.portrait ? 110 : 130, 64), heading);
+    const sub = left !== null && left >= 0 ? [left > 0 && pick(f, countShowDate) === "ja" ? longDate(f.date!) : "", f.body ?? ""].filter(Boolean) : [];
+    let content: Array<El | null>;
+    if (left === null) content = [big("Kies een datum")];
+    else if (left < 0) content = [big("Deze datum is voorbij"), line("De dia staat niet meer op het scherm.", 48, { marginTop: 40 })];
+    else if (left === 0) {
+      content = [big(f.today_text || "Vandaag is het zover!"), f.today_text ? null : line(event, fitFontSize(event.length * 3, 72, 44), { marginTop: 40, fontWeight: 700 })];
+    } else {
+      const one = left === 1;
+      const unit = pick(f, countUnit) === "nachtjes" ? (one ? "nachtje slapen tot" : "nachtjes slapen tot") : one ? "dag tot" : "dagen tot";
+      const eventSize = fitFontSize(event.length * 3, t.portrait ? 88 : 96, 48);
+      // Het getal zo groot als past, ook als de tekst eronder over meer regels loopt.
+      const textW = t.w - 2 * t.padX - (t.panel ? 128 : 0) - 60;
+      const free = t.h - 170 - (t.footer ? FOOTER_H : 0) - (t.panel ? 112 : 0);
+      const rest = 2 * 64 * 1.2 + linesFor(event, eventSize, textW * 0.9, true) * eventSize * 1.1 + 12 + sub.reduce((n, s) => n + linesFor(s, 44, textW) * 44 * 1.2 + 10, 32);
+      const count = String(left);
+      const size = Math.round(Math.max(160, Math.min(t.portrait ? 480 : 400, free - rest, textW / (count.length * 0.65))));
+      content = [
+        line("Nog", 64, { fontWeight: 700 }),
+        line(count, size, { ...heading, lineHeight: 1 }),
+        line(unit, 64, { fontWeight: 700 }),
+        line(event, eventSize, { ...heading, marginTop: 12 }),
+      ];
+    }
+    return page(
+      t,
+      brand,
+      h(
+        "div",
+        { display: "flex", flexGrow: 1, alignItems: "center", justifyContent: "center" },
+        textBlock(t, { alignItems: "center" }, ...content, ...sub.map((s, i) => line(s, fitFontSize(s.length * 2, 44, 32), { color: t.muted, marginTop: i ? 10 : 32 }))),
+      ),
+    );
+  },
+};
+
+// ---------- QR-code ----------
+
+/** Langere teksten geven een code met zulke kleine blokjes dat een telefoon hem vanaf een afstand niet meer leest. */
+export const MAX_QR_CHARS = 300;
+
+/** Wat er in de QR-code komt. Een adres zonder https:// ervoor krijgt dat, anders opent een telefoon het niet. */
+export function qrText(raw: string | undefined): string {
+  const text = (raw ?? "").trim();
+  return /^(?![\w.+-]+@)([a-z0-9-]+\.)+[a-z]{2,}([/?#:]\S*)?$/i.test(text) ? `https://${text}` : text;
+}
+
+/** De QR-code als SVG, zwart op wit met de verplichte witte rand van vier blokjes. */
+export function qrSvg(text: string): string {
+  const { size, data } = QRCode.create(text, { errorCorrectionLevel: "M" }).modules;
+  let path = "";
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (data[y * size + x]) path += `M${x + 4} ${y + 4}h1v1h-1z`;
+  const n = size + 8;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges"><rect width="${n}" height="${n}" fill="#ffffff"/><path d="${path}" fill="#000000"/></svg>`;
+}
+
+const qrShowUrl: FieldDef = {
+  name: "show_url",
+  label: "Adres onder de code",
+  kind: "select",
+  help: "Handig voor wie niet kan scannen.",
+  options: [
+    ["ja", "Tonen"],
+    ["nee", "Niet tonen"],
+  ],
+};
+
+const qr: TemplateDef = {
+  id: "qr",
+  label: "QR-code",
+  description: "Tekst met een grote QR-code die Dialoop zelf maakt, bijvoorbeeld naar je website, inschrijfformulier of reserveringspagina.",
+  initial: { title: "Scan de code" },
+  fields: [
+    { name: "url", label: "Link in de QR-code", kind: "text", required: true, placeholder: "https://www.voorbeeld.nl/inschrijven", help: `Een webadres of andere tekst, hoogstens ${MAX_QR_CHARS} tekens. Hoe korter, hoe makkelijker te scannen.` },
+    { name: "title", label: "Titel", kind: "text", placeholder: "Scan de code" },
+    { name: "body", label: "Tekst", kind: "textarea", help: "Vertel wat je krijgt als je scant. Een witregel begint een nieuwe alinea." },
+    qrShowUrl,
+    ...pageStyleFields,
+  ],
+  build(f, images, brand) {
+    const t = theme(f, images, brand, LIGHT_BG);
+    const text = qrText(f.url);
+    const problem = !text ? "Vul een link in" : text.length > MAX_QR_CHARS ? `De link is te lang (hoogstens ${MAX_QR_CHARS} tekens)` : null;
+    const side = t.portrait ? 800 : 640;
+    const shown = text.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+    // Lange adressen (en andere tekst dan een adres) leest niemand over; die blijven weg.
+    const caption = !problem && /^https?:/i.test(text) && shown.length <= 60 && pick(f, qrShowUrl) === "ja" ? shown : null;
+    const code = h(
+      "div",
+      { display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0, width: side, alignSelf: "center" },
+      problem
+        ? h("div", { display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", width: side, height: side, padding: 60, backgroundColor: "#ffffff", color: MUTED, fontSize: 44 }, problem)
+        : img(`data:image/svg+xml;base64,${Buffer.from(qrSvg(text)).toString("base64")}`, { width: side, height: side, borderRadius: Math.min(t.frame.radius, 32) }),
+      caption
+        ? h("div", { display: "flex", justifyContent: "center", textAlign: "center", width: side, marginTop: 24, fontSize: Math.min(40, Math.floor(side / (caption.length * 0.56))), fontWeight: 700, color: t.ink }, caption)
+        : null,
+    );
+    const body = f.body ?? "";
+    const words =
+      f.title || body
+        ? textBlock(
+            t,
+            t.portrait ? { alignSelf: "stretch", marginBottom: 60 } : { flexGrow: 1, flexShrink: 1, flexBasis: 0, marginRight: 80, alignSelf: "center" },
+            f.title ? title(f.title, t) : null,
+            body ? paragraphs(body, fitFontSize(body.length, 50, 32), t) : null,
+          )
+        : null;
+    // Zonder tekst staat de code in het midden.
+    return page(t, brand, words, words ? code : h("div", { display: "flex", flexGrow: 1, justifyContent: "center" }, code));
+  },
+};
+
+// ---------- Pdf ----------
+
+const pdfFit: FieldDef = {
+  name: "fit",
+  label: "Als de pagina niet precies past",
+  kind: "select",
+  help: "Een liggende pagina past het best op een liggend scherm. Op een staande A4 zijn de letters op een liggende tv klein.",
+  options: [
+    ["passend", "Hele pagina tonen, met de achtergrond eromheen"],
+    ["vullen", "Hele scherm vullen (randen vallen weg)"],
+  ],
+};
+
+const pdf: TemplateDef = {
+  id: "pdf",
+  label: "Pdf",
+  description: "Een pdf over het hele scherm, bijvoorbeeld een poster, rooster of folder. Meerdere pagina's komen na elkaar.",
+  pdf: true,
+  fields: [
+    { name: "pdf", label: "Pdf-bestand", kind: "pdf", required: true },
+    { name: "pages", label: "Welke pagina's", kind: "text", placeholder: "Alle", help: "Bijvoorbeeld 1 of 1-3, 5. Leeg = alle pagina's." },
+    pdfFit,
+    bgMode, bgColor, bgColor2, bgDirection, bgImage, bgDim,
+  ],
+  build(f, images, brand) {
+    const t = theme(f, images, brand, brand.primary);
+    const full: Style = { position: "absolute", top: 0, left: 0, width: t.w, height: t.h };
+    if (images.pdf) return screen(t, img(images.pdf, { ...full, objectFit: pick(f, pdfFit) === "vullen" ? "cover" : "contain" }));
+    return screen(t, h("div", { ...full, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 72, fontWeight: 700 }, "Kies een pdf"));
+  },
+};
+
 const freeMedia: FieldDef[] = [
   ...IMAGE_SLOTS.map((name, i): FieldDef => ({ name, label: `Afbeelding ${i + 1}`, kind: "image" })),
   { name: "video", label: "Video", kind: "video" },
@@ -1891,7 +2089,7 @@ const vrij: TemplateDef = {
   },
 };
 
-export const templates: Record<string, TemplateDef> = { info, lijst, foto, mededeling, kader, vrij, menu, nieuws, weer, agenda, webpagina, video };
+export const templates: Record<string, TemplateDef> = { info, lijst, foto, mededeling, kader, vrij, menu, nieuws, weer, agenda, aftellen, qr, pdf, webpagina, video };
 
 export function getTemplate(id: string): TemplateDef {
   const t = templates[id];

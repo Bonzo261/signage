@@ -2,10 +2,15 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { sha256 } from "./auth.js";
+import { config } from "./config.js";
+import { countdownDays } from "./countdown.js";
 import { createPool, type Db } from "./db.js";
 import { resolveFonts, type BrandFonts } from "./fonts.js";
-import { pngToClip, probeVideo, renderHash, renderSlidePng, videoFrame, videoInFrameClip, videoToClip, type ClipShape, type Rotation, type VideoFit } from "./render.js";
-import { clipPath, ensureDirs, mediaPath, previewPath, writeAtomic } from "./storage.js";
+import { pagesThatFit, parsePages, pdfPageCount, pdfPagePng } from "./pdf.js";
+import { todayIn } from "./playlist.js";
+import { usesClip } from "./presentation-playlist.js";
+import { joinClips, pngToClip, probeVideo, renderHash, renderSlidePng, videoFrame, videoInFrameClip, videoToClip, type ClipShape, type Rotation, type VideoFit } from "./render.js";
+import { clipPath, ensureDirs, mediaPath, mimeLike, previewPath, writeAtomic } from "./storage.js";
 import { loadNews } from "./news.js";
 import { HEIGHT, WIDTH, getTemplate, pick, resolveFields, templates, type Brand, type LiveData, type ResolvedImages, type SlideFields, type TemplateDef } from "./templates.js";
 import { checkPlayers } from "./monitor.js";
@@ -26,7 +31,7 @@ export async function loadMedia(db: Db, orgId: string, id: string | null | undef
   if (!id) return null;
   const { rows } = await db.query(
     "SELECT id, stored_name, mime, sha256, duration_ms FROM media WHERE id = $1 AND org_id = $2 AND mime LIKE $3",
-    [id, orgId, `${kind}/%`],
+    [id, orgId, mimeLike(kind)],
   );
   return rows[0] ?? null;
 }
@@ -84,9 +89,11 @@ export async function loadBrand(db: Db, org: OrgRow, orientation?: string | null
 /**
  * Haalt het nieuws, weer of de agenda van een dia op, maakt een momentopname van de webpagina
  * (alleen met `shape`: in het voorbeeld in de editor niet, dat zou te lang duren), of leest de
- * menukaart van de organisatie. Gooit een fout als dat niet lukt.
+ * menukaart van de organisatie. Voor een aftel-dia is dat de dag van vandaag. Gooit een fout als
+ * dat niet lukt.
  */
 export async function loadLive(def: TemplateDef, fields: SlideFields, shape?: ClipShape, ctx?: { db: Db; orgId: string }): Promise<LiveData | undefined> {
+  if (def.daily) return { today: todayIn(config.timezone) };
   if (def.feed === "menu") return ctx ? { menu: await loadMenu(ctx.db, ctx.orgId, fields.categories) } : undefined;
   if (def.feed === "news") return { news: await loadNews(fields) };
   if (def.feed === "weather") return { weather: await loadWeather(fields) };
@@ -107,6 +114,71 @@ function liveHash(live: LiveData | undefined) {
 }
 
 const FEED_NAMES: Record<NonNullable<TemplateDef["feed"]>, string> = { news: "Nieuws ophalen", weather: "Weer ophalen", agenda: "Agenda ophalen", web: "Momentopname maken", menu: "Menukaart lezen" };
+
+async function saveClip(clip: Buffer): Promise<string> {
+  const sha = sha256(clip);
+  await writeAtomic(clipPath(sha), clip);
+  return sha;
+}
+
+/** Gooit clips weg die geen enkele dia meer gebruikt. */
+export async function removeUnusedClips(db: Db, shas: string[]): Promise<void> {
+  for (const sha of new Set(shas)) {
+    const used = await db.query(`SELECT 1 FROM slides WHERE ${usesClip(1)} LIMIT 1`, [sha]);
+    if (!used.rowCount) await fs.rm(clipPath(sha), { force: true });
+  }
+}
+
+/**
+ * Maakt voor één dia die elke dag anders is de clip van een van de komende dagen, zodat hij klaarstaat
+ * voordat het middernacht is. Geeft false als alle clips er al zijn. Met `orgId` alleen die organisatie.
+ */
+export async function renderNextDay(db: Db, orgId?: string): Promise<boolean> {
+  const { rows } = await db.query(
+    `SELECT s.*, o.slide_style, p.orientation, p.transition
+       FROM slides s JOIN organizations o ON o.id = s.org_id JOIN presentations p ON p.id = s.presentation_id
+      WHERE s.template = ANY($1) AND s.enabled AND s.render_status = 'done' AND s.clip_duration_ms IS NOT NULL AND ($2::uuid IS NULL OR s.org_id = $2)
+      ORDER BY s.updated_at`,
+    [DAILY_TEMPLATES, orgId ?? null],
+  );
+  for (const slide of rows) {
+    const def = getTemplate(slide.template);
+    const fields = resolveFields(def, slide.slide_style ?? {}, slide.fields);
+    const day = countdownDays(fields, todayIn(config.timezone)).find((d) => !slide.day_clips[d]);
+    if (!day) continue;
+    const org = (await db.query("SELECT * FROM organizations WHERE id = $1", [slide.org_id])).rows[0];
+    const { brand, fonts } = await loadBrand(db, org, slide.orientation);
+    const images: ResolvedImages = {};
+    for (const f of def.fields.filter((f) => f.kind === "image")) {
+      const m = await loadMedia(db, slide.org_id, fields[f.name]);
+      images[f.name] = m ? await dataUri(m) : null;
+    }
+    const png = await renderSlidePng(slide.template, fields, images, brand, { today: day }, fonts.files);
+    const sha = await saveClip(await pngToClip(png, slide.clip_duration_ms / 1000, { shape: clipShape(slide.orientation), fade: slide.transition !== "direct" }));
+    // Niet als de dia intussen is gewijzigd: dan hoort deze clip bij de oude versie.
+    const saved = await db.query(
+      "UPDATE slides SET day_clips = day_clips || jsonb_build_object($2::text, $3::text) WHERE id = $1 AND render_status = 'done' AND render_hash = $4",
+      [slide.id, day, sha, slide.render_hash],
+    );
+    if (!saved.rowCount) await removeUnusedClips(db, [sha]);
+    return true;
+  }
+  return false;
+}
+
+/** Na middernacht: aftel-dia's die nog op gisteren staan opnieuw langs de worker, voor het voorbeeld en de clip van vandaag. */
+export async function queueNewDay(db: Db, orgId?: string): Promise<number> {
+  const res = await db.query(
+    `UPDATE slides SET render_status = 'pending'
+      WHERE template = ANY($1) AND render_status = 'done' AND ($2::uuid IS NULL OR org_id = $2)
+        AND (enabled OR id IN (SELECT urgent_slide_id FROM presentations WHERE urgent_slide_id IS NOT NULL))
+        AND clip_sha IS DISTINCT FROM day_clips->>$3`,
+    [DAILY_TEMPLATES, orgId ?? null, todayIn(config.timezone)],
+  );
+  return res.rowCount ?? 0;
+}
+
+const DAILY_TEMPLATES = Object.values(templates).filter((t) => t.daily).map((t) => t.id);
 
 /**
  * Pakt één dia die gerenderd moet worden. Geeft false als er niets te doen is.
@@ -158,16 +230,28 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       images[field.name] = m ? await dataUri(m) : null;
       imageShas[field.name] = m?.sha256 ?? null;
     }
+    // Pdf: elke gekozen pagina staat `durationS` seconden in beeld, samen hoogstens MAX_VIDEO_S.
+    const pdf = def.pdf ? await loadMedia(db, slide.org_id, fields.pdf, "pdf") : null;
+    let pages: number[] = [];
+    let pageNote: string | null = null;
+    const pageS = durationS;
+    if (pdf) {
+      const chosen = parsePages(fields.pages, await pdfPageCount(mediaPath(pdf.stored_name)));
+      pages = chosen.slice(0, pagesThatFit(pageS, MAX_VIDEO_S));
+      if (pages.length < chosen.length) pageNote = `Alleen de eerste ${pages.length} van ${chosen.length} pagina's passen in deze dia. Kies minder pagina's of maak een tweede dia voor de rest.`;
+      durationS = pageS * pages.length;
+      imageShas.pdf = pdf.sha256;
+    }
     const clipExists = slide.clip_sha && (await fs.stat(clipPath(slide.clip_sha)).catch(() => null));
 
     // Nieuws, weer, agenda of webpagina: de gegevens ophalen. Lukt dat niet, dan blijft de vorige versie op de tv staan.
     let live: LiveData | undefined;
     let placeholder = false;
-    if (def.feed) {
+    if (def.feed || def.daily) {
       try {
         live = await loadLive(def, fields, shape, { db, orgId: slide.org_id });
       } catch (err) {
-        const reason = `${FEED_NAMES[def.feed]} mislukt (${(err as Error).message})`;
+        const reason = `${FEED_NAMES[def.feed!]} mislukt (${(err as Error).message})`;
         if (clipExists && !slide.clip_placeholder) {
           await db.query(
             "UPDATE slides SET render_status = 'done', render_error = $2, data_refreshed_at = now() WHERE id = $1 AND render_status = 'rendering'",
@@ -196,7 +280,24 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       ...(org.transition === "direct" ? { transition: "direct" } : {}),
     });
 
-    const renderError = live?.webError ?? null;
+    const renderError = live?.webError ?? pageNote;
+    if (def.daily) {
+      // De clips voor de komende dagen maakt renderNextDay, als er verder niets te doen is.
+      const today = live!.today!;
+      const days: Record<string, string> = hash === slide.render_hash ? { ...slide.day_clips } : {};
+      const png = await renderSlidePng(slide.template, fields, images, brand, live, fonts.files);
+      await writeAtomic(previewPath(slide.id), png);
+      if (!days[today] || !(await fs.stat(clipPath(days[today]!)).catch(() => null))) days[today] = await saveClip(await pngToClip(png, durationS, { shape, fade: org.transition !== "direct" }));
+      for (const d of Object.keys(days)) if (d < today) delete days[d];
+      await db.query(
+        `UPDATE slides SET render_status = 'done', render_error = NULL, render_hash = $2, clip_sha = $3, clip_duration_ms = $4,
+                day_clips = $5, data_refreshed_at = now(), clip_placeholder = false
+          WHERE id = $1 AND render_status = 'rendering'`,
+        [slide.id, hash, days[today], Math.round(durationS * 1000), days],
+      );
+      await removeUnusedClips(db, Object.values(slide.day_clips as Record<string, string>));
+      return true;
+    }
     if (hash === slide.render_hash && clipExists) {
       await db.query("UPDATE slides SET render_status = 'done', render_error = $2, data_refreshed_at = now() WHERE id = $1 AND render_status = 'rendering'", [slide.id, renderError]);
       return true;
@@ -225,6 +326,15 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
         shape,
         fade,
       });
+    } else if (pdf) {
+      const clips: Buffer[] = [];
+      for (const [i, page] of pages.entries()) {
+        const data = await pdfPagePng(mediaPath(pdf.stored_name), page);
+        const png = await renderSlidePng(slide.template, fields, { ...images, pdf: `data:image/png;base64,${data.toString("base64")}` }, brand, undefined, fonts.files);
+        if (i === 0) await writeAtomic(previewPath(slide.id), png);
+        clips.push(await pngToClip(png, pageS, { shape, fade }));
+      }
+      clip = await joinClips(clips);
     } else if (live?.web) {
       // Momentopname van een webpagina: al precies op schermformaat.
       await writeAtomic(previewPath(slide.id), live.web.png);
@@ -234,8 +344,7 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       await writeAtomic(previewPath(slide.id), png);
       clip = await pngToClip(png, durationS, { kenBurns: def.kenBurns, shape, fade });
     }
-    const clipSha = sha256(clip);
-    await writeAtomic(clipPath(clipSha), clip);
+    const clipSha = await saveClip(clip);
 
     // Alleen opslaan als de dia intussen niet opnieuw is gewijzigd (dan staat hij weer op 'pending').
     await db.query(
@@ -288,6 +397,7 @@ export async function runWorker(db: Db, signal?: AbortSignal): Promise<void> {
     if (Date.now() - lastRefresh > 60_000) {
       lastRefresh = Date.now();
       await queueFeedRefresh(db).catch((err) => console.error("Nieuws en weer verversen mislukt:", err));
+      await queueNewDay(db).catch((err) => console.error("Aftel-dia's bijwerken mislukt:", err));
       // Mail als een scherm offline is (of weer online).
       await checkPlayers(db).catch((err) => console.error("Schermen controleren mislukt:", err));
       // Op de 1e van de maand de facturen van de vorige maand (als dat aanstaat).
@@ -299,10 +409,12 @@ export async function runWorker(db: Db, signal?: AbortSignal): Promise<void> {
     }
     // Een backup terugzetten (vanuit Platformbeheer > Backups): niets renderen tot dat klaar is.
     if (await runRestore(db).catch((err) => (console.error("Terugzetten mislukt:", err), false))) continue;
-    const worked = await renderNext(db).catch((err) => {
-      console.error("Worker-fout:", err);
-      return false;
-    });
+    const worked = await renderNext(db)
+      .then((done) => done || renderNextDay(db))
+      .catch((err) => {
+        console.error("Worker-fout:", err);
+        return false;
+      });
     if (!worked) await new Promise((r) => setTimeout(r, 2000));
   }
 }

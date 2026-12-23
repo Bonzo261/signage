@@ -18,6 +18,14 @@ export const previewPath = (slideId: string) => path.join(paths.previews(), `${s
 export const mediaPath = (storedName: string) => path.join(paths.media(), storedName);
 export const screenshotPath = (playerId: string) => path.join(paths.screenshots(), `${playerId}.jpg`);
 
+/** LIKE-patroon voor de media die in een veld van deze soort passen. */
+export const mimeLike = (kind: string) => (kind === "pdf" ? "application/pdf" : `${kind}/%`);
+
+/** Herkent een pdf aan de inhoud. */
+export function detectPdf(data: Buffer): { ext: "pdf"; mime: "application/pdf" } | null {
+  return data.subarray(0, 5).toString("latin1") === "%PDF-" ? { ext: "pdf", mime: "application/pdf" } : null;
+}
+
 /** Herkent PNG en JPEG aan de inhoud, niet aan wat de browser opgeeft. */
 export function detectImageType(data: Buffer): { ext: "png" | "jpg"; mime: "image/png" | "image/jpeg" } | null {
   if (data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { ext: "png", mime: "image/png" };
