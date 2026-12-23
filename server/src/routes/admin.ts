@@ -534,6 +534,11 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const b = req.body as Record<string, string>;
     const position = CLOCK_POSITIONS.some(([v]) => v === b.clock_position) ? b.clock_position : pres.clock_position;
     await db.query("UPDATE presentations SET clock_enabled = $2, clock_position = $3 WHERE id = $1", [pres.id, b.clock_enabled === "1", position]);
+    // Een scherm in vakken houdt ruimte vrij voor de klok.
+    await db.query("UPDATE slides SET render_status = 'pending', updated_at = now() WHERE presentation_id = $1 AND template = ANY($2)", [
+      pres.id,
+      Object.values(templates).filter((t) => t.clockSpot).map((t) => t.id),
+    ]);
     return go(reply, `/presentations/${pres.id}`, b.clock_enabled === "1" ? "Opgeslagen. De schermen tonen de klok binnen een minuut." : "Opgeslagen. De klok staat uit.");
   });
 
@@ -620,7 +625,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     orgId: string,
     template: string,
     own: Record<string, string>,
-    opts: { style?: Record<string, string>; orientation?: string; org?: Record<string, unknown> } = {},
+    opts: { style?: Record<string, string>; orientation?: string; org?: Record<string, unknown>; clock?: string | null } = {},
   ): Promise<Buffer> {
     const { def, fields, brand, fonts, images } = await slideInput(orgId, template, own, opts);
     const videoField = def.fields.find((f) => f.kind === "video");
@@ -649,20 +654,22 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     }
     // Nieuws- of weerdia: de echte gegevens tonen, of op de dia waarom het ophalen niet lukt.
     let live: LiveData | undefined;
-    if (def.feed || def.daily) {
+    const feed = def.feed ?? def.feedFor?.(fields)?.feed;
+    if (feed || def.daily) {
       live = await loadLive(def, fields, undefined, { db, orgId }).catch((err) => {
         const error = String((err as Error).message ?? err);
-        return def.feed === "menu"
+        return feed === "menu"
           ? { menu: { categories: [] } }
-          : def.feed === "instagram"
+          : feed === "instagram"
           ? { instagram: { username: "", posts: [], error } }
-          : def.feed === "weather"
+          : feed === "weather"
           ? { weather: { place: "", now: { temp: 0, kind: "", night: false, label: "", wind: 0, rain: 0 }, hours: [], days: [], error } }
-          : def.feed === "agenda"
+          : feed === "agenda"
             ? { agenda: { days: [], more: 0, error } }
             : { news: { source: "", items: [], image: null, imageSha: null, error } };
       });
     }
+    if (def.clockSpot) live = { ...live, clock: opts.clock ?? null };
     return renderSlidePng(template, fields, images, brand, live, fonts.files);
   }
 
@@ -683,7 +690,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const s = await loadSlide(req, req.params.id);
     if (!s) return reply.code(404).send("Niet gevonden");
     const own = await slideFields(getTemplate(s.template), req.body as Record<string, string>, req.user!.orgId);
-    return reply.type("image/png").header("cache-control", "no-store").send(await previewPng(req.user!.orgId, s.template, own, { orientation: s.orientation }));
+    return reply.type("image/png").header("cache-control", "no-store").send(await previewPng(req.user!.orgId, s.template, own, { orientation: s.orientation, clock: s.clock_enabled && s.show_clock ? s.clock_position : null }));
   });
 
   // Vrije dia: de lege dia (achtergrond, streep en balk) en de kleuren, om er tijdens het slepen de onderdelen op te tekenen.
@@ -714,7 +721,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   async function loadSlide(req: FastifyRequest, id: string) {
     if (!uuid.safeParse(id).success) return null;
     const { rows } = await db.query(
-      "SELECT s.*, p.default_duration_s, p.name AS presentation_name, p.orientation, p.clock_enabled FROM slides s JOIN presentations p ON p.id = s.presentation_id WHERE s.id = $1 AND s.org_id = $2",
+      "SELECT s.*, p.default_duration_s, p.name AS presentation_name, p.orientation, p.clock_enabled, p.clock_position FROM slides s JOIN presentations p ON p.id = s.presentation_id WHERE s.id = $1 AND s.org_id = $2",
       [id, req.user!.orgId],
     );
     return rows[0] ?? null;

@@ -17,7 +17,7 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
 ## Hoe het werkt
 
 - **Dia's uit sjablonen.** De beheerder kiest een sjabloon (Informatie, Lijst of data, Foto, Mededeling,
-  Kader met foto of video, Nieuws (RSS-feed), Weer, Agenda, Aftellen, QR-code, Pdf, Instagram, Canva, Live webpagina, Video) en vult tekst, datums en foto's in. Kleuren,
+  Kader met foto of video, Scherm in vakken, Nieuws (RSS-feed), Weer, Agenda, Aftellen, QR-code, Pdf, Instagram, Canva, Live webpagina, Video) en vult tekst, datums en foto's in. Kleuren,
   logo en lettertypen komen uit de huisstijl.
 - **Lettertypen bij Huisstijl.** Kies een lettertype voor koppen en een voor tekst uit elf meegeleverde
   (Inter, Roboto, Open Sans, Lato, Montserrat, Poppins, Nunito, Oswald, Space Grotesk, Merriweather,
@@ -67,6 +67,10 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
 - **Agenda.** Het sjabloon *Agenda* toont de afspraken van vandaag of de komende dagen uit een iCal-link
   (Google Agenda, Outlook/Microsoft 365, Apple), met herhalende afspraken en tijdzones (ical.js). De server
   leest de agenda, dus het werkt op elke speler.
+- **Scherm in vakken.** Het sjabloon *Scherm in vakken* zet een video of foto naast de agenda, het weer, nieuws of
+  eigen tekst, met een lichtkrant onderin (op een staand scherm onder elkaar). De server maakt er één clip van, dus
+  elke speler kan het aan en het werkt zonder internet. Verandert de agenda, dan wordt de hele clip opnieuw gemaakt en
+  gedownload. Staat de klok onderin, dan houdt de dia daar ruimte voor vrij.
 - **Aftellen.** Het sjabloon *Aftellen* telt de dagen tot een datum. De worker maakt de clips voor vandaag en de
   komende zeven dagen vooraf (`slides.day_clips`), zodat het aantal meteen om middernacht klopt. Ontbreekt de clip
   van een dag, of is de datum voorbij, dan is de dia er niet.

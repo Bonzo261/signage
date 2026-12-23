@@ -7,7 +7,7 @@ import { Resvg } from "@resvg/resvg-js";
 import satori from "satori";
 import { sha256 } from "./auth.js";
 import { builtinFont, type SatoriFont } from "./fonts.js";
-import { HEIGHT, WIDTH, canvas, getTemplate, h, type Brand, type El, type FrameBox, type LiveData, type ResolvedImages, type SlideFields } from "./templates.js";
+import { HEIGHT, WIDTH, canvas, getTemplate, h, type Brand, type El, type FrameBox, type LiveData, type ResolvedImages, type SlideFields, type TickerDef } from "./templates.js";
 
 const run = promisify(execFile);
 
@@ -149,6 +149,8 @@ export function renderHash(input: {
   /** Bij een webpagina-dia: hash van de momentopname, of waarom die niet lukte. */
   web?: string;
   webError?: string;
+  /** Bij een scherm in vakken: de plek van de klok, waar de dia ruimte voor vrijhoudt. */
+  clock?: string;
   /** Bij een Instagram-dia: het account en de berichten (zonder de foto's). */
   instagram?: unknown;
   /** Lettertypen uit de huisstijl (BrandFonts.key). */
@@ -238,43 +240,114 @@ export async function videoToClip(input: string, durationS: number, opts: { fit?
 }
 
 /**
+ * Hoe de lichtkrant door zijn balk schuift: `step` hele pixels per beeld (anders trilt de tekst), en na
+ * `loop` pixels begint de tekst opnieuw. Waar het kan komt dat precies uit aan het einde van de clip,
+ * zodat de tekst doorloopt als de dia zichzelf opvolgt. `tooLong`: niet de hele tekst komt in beeld.
+ */
+export type TickerPlan = { step: number; loop: number; tooLong: boolean };
+const TICKER_STEPS = [4, 3, 5];
+
+export function planTicker(textW: number, boxW: number, durationS: number): TickerPlan {
+  const frames = Math.round(durationS * FPS);
+  let best: TickerPlan | null = null;
+  for (const step of TICKER_STEPS) {
+    const rounds = Math.floor((frames * step) / textW);
+    if (!rounds) continue;
+    const loop = Math.floor((frames * step) / rounds);
+    if (!best || loop < best.loop) best = { step, loop, tooLong: false };
+  }
+  // Past er geen hele ronde in: zo snel als leesbaar is.
+  const step = Math.max(...TICKER_STEPS);
+  return best ?? { step, loop: textW, tooLong: frames * step + boxW < textW };
+}
+
+/** Seconden die een lichtkrant van `textW` pixels nodig heeft om één keer rond te gaan. */
+export const tickerSeconds = (textW: number) => Math.ceil(textW / (TICKER_STEPS[0]! * FPS));
+
+/** Breedte van één keer de tekst van een lichtkrant. */
+export async function tickerWidth(def: TickerDef, fontFiles?: SatoriFont[]): Promise<number> {
+  const svg = await satori(def.text as unknown as Parameters<typeof satori>[0], { height: def.box.h, fonts: fontFiles ?? (await builtinFont("inter")) });
+  return Math.ceil(Number(/ width="([\d.]+)"/.exec(svg)?.[1] ?? 0));
+}
+
+/** De strook tekst die door de balk schuift: zo vaak herhaald dat de balk altijd vol is. */
+export async function tickerPng(def: TickerDef, plan: TickerPlan, fontFiles?: SatoriFont[]): Promise<Buffer> {
+  const width = plan.loop + def.box.w;
+  const copies = Math.ceil(width / plan.loop);
+  const el = h(
+    "div",
+    { display: "flex", width, height: def.box.h, overflow: "hidden", backgroundColor: def.color },
+    ...Array.from({ length: copies }, () => h("div", { display: "flex", flexShrink: 0, width: plan.loop, height: def.box.h }, def.text)),
+  );
+  return elToPng(el, width, def.box.h, fontFiles);
+}
+
+/**
  * Laat een video spelen binnen een kader op een opgemaakte dia. `slide` is de dia als PNG,
  * `box` de binnenkant van het kader. De video vult het kader (of past erin met `color`
  * eromheen) en krijgt dezelfde afgeronde hoeken.
  */
-export async function videoInFrameClip(
+export function videoInFrameClip(
   slide: Buffer,
   input: string,
   box: FrameBox,
   durationS: number,
   opts: { fit: "vullen" | "kleur"; color: string; shape?: ClipShape; fade?: boolean },
 ): Promise<Buffer> {
+  return composeClip(slide, durationS, { video: { input, box, fit: opts.fit, color: opts.color }, shape: opts.shape, fade: opts.fade });
+}
+
+/** Een opgemaakte dia met daaroverheen een video in een kader en/of een lichtkrant, in één clip. */
+export async function composeClip(
+  slide: Buffer,
+  durationS: number,
+  opts: {
+    video?: { input: string; box: FrameBox; fit: "vullen" | "kleur"; color: string };
+    ticker?: { png: Buffer; box: TickerDef["box"]; plan: TickerPlan };
+    shape?: ClipShape;
+    fade?: boolean;
+  },
+): Promise<Buffer> {
+  const { video, ticker } = opts;
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "signage-frame-"));
   try {
-    const base = path.join(dir, "slide.png");
-    const mask = path.join(dir, "mask.png");
     const output = path.join(dir, "clip.mp4");
-    await fs.writeFile(base, slide);
-    await fs.writeFile(mask, await maskPng(box));
-    const graph = [
-      fitFilter(opts.fit, box.w, box.h, opts.color, "1:v", "vid"),
-      `[2:v]format=gray[mask]`,
-      `[vid]fps=${FPS},format=yuv420p[vidf]`,
-      `[vidf][mask]alphamerge[clip]`,
-      `[0:v][clip]overlay=${box.x}:${box.y}:format=auto,${fadeFilter(durationS, opts.fade)}${transpose(opts.shape?.rotation ?? null)}format=yuv420p[out]`,
-    ].join(";");
-    await run(
-      "ffmpeg",
-      [
-        "-y", "-loglevel", "error",
-        "-loop", "1", "-framerate", String(FPS), "-i", base,
-        "-stream_loop", "-1", "-i", input,
-        "-loop", "1", "-framerate", String(FPS), "-i", mask,
-        "-filter_complex", graph, "-map", "[out]",
-        ...videoArgs(durationS, output),
-      ],
-      { maxBuffer: 1024 * 1024 },
-    );
+    const args: string[] = [];
+    let inputs = 0;
+    const still = async (name: string, png: Buffer) => {
+      const file = path.join(dir, name);
+      await fs.writeFile(file, png);
+      args.push("-loop", "1", "-framerate", String(FPS), "-i", file);
+      return inputs++;
+    };
+    const graph: string[] = [];
+    let last = `${await still("slide.png", slide)}:v`;
+    if (video) {
+      const { box } = video;
+      args.push("-stream_loop", "-1", "-i", video.input);
+      const vid = inputs++;
+      const mask = await still("mask.png", await maskPng(box));
+      graph.push(
+        fitFilter(video.fit, box.w, box.h, video.color, `${vid}:v`, "vid"),
+        `[${mask}:v]format=gray[mask]`,
+        `[vid]fps=${FPS},format=yuv420p[vidf]`,
+        `[vidf][mask]alphamerge[clip]`,
+        `[${last}][clip]overlay=${box.x}:${box.y}:format=auto[framed]`,
+      );
+      last = "framed";
+    }
+    if (ticker) {
+      const { box, plan } = ticker;
+      const strip = await still("ticker.png", ticker.png);
+      // Eerst in hele pixels uitsnijden (rgb), dan pas op de dia: zo schuift de tekst zonder trillen.
+      graph.push(
+        `[${strip}:v]format=rgb24,crop=${box.w}:${box.h}:x='mod(n*${plan.step},${plan.loop})':y=0[strip]`,
+        `[${last}][strip]overlay=${box.x}:${box.y}:format=auto[krant]`,
+      );
+      last = "krant";
+    }
+    graph.push(`[${last}]${fadeFilter(durationS, opts.fade)}${transpose(opts.shape?.rotation ?? null)}format=yuv420p[out]`);
+    await run("ffmpeg", ["-y", "-loglevel", "error", ...args, "-filter_complex", graph.join(";"), "-map", "[out]", ...videoArgs(durationS, output)], { maxBuffer: 1024 * 1024 });
     return await fs.readFile(output);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
