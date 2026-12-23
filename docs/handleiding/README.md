@@ -28,9 +28,10 @@ nodig, behalve bij het [installeren van een speler](#een-speler-aansluiten).
 17. [Koppelingen met andere systemen](#koppelingen-met-andere-systemen)
 18. [Gebruikers en rollen](#gebruikers-en-rollen)
 19. [Meerdere organisaties](#meerdere-organisaties)
-20. [Exporteren en importeren](#exporteren-en-importeren)
-21. [Backups](#backups)
-22. [Problemen oplossen](#problemen-oplossen)
+20. [PowerPoint importeren](#powerpoint-importeren)
+21. [Exporteren en importeren](#exporteren-en-importeren)
+22. [Backups](#backups)
+23. [Problemen oplossen](#problemen-oplossen)
 
 ## Inloggen
 
@@ -804,6 +805,40 @@ De beheerder van een organisatie vindt de eigen facturen bij **Account** (in het
 ![Prijsafspraak en factuurgegevens van een organisatie](img/facturatie-organisatie.png)
 
 ![Een factuur](img/factuur.png)
+
+## PowerPoint importeren
+
+Heb je al een PowerPoint die je op de tv laat zien? Ga naar **Presentaties → PowerPoint importeren** en kies
+het `.pptx`-bestand (maximaal 200 MB). Je krijgt een nieuwe presentatie met dezelfde dia's.
+
+![PowerPoint importeren bij Presentaties](img/powerpoint-importeren.png)
+
+Elke dia wordt een dia [Vrij indelen](#een-dia-zelf-indelen): titels, teksten, vlakken en foto's zijn losse
+onderdelen die je aanpast en versleept.
+
+![Een geïmporteerde dia in de editor](img/powerpoint-editor.png)
+
+**Wat gaat mee**
+
+- Teksten, opsommingen, foto's, vlakken, pijlen en andere vormen, tabellen, SmartArt, de achtergrond en de
+  versiering uit het sjabloon van de PowerPoint, met hun kleur en plek.
+- Eén video per dia, als die in het bestand zelf zit (geen YouTube).
+- De tijd per dia, als je die in PowerPoint bij *Overgangen* hebt ingesteld. Verborgen dia's staan uit.
+
+**Wat anders wordt**
+
+- Lettertypen komen uit je [huisstijl](#de-huisstijl-instellen). Past een tekst daardoor niet meer, dan wordt hij iets kleiner.
+- Een tekst heeft één grootte en kleur per alinea; één vet of gekleurd woord in een zin valt weg.
+- Bijzondere vormen, zoals pijlen en sterren, worden een afbeelding. Staan er heel veel vormen op een dia,
+  dan worden die samen één afbeelding.
+- Gedraaide tekst komt recht te staan.
+
+**Wat gaat niet mee**: animaties, geluid, grafieken, dianummers, de datum, notities en tekeningen in EMF- of
+WMF-formaat. Na het importeren staat bovenaan op welke dia's iets ontbreekt. Wil je een grafiek toch laten
+zien, sla hem dan in PowerPoint op als afbeelding (rechtsklik → *Opslaan als afbeelding*) en zet die op de dia.
+
+Een oude `.ppt` of een bestand met een wachtwoord open je eerst in PowerPoint; sla het daar zonder wachtwoord
+op als `.pptx`. Uit Google Presentaties of Keynote kun je ook naar PowerPoint exporteren.
 
 ## Exporteren en importeren
 

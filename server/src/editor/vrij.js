@@ -251,7 +251,7 @@
   // ---------- Slepen en vergroten ----------
 
   const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
-  const minH = (it) => (it.type === "shape" ? 2 : MIN);
+  const minSize = (it) => (it.type === "shape" ? 2 : MIN);
 
   /** Lijnen waar een onderdeel op vastklikt: randen, midden en marges van de dia, en de andere onderdelen. */
   function snapLines(skip) {
@@ -313,10 +313,10 @@
         if (n) guides.push({ v: isV, at: n.at });
         return n ? n.at : p;
       };
-      if (drag.dir.includes("w")) l = clamp(edge(l + dx, drag.lines.v, true), 0, r - MIN);
-      if (drag.dir.includes("e")) r = clamp(edge(r + dx, drag.lines.v, true), l + MIN, W);
-      if (drag.dir.includes("n")) t = clamp(edge(t + dy, drag.lines.h, false), 0, b - minH(it));
-      if (drag.dir.includes("s")) b = clamp(edge(b + dy, drag.lines.h, false), t + minH(it), H);
+      if (drag.dir.includes("w")) l = clamp(edge(l + dx, drag.lines.v, true), 0, r - minSize(it));
+      if (drag.dir.includes("e")) r = clamp(edge(r + dx, drag.lines.v, true), l + minSize(it), W);
+      if (drag.dir.includes("n")) t = clamp(edge(t + dy, drag.lines.h, false), 0, b - minSize(it));
+      if (drag.dir.includes("s")) b = clamp(edge(b + dy, drag.lines.h, false), t + minSize(it), H);
       Object.assign(it, { x: Math.round(l), y: Math.round(t), w: Math.round(r - l), h: Math.round(b - t) });
       draw();
     }
@@ -534,8 +534,8 @@
         ...[["Links", "x"], ["Boven", "y"], ["Breed", "w"], ["Hoog", "h"]].map(([l, p]) => {
           const n = el("input", { type: "number", value: it[p], onchange: () => {
             const v = Math.round(Number(n.value) || 0);
-            if (p === "w") it.w = clamp(v, MIN, W);
-            else if (p === "h") it.h = clamp(v, minH(it), H);
+            if (p === "w") it.w = clamp(v, minSize(it), W);
+            else if (p === "h") it.h = clamp(v, minSize(it), H);
             else it[p] = v;
             it.x = clamp(it.x, 0, W - it.w);
             it.y = clamp(it.y, 0, H - it.h);

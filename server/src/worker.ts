@@ -44,7 +44,7 @@ export function clipShape(orientation: Orientation | string | null | undefined):
   return rotation ? { w: HEIGHT, h: WIDTH, rotation } : { w: WIDTH, h: HEIGHT, rotation: null };
 }
 
-type OrgRow = {
+export type OrgRow = {
   id: string;
   name: string;
   brand_primary: string;

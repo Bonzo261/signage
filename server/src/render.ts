@@ -56,6 +56,12 @@ export async function measureSlide(template: string, fields: SlideFields, images
   return nodes;
 }
 
+/** Hoogte die een onderdeel nodig heeft als het `width` pixels breed is. */
+export async function measureHeight(el: El, width: number, fontFiles?: SatoriFont[]): Promise<number> {
+  const svg = await satori(el as unknown as Parameters<typeof satori>[0], { width, fonts: fontFiles ?? (await builtinFont("inter")) });
+  return Math.ceil(Number(/ height="([\d.]+)"/.exec(svg)?.[1] ?? 0));
+}
+
 /**
  * Hoe een clip gedraaid wordt voor een staand scherm. De speler krijgt altijd een liggende
  * 1920x1080-clip (dat kan elke hardwaredecoder aan); bij een staande tv staat het beeld er

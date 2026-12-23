@@ -1,5 +1,9 @@
 import crypto from "node:crypto";
+import { createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { pipeline } from "node:stream/promises";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { MAX_LAYOUT } from "../free.js";
@@ -8,6 +12,9 @@ import type { Db } from "../db.js";
 import { detectImageType, mediaPath, writeAtomic } from "../storage.js";
 import { BUILTIN_FONTS } from "../fonts.js";
 import { getTemplate, templates } from "../templates.js";
+import { importPptx } from "../pptx-import.js";
+import { PptxError } from "../pptx-package.js";
+import { deckName } from "../pptx.js";
 import { CLOCK_POSITIONS, TRANSITIONS } from "../presentation-playlist.js";
 import { go, uuid } from "./common.js";
 
@@ -15,6 +22,9 @@ import { go, uuid } from "./common.js";
  * Een presentatie exporteren als één JSON-bestand (dia's, gebruikte afbeeldingen en de
  * huisstijl) en weer importeren, bijvoorbeeld in een andere organisatie of op een nieuwe server.
  */
+
+/** Een PowerPoint met video's erin kan groot zijn; net zo groot als een losse video bij Media. */
+const MAX_PPTX_BYTES = 200 * 1024 * 1024;
 
 export const EXPORT_FORMAT = "signage-presentation";
 
@@ -232,5 +242,33 @@ export async function transferRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const id = await importPresentation(db, req.user!.orgId, parsed, { applyBrand: applyBrand && req.user!.role === "admin" }).catch((err: Error) => err);
     if (id instanceof Error) return go(reply, "/presentations", `Importeren mislukt: ${id.message}`);
     return go(reply, `/presentations/${id}`, `Geïmporteerd: ${parsed.slides.length} dia's. Ze worden nu gemaakt.`);
+  });
+
+  app.post("/presentations/import-pptx", async (req, reply) => {
+    const upload = await req.file({ limits: { fileSize: MAX_PPTX_BYTES } });
+    if (!upload?.filename) return go(reply, "/presentations", "Kies een PowerPoint-bestand.");
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "signage-pptx-"));
+    try {
+      const file = path.join(dir, "upload.pptx");
+      const tooLarge = () => go(reply, "/presentations", "De PowerPoint is te groot (maximaal 200 MB). Verklein de foto's in PowerPoint via Afbeeldingen comprimeren.");
+      try {
+        await pipeline(upload.file, createWriteStream(file));
+      } catch (err) {
+        if ((err as { code?: string }).code === "FST_REQ_FILE_TOO_LARGE") return tooLarge();
+        throw err;
+      }
+      if (upload.file.truncated) return tooLarge();
+      const r = await importPptx(db, req.user!.orgId, file, deckName(upload.filename));
+      const parts = [`Geïmporteerd: ${r.slides} ${r.slides === 1 ? "dia" : "dia's"}. Ze worden nu gemaakt. Kijk ze even na: lettertypen komen uit je huisstijl en animaties gaan niet mee.`];
+      if (r.hidden) parts.push(`Verborgen dia's staan uit (${r.hidden}).`);
+      if (r.notes.length) parts.push(`Niet of niet precies overgenomen: ${r.notes.join("; ")}.`.slice(0, 1000));
+      return go(reply, `/presentations/${r.presentationId}`, parts.join(" "));
+    } catch (err) {
+      if (err instanceof PptxError) return go(reply, "/presentations", err.message);
+      req.log.error(err, "PowerPoint importeren mislukt");
+      return go(reply, "/presentations", "Importeren mislukt. Sla de PowerPoint opnieuw op als .pptx en probeer het nog eens.");
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 }

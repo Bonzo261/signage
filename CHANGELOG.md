@@ -24,6 +24,11 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
   deellinks gaan mee; gebruikers die nergens anders bij hoorden ook. Facturen blijven bewaard.
 - De Android-speler is te downloaden vanaf je eigen Dialoop-server: open `https://<jouw-server>/apk` in de
   browser van het apparaat of in de app *Downloader*. De server-image bevat steeds de APK van dezelfde versie.
+- **PowerPoint importeren** (Presentaties > PowerPoint importeren): van een `.pptx` maak je een nieuwe
+  presentatie waarin teksten, foto's, vlakken, tabellen en één video per dia losse onderdelen zijn die je
+  gewoon aanpast. Kleuren en plekken blijven zoals in de PowerPoint, lettertypen komen uit de huisstijl.
+  Verborgen dia's staan uit. Animaties en grafieken gaan niet mee; na het importeren staat erbij op welke
+  dia's iets ontbreekt.
 - **Vrij indelen**: een nieuwe soort dia waarop je zelf titel, tekst, lijst, afbeeldingen, video, logo en
   gekleurde vlakken sleept en vergroot, met hulplijnen, ongedaan maken en het echte beeld van de tv zodra je
   loslaat. Bij bestaande dia's (Informatie, Lijst, Foto, Mededeling en Kader) maakt de knop *Zelf indelen* een

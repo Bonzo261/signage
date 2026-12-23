@@ -63,8 +63,10 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 function place(it: FreeItem, portrait: boolean): FreeItem {
   const c = freeCanvas(portrait);
   const snap = it.type === "video" ? even : Math.round;
-  const w = snap(clamp(it.w, MIN_SIZE, c.w));
-  const h = snap(clamp(it.h, it.type === "shape" ? 2 : MIN_SIZE, c.h));
+  // Een vlak mag ook een dunne lijn zijn, liggend of staand.
+  const min = it.type === "shape" ? 2 : MIN_SIZE;
+  const w = snap(clamp(it.w, min, c.w));
+  const h = snap(clamp(it.h, min, c.h));
   return { ...it, w, h, x: snap(clamp(it.x, 0, c.w - w)), y: snap(clamp(it.y, 0, c.h - h)) };
 }
 
