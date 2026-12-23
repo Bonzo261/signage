@@ -15,7 +15,9 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
 - **WebDAV en Stack**: het adres uit de browser (zoals `https://naam.stackstorage.com/files/Backups`) wordt
   vanzelf het WebDAV-adres, ontbrekende mappen worden aangemaakt, omleidingen worden gevolgd en *HTTP 405*
   krijgt een uitleg.
-
+- **Overgang tussen dia's** per presentatie, bij *Instellingen*: *Via zwart* (zoals tot nu toe: elke dia
+  komt op uit zwart en zakt weer weg) of *Direct* (geen zwart tussen de dia's). Bestaande presentaties blijven via zwart.
+  Gaat mee in export, import en backup.
 - **Sticker met QR-code en storing melden**: bij een speler maak je met **Sticker maken** een label voor een
   labelprinter (zoals de DYMO MobileLabeler, vanaf 12 mm tape) met het wachtwoord van de speler en een
   QR-code. Die opent `/storing/<code>`, waar iedereen zonder inloggen een storing meldt of iets vraagt over
