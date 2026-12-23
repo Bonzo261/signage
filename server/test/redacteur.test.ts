@@ -90,7 +90,7 @@ describe("redacteur voor één organisatie", () => {
     expect(huisstijl).toContain('<a href="/settings" aria-current="page">Huisstijl</a><a href="/users">Gebruikers</a><a href="/integrations">Koppelingen</a>');
     expect(huisstijl).toContain('<a href="/platform">Platformbeheer</a>');
     const platformInst = (await app.inject({ method: "GET", url: "/platform/instellingen", headers: { cookie: beheer } })).body;
-    expect(platformInst).toContain('<a href="/platform">Organisaties</a><a href="/platform/facturatie">Facturatie</a><a href="/platform/instellingen" aria-current="page">Instellingen</a>');
+    expect(platformInst).toContain('<a href="/platform">Organisaties</a><a href="/platform/facturatie">Facturatie</a><a href="/platform/storingen">Storingen</a><a href="/platform/instellingen" aria-current="page">Instellingen</a>');
     expect(platformInst).toContain('<a href="/platform" aria-current="page">Platformbeheer</a>');
     expect((await app.inject({ method: "GET", url: `/platform/orgs/${eigen.org_id}`, headers: { cookie: beheer } })).body).toContain(
       '<a href="/platform" aria-current="page">Organisaties</a>',

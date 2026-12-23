@@ -276,7 +276,7 @@ function homepage(opts: { signup: boolean; contact: ContactSettings; price: Pric
         address ? html`<span>${address}</span>` : "",
       ].filter(Boolean).map((x, i) => (i ? html` · ${x}` : x))}</span>`
     : ""}
-  <nav><a href="/handleiding">Handleiding</a><a href="/login">Inloggen</a>${contact ? html`<a href="${contact}">Contact</a>` : ""}</nav></div></footer>`;
+  <nav><a href="/handleiding">Handleiding</a><a href="/storing">Storing melden</a><a href="/login">Inloggen</a>${contact ? html`<a href="${contact}">Contact</a>` : ""}</nav></div></footer>`;
 
   return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${BRAND.name}: je tv-scherm bijwerken zonder USB-stick</title>
