@@ -197,7 +197,7 @@ npm run typecheck
 | `DATABASE_URL` | `postgres://signage:signage@localhost:5432/signage` | PostgreSQL-verbinding |
 | `DATA_DIR` | `./data` | Uploads, previews en clips |
 | `ALLOW_SIGNUP` | `true` | Mogen nieuwe organisaties zich aanmelden via `/signup` (beginwaarde; daarna in te stellen bij Platformbeheer) |
-| `PUBLIC_URL` | leeg | Openbaar adres (`https://...`) voor het installatiecommando van spelers; nodig achter een proxy die geen `X-Forwarded-Proto` meestuurt |
+| `PUBLIC_URL` | leeg | Openbaar adres (`https://...`) voor links, zoals in het installatiecommando van spelers. Verplicht voor de mail bij "wachtwoord vergeten". `docker-compose.yml` vult het in vanuit `DOMAIN` |
 | `PLATFORM_ADMINS` | leeg | E-mailadressen die het platform beheren: alle organisaties zien, aanmaken, in elke organisatie werken als beheerder (zonder lid te zijn), aanmelden open/dicht |
 | `HOMEPAGE` | `true` | Publieke homepage op `/` voor wie niet is ingelogd; `false` = meteen het inlogscherm |
 | `CONTACT_EMAIL` | leeg | Alleen terugval: vul dit liever in bij Platformbeheer > Instellingen, dat gaat voor. E-mailadres voor "Vraag een demo aan" en "Contact" op de homepage; leeg = geen contactknop. |
@@ -251,7 +251,6 @@ Tests: `cd player && python3 -m unittest discover -s tests -t .`
 ## Nog niet gebouwd
 
 - Een kant-en-klaar SD-kaart-image (pi-gen/sdm) in plaats van Pi OS Lite plus het installatiecommando.
-- Wachtwoord vergeten per e-mail (nu: een beheerder maakt een nieuw account of tijdelijk wachtwoord aan).
 - Overvloeien van de ene dia in de andere, geluid bij video's.
 
 ## Naam en logo

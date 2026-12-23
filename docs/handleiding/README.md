@@ -46,8 +46,9 @@ Ga in je browser naar het adres van Dialoop, bijvoorbeeld `https://dialoop.voorb
   dan meteen beheerder van die organisatie.
 - **Account gekregen van iemand anders?** Je krijgt een tijdelijk wachtwoord. Wijzig het na de eerste keer
   inloggen bij **Account**, in het menu onder je naam rechtsboven.
-- **Wachtwoord vergeten?** Vraag een beheerder van je organisatie om je opnieuw toe te voegen, of neem
-  contact op met de leverancier van Dialoop.
+- **Wachtwoord vergeten?** Klik onder het inlogscherm op *Wachtwoord vergeten?* en vul je e-mailadres in. Je
+  krijgt een mail met een link waarmee je een nieuw wachtwoord kiest. De link werkt één keer en is 60 minuten
+  geldig. Geen mail gekregen? Kijk bij ongewenste mail.
 
 Je blijft 30 dagen ingelogd op hetzelfde apparaat. Klik op je naam rechtsboven en dan op **Uitloggen** op een computer die je deelt met anderen.
 
@@ -768,7 +769,7 @@ Via **Platformbeheer > Instellingen** vul je in wat voor het hele platform geldt
 - **Prijs**: de prijs (bijvoorbeeld "€ 15 per scherm per maand"), een toelichting en wat erbij zit, één
   punt per regel. Met *bekijk de homepage* zie je meteen hoe het eruitziet.
 - **Mailserver**: de server, beveiliging (STARTTLS of SSL/TLS), poort, gebruikersnaam, wachtwoord en
-  afzender. Daarmee gaan de mails als een scherm offline gaat. Met *Testmail naar mij sturen* controleer
+  afzender. Daarmee gaan de mails als een scherm offline gaat en als iemand het wachtwoord is vergeten. Met *Testmail naar mij sturen* controleer
   je of het werkt. Het wachtwoord wordt na opslaan niet meer getoond; laat het veld leeg om het te houden.
 
 ![Instellingen in platformbeheer](img/platform-instellingen.png)

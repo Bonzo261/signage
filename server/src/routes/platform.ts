@@ -300,8 +300,9 @@ export async function platformRoutes(app: FastifyInstance, { db }: { db: Db }) {
         ${active
           ? html`<p><span class="badge ok">ingesteld</span> ${active.source === "env"
               ? "Nu via SMTP_URL op de server. Vul je hieronder een mailserver in, dan gaat die voor."
-              : "Meldingen worden verstuurd via deze mailserver."}</p>`
-          : html`<p><span class="badge warn">niet ingesteld</span> Zonder mailserver worden er geen meldingen verstuurd.</p>`}
+              : "Meldingen worden verstuurd via deze mailserver."}</p>
+            ${config.publicUrl ? "" : html`<p><span class="badge warn">let op</span> De mail bij <em>Wachtwoord vergeten</em> werkt pas als <code>PUBLIC_URL</code> op de server is ingesteld (het adres van deze site, met https://).</p>`}`
+          : html`<p><span class="badge warn">niet ingesteld</span> Zonder mailserver worden er geen meldingen verstuurd en werkt <em>Wachtwoord vergeten</em> niet.</p>`}
         <div class="row"><div class="grow"><label for="mh">Server</label><input id="mh" type="text" name="host" value="${mail?.host ?? ""}" placeholder="smtp.voorbeeld.nl"></div>
           <div><label for="ms">Beveiliging</label><select id="ms" name="security" style="width:auto">${Object.entries(SECURITY).map(
             ([v, l]) => html`<option value="${v}" ${v === sec ? raw("selected") : ""}>${l}</option>`,
