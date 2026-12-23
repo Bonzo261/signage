@@ -174,6 +174,10 @@ Handig om te weten:
   *Afgehandeld*, met *Dia verwijderd* erbij.
 - **Duur**: hoe lang een dia in beeld blijft, stel je per dia in bij **Duur in seconden**. Leeg laten
   betekent de standaardduur van de presentatie (onderaan de presentatie, bij **Instellingen**).
+- **Overgang**: onderaan de presentatie, bij **Instellingen**, kies je bij **Overgang tussen dia's** hoe de
+  ene dia overgaat in de volgende. *Via zwart* (standaard) laat elke dia in een halve seconde opkomen uit
+  zwart en weer wegzakken. *Direct* zet de volgende dia er meteen neer, zonder zwart ertussen. Na wijzigen
+  worden alle dia's van die presentatie opnieuw gemaakt; de schermen nemen dat binnen een paar minuten over.
 - **Dupliceren**: maakt een kopie die uit staat. Handig voor een variant, bijvoorbeeld een andere tekst
   voor de zomer.
 - **Voorbeeld afspelen**: bovenaan een presentatie zie je in je browser alle dia's achter elkaar, zoals op
