@@ -9,6 +9,9 @@ class Store(context: Context) {
     val clipsDir = File(context.filesDir, "clips").apply { mkdirs() }
     private val manifestFile = File(context.filesDir, "manifest.json")
 
+    /** Hoe vaak elke dia is getoond, tot de server het weet. */
+    val playLog = PlayLog(File(context.filesDir, "plays.json"))
+
     var serverUrl: String?
         get() = prefs.getString("server_url", null)
         set(value) = prefs.edit().putString("server_url", value?.trim()?.trimEnd('/')).apply()
@@ -50,5 +53,7 @@ class Store(context: Context) {
     fun forgetPairing() {
         prefs.edit().remove("secret").remove("player_id").remove("settings_pin").apply()
         saveManifest(null)
+        // De tellingen horen bij de organisatie waar de speler aan gekoppeld was.
+        playLog.clear()
     }
 }

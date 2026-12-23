@@ -96,6 +96,9 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
 - **Klok en tv aan/uit.** Per presentatie een optionele klok op alle dia's (getekend door mpv over de
   video; in een hoek of midden in de blauwe balk onderin), per dia en per speler uit te zetten, en een schema
   waarmee de Pi de tv via HDMI-CEC aan en in standby zet.
+- **Afspeelrapport.** De spelers tellen hoe vaak elke dia helemaal is afgespeeld, ook zonder internet, en melden
+  dat elke 5 minuten. Bij *Spelers → Afspeelrapport* staat het per periode, scherm of groep, met een pdf per dia
+  (voor sponsors) en een CSV.
 - **Spoedmelding.** Met één klik toont elk scherm met die presentatie alleen één dia, bijvoorbeeld
   "Bad vandaag gesloten", voor 1 uur, 3 uur, de rest van de dag of tot je hem stopt. De speler schakelt
   meteen om en na afloop meteen terug.

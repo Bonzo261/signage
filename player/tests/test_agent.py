@@ -20,6 +20,8 @@ class FakeServer(BaseHTTPRequestHandler):
     paired = False
     known_secret = "geheim"
     statuses = []
+    plays = []
+    plays_status = 204
     command = None
     screenshots = []
     web = None
@@ -49,6 +51,12 @@ class FakeServer(BaseHTTPRequestHandler):
             length = int(self.headers.get("content-length") or 0)
             FakeServer.statuses.append(json.loads(self.rfile.read(length)))
             self.send_response(204)
+            self.end_headers()
+            return
+        if self.path == "/api/player/plays":
+            length = int(self.headers.get("content-length") or 0)
+            FakeServer.plays.append(json.loads(self.rfile.read(length))["plays"])
+            self.send_response(FakeServer.plays_status)
             self.end_headers()
             return
         self._json(200, {"playerId": "p1", "secret": self.known_secret, "pairingCode": "ABC234"})
@@ -136,6 +144,8 @@ class PlayerTestBase(unittest.TestCase):
     def setUp(self):
         FakeServer.paired = False
         FakeServer.statuses = []
+        FakeServer.plays = []
+        FakeServer.plays_status = 204
         FakeServer.command = None
         FakeServer.screenshots = []
         FakeServer.web = None
@@ -339,6 +349,42 @@ class PlanningTest(PlayerTestBase):
         self.assertEqual([f.name for f in (Path(self.tmp.name) / "clips").iterdir()], [f"{CLIP_SHA}.mp4"])
 
 
+class PlaysTest(PlayerTestBase):
+    """Vertoningen tellen en melden."""
+
+    def test_meldt_vertoningen_en_onthoudt_ze_zonder_server(self):
+        FakeServer.paired = True
+        player = Player(self.config, self.mpv, self.cec)
+        player.poll()
+        player.apply()
+        self.assertEqual(FakeServer.plays, [])
+        slide = player.plays.slide_for(CLIP_SHA)
+        self.assertEqual(slide, ("s1", 3000))
+        player.plays.count(slide)
+        player.plays.count(slide)
+        # Een oudere server kent het nog niet: bewaren en later opnieuw.
+        FakeServer.plays_status = 404
+        player.poll()
+        player.plays.save()
+        self.assertEqual(len(FakeServer.plays), 1)
+        player.poll()
+        self.assertEqual(len(FakeServer.plays), 1)
+
+        FakeServer.plays_status = 204
+        restarted = Player(self.config, self.mpv, self.cec)
+        restarted.poll()
+        self.assertEqual([(p["slideId"], p["plays"], p["ms"]) for p in FakeServer.plays[-1]], [("s1", 2, 6000)])
+        restarted.next_plays = 0
+        restarted.poll()
+        self.assertEqual(len(FakeServer.plays), 2)
+
+    def test_vergeet_de_telling_bij_opnieuw_koppelen(self):
+        player = Player(self.config, self.mpv, self.cec)
+        player.plays.count(("s1", 3000))
+        player.forget_pairing()
+        self.assertEqual(player.plays.pending(), [])
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -455,13 +501,13 @@ class WebTest(PlayerTestBase):
 
     def test_speler_zonder_browser_meldt_alleen_video(self):
         self.active_player(None)
-        self.assertEqual(set(FakeServer.capabilities), {"video,planning"})
+        self.assertEqual(set(FakeServer.capabilities), {"video,planning,plays"})
 
     def test_toont_webpagina_zolang_de_momentopname_speelt(self):
         FakeServer.web = {"url": "https://voorbeeld.nl/dashboard", "zoom": 1.5}
         browser = FakeBrowser()
         player = self.active_player(browser)
-        self.assertEqual(set(FakeServer.capabilities), {"video,web,planning"})
+        self.assertEqual(set(FakeServer.capabilities), {"video,web,planning,plays"})
         # De momentopname-clip speelt: de pagina komt erboven.
         self.mpv.props.update({"idle-active": False, "path": str(player.clips_dir / f"{CLIP_SHA}.mp4")})
         player.sync_web()

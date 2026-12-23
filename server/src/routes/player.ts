@@ -9,6 +9,7 @@ import { generatePairingCode, generateSettingsPin } from "../pairing.js";
 import { playerPackage } from "../player-package.js";
 import { manifestVersion } from "../playlist.js";
 import { loadPlan, resolvePlan } from "../planning.js";
+import { recordPlays } from "../plays.js";
 import { usesClip } from "../presentation-playlist.js";
 import { clipPath, screenshotPath, writeAtomic } from "../storage.js";
 
@@ -43,9 +44,10 @@ type PlayerRow = {
 
 /**
  * Wat een speler kan: 'video' (alle spelers), 'web' (live webpagina's), 'pin' (pincode op zijn
- * instellingenscherm) en 'planning' (zelf op tijd van dia's en presentatie wisselen, ook zonder internet).
+ * instellingenscherm), 'planning' (zelf op tijd van dia's en presentatie wisselen, ook zonder internet) en
+ * 'plays' (tellen hoe vaak elke dia is getoond).
  */
-export const CAPABILITIES = ["video", "web", "pin", "planning"] as const;
+export const CAPABILITIES = ["video", "web", "pin", "planning", "plays"] as const;
 
 /** Mogelijkheden uit de kop X-Player-Capabilities (bijv. "video,web"), of null als die er niet is. */
 export function parseCapabilities(header: string | string[] | undefined): string[] | null {
@@ -205,6 +207,22 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
         [player.id, commandDone.id, commandDone.ok, commandDone.message ?? null],
       );
     }
+    return reply.code(204).send();
+  });
+
+  // Hoe vaak elke dia is getoond, als totaal per dag (voor het afspeelrapport).
+  const playsSchema = z.object({
+    plays: z
+      .array(z.object({ day: z.string().max(10), slideId: z.string().uuid(), plays: z.number().int().min(1).max(2_000_000_000), ms: z.number().int().min(0) }))
+      .max(1000),
+  });
+
+  app.post("/api/player/plays", async (req, reply) => {
+    const player = await authPlayer(db, req);
+    if (!player?.org_id) return reply.code(401).send({ error: "Niet gekoppeld" });
+    const body = playsSchema.safeParse(req.body ?? {});
+    if (!body.success) return reply.code(400).send({ error: "Ongeldige aantallen" });
+    await recordPlays(db, { id: player.id, org_id: player.org_id }, body.data.plays);
     return reply.code(204).send();
   });
 
