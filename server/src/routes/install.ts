@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { readdir, stat } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
+import { pipeline } from "node:stream/promises";
 import path from "node:path";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { config, paths } from "../config.js";
@@ -36,6 +38,32 @@ export async function androidApk(): Promise<{ file: string; name: string; versio
     if (!best || st.mtimeMs > best.mtime) best = { file, name, version: m[1], size: st.size, mtime: st.mtimeMs };
   }
   return best && { file: best.file, name: best.name, version: best.version, size: best.size };
+}
+
+/** Checksum per APK; het bestand verandert niet zolang de server draait, dus één keer uitrekenen is genoeg. */
+const apkHashes = new Map<string, string>();
+
+async function apkSha256(file: string): Promise<string> {
+  const st = await stat(file);
+  const key = `${file}:${st.size}:${st.mtimeMs}`;
+  let sha = apkHashes.get(key);
+  if (!sha) {
+    const hash = createHash("sha256");
+    await pipeline(createReadStream(file), hash);
+    sha = hash.digest("hex");
+    apkHashes.set(key, sha);
+  }
+  return sha;
+}
+
+/** Versiecode uit dialoop-speler-<versie>.json naast de APK (gemaakt door android-apk.yml), of null. */
+async function apkVersionCode(file: string): Promise<number | null> {
+  try {
+    const code = JSON.parse(await readFile(file.replace(/\.apk$/, ".json"), "utf8")).versionCode;
+    return Number.isInteger(code) ? code : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Het adres waarop de Pi deze server bereikt, zoals de browser of curl het gebruikte. */
@@ -100,9 +128,16 @@ bash "$tmp/install.sh" "$SERVER" "$@"
   };
   app.get("/apk", apk);
   app.get("/install/android.apk", apk);
+  // De app vergelijkt dit met zichzelf bij Instellingen > App bijwerken.
   app.get("/apk/versie", async (_req, reply) => {
     const found = await androidApk();
     if (!found) return reply.code(404).send({ error: "Geen APK op deze server" });
-    return reply.header("cache-control", "no-store").send({ version: found.version, size: found.size, url: "/apk" });
+    return reply.header("cache-control", "no-store").send({
+      version: found.version,
+      versionCode: await apkVersionCode(found.file),
+      size: found.size,
+      sha256: await apkSha256(found.file),
+      url: "/apk",
+    });
   });
 }

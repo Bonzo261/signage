@@ -10,10 +10,16 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
 
 ### Nieuw
 
+- **Schermen groeperen**: maak bij Spelers groepen, bijvoorbeeld per locatie. De schermen staan dan per groep
+  bij elkaar, met hoeveel er online zijn, en je zet in één keer een presentatie op de hele groep of alle tv's
+  aan of uit. De mail bij storing en `GET /api/v1/players` noemen de groep.
 - **Wachtwoord vergeten**: onder het inlogscherm vraag je een mail aan met een link om zelf een nieuw
   wachtwoord te kiezen. De link werkt één keer en is 60 minuten geldig; daarna ben je op alle apparaten
   uitgelogd. Hiervoor zijn een mailserver (Platformbeheer > Instellingen) en `PUBLIC_URL` nodig;
   `docker-compose.yml` vult `PUBLIC_URL` nu zelf in vanuit `DOMAIN`.
+- **Android-app bijwerken met een knop**: bij de instellingen van de app zie je of er een nieuwe versie op de
+  server staat. Met **Bijwerken** downloadt en installeert de app hem zelf. De versie met deze knop installeer je
+  nog één keer met de hand via `/apk`.
 - **Pincode op de Android-speler**: het instellingenscherm van de app vraagt een pincode van vier cijfers. Je
   vindt hem bij Spelers onder *Pincode van de instellingen* en kunt daar een nieuwe maken. Hiervoor moet zowel
   de server als de app bijgewerkt zijn.

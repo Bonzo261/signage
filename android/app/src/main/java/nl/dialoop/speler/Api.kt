@@ -73,8 +73,15 @@ class Api(baseUrl: String, private val capabilities: String) {
         }
     }
 
-    /** Downloadt een clip naar [target] en controleert de SHA-256; bij een verkeerde checksum blijft er niets staan. */
-    fun download(path: String, secret: String, target: File, expectedSha: String) {
+    /** Welke versie van deze app de server aanbiedt; null als er geen APK op de server staat. */
+    fun apkInfo(): ApkInfo? = try {
+        ApkInfo.parse(json("GET", "/apk/versie", null, null))
+    } catch (e: ApiError) {
+        if (e.status == 404) null else throw e
+    }
+
+    /** Downloadt een clip (of de APK) naar [target] en controleert de SHA-256; bij een verkeerde checksum blijft er niets staan. */
+    fun download(path: String, secret: String?, target: File, expectedSha: String) {
         val tmp = File(target.parentFile, target.name + ".part")
         val digest = MessageDigest.getInstance("SHA-256")
         val conn = open("GET", path, secret, 120_000)

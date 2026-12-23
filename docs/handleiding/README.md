@@ -545,8 +545,10 @@ ook [live webpagina's](#live-webpagina). Geluid speelt hij niet af.
 De instellingen van de app open je met de knop **MENU** of door **OK** lang in te drukken op de
 afstandsbediening, of door het scherm 3 seconden aan te raken. Kies daar bij **Automatisch starten** hoe de
 app na het aanzetten vanzelf start: als startscherm (tablets), met *weergeven over andere apps* (Android TV
-en Google TV) of in kioskmodus (apparaten bij klanten, ingesteld door je leverancier). Een nieuwe versie
-installeer je gewoon over de oude heen, weer via `/apk`; de koppeling blijft staan.
+en Google TV) of in kioskmodus (apparaten bij klanten, ingesteld door je leverancier). Staat er bij
+**App bijwerken** een nieuwe versie klaar, kies dan **Bijwerken**. Vraagt Android om een bevestiging of om
+toestemming voor *onbekende apps*, sta dat toe. Sluit de app daarbij, open hem dan en kies nog een keer
+**Bijwerken**. De koppeling blijft staan.
 
 Is de speler gekoppeld, dan vraagt de app eerst een **pincode** van vier cijfers. Je vindt hem bij **Spelers**,
 onder *Pincode van de instellingen*. Daar maak je ook een nieuwe, als de speler online is. De pincode werkt ook
@@ -619,6 +621,21 @@ Per speler kun je instellen:
 De speler werkt zichzelf bij als er een nieuwe versie van Dialoop is, en start elke nacht om 04:00
 opnieuw op. Valt het internet weg, dan speelt hij de laatst opgehaalde dia's gewoon door. Loopt het
 afspelen vast, dan start de speler het zelf opnieuw.
+
+### Schermen groeperen
+
+Heb je schermen op meer plekken, zet ze dan in groepen, bijvoorbeeld per locatie.
+
+1. Ga naar **Spelers → Groepen** (onder *Speler koppelen*), typ een naam en klik op **Groep maken**.
+2. Kies bij elke speler de **Groep** en klik op **Opslaan**. Bij het koppelen van een nieuwe speler kies je
+   de groep meteen.
+
+De spelers staan nu per groep onder elkaar, met erbij hoeveel er online zijn. Klik op de naam om een groep
+in te klappen. Onder **Alles in … tegelijk** zet je in één keer een presentatie op alle schermen van de
+groep, of zet je alle tv's aan of uit. Een scherm zit in hoogstens één groep. Verwijder je een groep, dan
+blijven de schermen gekoppeld en spelen ze gewoon door.
+
+![Spelers per groep](img/spelers-groepen.png)
 
 ### Op afstand
 

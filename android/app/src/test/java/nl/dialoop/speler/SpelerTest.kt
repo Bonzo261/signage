@@ -85,6 +85,28 @@ class ClockSpecTest {
     }
 }
 
+class ApkInfoTest {
+    private val sha = "ab".repeat(32)
+
+    @Test
+    fun vergelijktDeVersiecode() {
+        val info = ApkInfo.parse("""{"version":"dev.57","versionCode":57,"size":10,"sha256":"$sha","url":"/apk"}""")
+        assertEquals(ApkInfo("dev.57", 57, sha, "/apk"), info)
+        assertTrue(info.isNewerThan(56, "dev.56"))
+        assertFalse(info.isNewerThan(57, "dev.57"))
+        // Een oudere server biedt geen "update" naar een oudere app aan.
+        assertFalse(info.isNewerThan(58, "dev.58"))
+    }
+
+    @Test
+    fun zonderVersiecodeTeltDeNaam() {
+        val info = ApkInfo.parse("""{"version":"0.6.0","versionCode":null,"size":10,"sha256":"$sha","url":"/apk"}""")
+        assertNull(info.versionCode)
+        assertTrue(info.isNewerThan(56, "0.5.0"))
+        assertFalse(info.isNewerThan(56, "0.6.0"))
+    }
+}
+
 class ManifestTest {
     @Test
     fun leestEenGekoppeldManifest() {

@@ -96,6 +96,8 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
 - **Op afstand.** Per speler: schermafbeelding maken (wat er echt op de tv staat, met klok), speler
   herstarten, apparaat opnieuw opstarten, clips opnieuw downloaden, en de tv nu aan of uit (tot het
   volgende moment in het schema). De speler voert het binnen een halve minuut uit.
+- **Schermen groeperen.** Zet spelers in groepen, bijvoorbeeld per locatie, en zet in één keer een
+  presentatie op de hele groep of alle tv's aan of uit. De API en de storingsmail noemen de groep.
 - **Mail bij storing.** Gaat een scherm offline (binnen zijn tv-schema), dan krijgt de beheerder een
   mail, en nog een als het weer online is. De mailserver stel je in bij Platformbeheer > Instellingen.
 - **Storing melden.** Per speler maak je een sticker met het wachtwoord en een QR-code naar `/storing/<code>`,

@@ -38,6 +38,7 @@ class SettingsActivity : Activity() {
     private val controller get() = (application as App).controller
     private lateinit var status: TextView
     private lateinit var autostart: TextView
+    private lateinit var update: TextView
     private lateinit var url: EditText
     private lateinit var leaveKiosk: Button
     /** Het pincodescherm, zolang de instellingen nog op slot zitten. */
@@ -62,7 +63,7 @@ class SettingsActivity : Activity() {
             onUnlock = {
                 pinView = null
                 showSettings()
-                refresh()
+                openSettings()
                 restartIdleTimer()
             },
             onCancel = { finish() },
@@ -80,6 +81,11 @@ class SettingsActivity : Activity() {
         col.addView(text("Dialoop instellen", 26f, bold = true))
         status = text("", 16f)
         col.addView(status)
+
+        col.addView(heading("App bijwerken"))
+        update = text("", 16f)
+        col.addView(update)
+        col.addView(button("Bijwerken") { controller.updater.update() })
 
         col.addView(heading("Server"))
         url = EditText(this).apply {
@@ -142,11 +148,12 @@ class SettingsActivity : Activity() {
             finish()
             return
         }
-        if (pinView == null) refresh()
+        if (pinView == null) openSettings()
         restartIdleTimer()
     }
 
     override fun onPause() {
+        controller.updater.onChange = null
         pausedAt = SystemClock.elapsedRealtime()
         window.decorView.removeCallbacks(closeWhenIdle)
         super.onPause()
@@ -166,6 +173,13 @@ class SettingsActivity : Activity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
         pinView?.handleKey(keyCode) == true || super.onKeyDown(keyCode, event)
+
+    /** De instellingen staan (weer) in beeld: gegevens verversen en kijken of er een nieuwe versie is. */
+    private fun openSettings() {
+        refresh()
+        controller.updater.onChange = { update.text = it }
+        controller.updater.check()
+    }
 
     private fun refresh() {
         val addresses = Controller.localAddresses().joinToString(", ").ifEmpty { "geen netwerk" }
