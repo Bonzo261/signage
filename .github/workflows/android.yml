@@ -14,6 +14,8 @@ on:
 jobs:
   apk:
     uses: ./.github/workflows/android-apk.yml
+    with:
+      updatetest: true
     secrets: inherit
 
   # Bij een release: de APK bij de release zetten.
@@ -33,7 +35,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ github.event.release.tag_name }}" dialoop-speler-*.apk --clobber --repo "${{ github.repository }}"
 
-  # Rooktest in een emulator met een nepserver: koppelen, downloaden, afspelen, webpagina, schermafbeelding.
+  # Rooktest in een emulator met een nepserver: koppelen, downloaden, afspelen, webpagina, schermafbeelding
+  # en de app bijwerken vanaf de server.
   emulator:
     needs: apk
     runs-on: ubuntu-latest
@@ -45,6 +48,10 @@ jobs:
           pattern: dialoop-speler-*
           path: android/apk
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: rooktest-update
+          path: android/update
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: KVM aanzetten
         run: |
@@ -59,7 +66,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           working-directory: android
-          script: bash test/rooktest.sh "$(ls apk/*.apk | head -1)" "$RUNNER_TEMP/rooktest"
+          script: bash test/rooktest.sh "$(ls apk/*.apk | head -1)" "$RUNNER_TEMP/rooktest" update/rooktest-update.apk
       - name: Beelden verkleinen
         if: always()
         run: |

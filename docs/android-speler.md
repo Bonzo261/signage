@@ -127,9 +127,21 @@ Het apparaat is dan weer gewoon te gebruiken en de app kan worden verwijderd.
 
 ## Bijwerken
 
-Installeer een nieuwe APK over de oude heen: open `https://<jouw-server>/apk` opnieuw op het apparaat, of
-gebruik `adb install -r ...`. Koppeling, serveradres en clips blijven staan, en de speler start daarna vanzelf
-weer. Na een update van de server staat daar vanzelf de nieuwe APK. De app werkt zichzelf nog niet bij.
+Na een update van de server staat daar vanzelf de nieuwe app. Open op het apparaat de instellingen (MENU of OK
+lang indrukken, of het scherm 3 seconden aanraken). Bij **App bijwerken** zie je of er een nieuwe versie klaar
+staat. Kies **Bijwerken**: de app downloadt de nieuwe versie van de server, controleert hem en installeert hem.
+Koppeling, serveradres en clips blijven staan.
+
+- **Bevestigen.** In kioskmodus vraagt Android niets, en vanaf Android 12 meestal ook niet. Anders toont Android
+  zelf een bevestiging. De eerste keer kan Android vragen of Dialoop *onbekende apps* mag installeren; sta dat toe.
+  Android sluit de app daarbij soms af: open hem dan weer en kies nog een keer **Bijwerken**.
+- **Daarna starten.** De speler komt vanzelf terug als automatisch starten aan staat (zie hierboven). Zo niet, open
+  Dialoop dan zelf.
+- **Andere sleutel.** Android weigert een versie die met een andere sleutel is ondertekend. Verwijder de app dan
+  en installeer hem opnieuw via `/apk`.
+
+Versies van vóór deze knop werk je nog één keer met de hand bij: open `https://<jouw-server>/apk` op het apparaat, of
+gebruik `adb install -r ...`.
 
 ### Eigen sleutel
 
@@ -160,7 +172,7 @@ Dit kan helemaal op GitHub, ook op een telefoon:
 | Webpagina's | Alleen met `install.sh --web` (Pi 4/5, mini-pc) | Altijd, met de ingebouwde WebView |
 | Wifi instellen | Hotspot met instelpagina | In de Android-instellingen van het apparaat |
 | Instellingen | Instelpagina op poort 8080 | Op het apparaat zelf (MENU of OK lang indrukken) |
-| Updates | Vanzelf via de server | Nieuwe APK installeren (van `/apk` op de server) |
+| Updates | Vanzelf via de server | Knop **Bijwerken** in de instellingen van de app |
 | Apparaat herstarten op afstand | Ja | Alleen in kioskmodus |
 
 Een goedkope stick kan traag worden van zware webpagina's, zoals dashboards. Video in Full HD gaat goed.
@@ -178,4 +190,4 @@ neer voordat je `docker build -f server/Dockerfile .` draait.
 Je hebt JDK 17 en de Android SDK nodig (Android Studio, of `ANDROID_HOME`). De code staat in
 `android/app/src/main/java/nl/dialoop/speler/`. `Controller.kt` is de hoofdlus (zoals `agent.py` op de Pi),
 `PlayerActivity.kt` het scherm. De workflow test de app ook in een emulator tegen een nepserver
-(`android/test/`): koppelen, downloaden, afspelen, webpagina en een schermafbeelding op afstand.
+(`android/test/`): koppelen, downloaden, afspelen, webpagina, een schermafbeelding op afstand en bijwerken.

@@ -17,6 +17,9 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
   wachtwoord te kiezen. De link werkt één keer en is 60 minuten geldig; daarna ben je op alle apparaten
   uitgelogd. Hiervoor zijn een mailserver (Platformbeheer > Instellingen) en `PUBLIC_URL` nodig;
   `docker-compose.yml` vult `PUBLIC_URL` nu zelf in vanuit `DOMAIN`.
+- **Android-app bijwerken met een knop**: bij de instellingen van de app zie je of er een nieuwe versie op de
+  server staat. Met **Bijwerken** downloadt en installeert de app hem zelf. De versie met deze knop installeer je
+  nog één keer met de hand via `/apk`.
 
 ### Opgelost
 

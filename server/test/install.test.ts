@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Db } from "../src/db.js";
@@ -91,7 +92,13 @@ describe("speler installeren vanaf de server", () => {
         expect(res.body).toBe("PK-nep-apk");
       }
       res = await app.inject({ method: "GET", url: "/apk/versie" });
-      expect(res.json()).toEqual({ version: "0.5.0", size: 10, url: "/apk" });
+      const sha256 = createHash("sha256").update("PK-nep-apk").digest("hex");
+      expect(res.json()).toEqual({ version: "0.5.0", versionCode: null, size: 10, sha256, url: "/apk" });
+
+      // Met de versiecode uit de bouw, zodat de app weet of deze APK nieuwer is.
+      await writeFile(path.join(dir, "dialoop-speler-0.5.0.json"), '{"versionCode": 57}');
+      res = await app.inject({ method: "GET", url: "/apk/versie" });
+      expect(res.json()).toEqual({ version: "0.5.0", versionCode: 57, size: 10, sha256, url: "/apk" });
     } finally {
       if (old === undefined) delete process.env.ANDROID_APK_DIR;
       else process.env.ANDROID_APK_DIR = old;

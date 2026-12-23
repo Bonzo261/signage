@@ -545,8 +545,10 @@ ook [live webpagina's](#live-webpagina). Geluid speelt hij niet af.
 De instellingen van de app open je met de knop **MENU** of door **OK** lang in te drukken op de
 afstandsbediening, of door het scherm 3 seconden aan te raken. Kies daar bij **Automatisch starten** hoe de
 app na het aanzetten vanzelf start: als startscherm (tablets), met *weergeven over andere apps* (Android TV
-en Google TV) of in kioskmodus (apparaten bij klanten, ingesteld door je leverancier). Een nieuwe versie
-installeer je gewoon over de oude heen, weer via `/apk`; de koppeling blijft staan.
+en Google TV) of in kioskmodus (apparaten bij klanten, ingesteld door je leverancier). Staat er bij
+**App bijwerken** een nieuwe versie klaar, kies dan **Bijwerken**. Vraagt Android om een bevestiging of om
+toestemming voor *onbekende apps*, sta dat toe. Sluit de app daarbij, open hem dan en kies nog een keer
+**Bijwerken**. De koppeling blijft staan.
 
 Hang je een tablet of tv staand op, kies dan bij de presentatie een [staand scherm](#een-staand-scherm),
 net als bij een Pi.

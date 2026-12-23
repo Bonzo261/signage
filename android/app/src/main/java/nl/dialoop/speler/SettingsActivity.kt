@@ -30,6 +30,7 @@ class SettingsActivity : Activity() {
     private val controller get() = (application as App).controller
     private lateinit var status: TextView
     private lateinit var autostart: TextView
+    private lateinit var update: TextView
     private lateinit var url: EditText
     private lateinit var leaveKiosk: Button
 
@@ -44,6 +45,11 @@ class SettingsActivity : Activity() {
         col.addView(text("Dialoop instellen", 26f, bold = true))
         status = text("", 16f)
         col.addView(status)
+
+        col.addView(heading("App bijwerken"))
+        update = text("", 16f)
+        col.addView(update)
+        col.addView(button("Bijwerken") { controller.updater.update() })
 
         col.addView(heading("Server"))
         url = EditText(this).apply {
@@ -96,6 +102,13 @@ class SettingsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        controller.updater.onChange = { update.text = it }
+        controller.updater.check()
+    }
+
+    override fun onPause() {
+        controller.updater.onChange = null
+        super.onPause()
     }
 
     private fun refresh() {
