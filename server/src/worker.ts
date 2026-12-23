@@ -9,7 +9,7 @@ import { resolveFonts, type BrandFonts } from "./fonts.js";
 import { pagesThatFit, parsePages, pdfPageCount, pdfPagePng } from "./pdf.js";
 import { todayIn } from "./playlist.js";
 import { usesClip } from "./presentation-playlist.js";
-import { joinClips, pngToClip, probeVideo, renderHash, renderSlidePng, videoFrame, videoInFrameClip, videoToClip, type ClipShape, type Rotation, type VideoFit } from "./render.js";
+import { composeClip, joinClips, planTicker, pngToClip, probeVideo, renderHash, renderSlidePng, tickerPng, tickerSeconds, tickerWidth, videoFrame, videoInFrameClip, videoToClip, type ClipShape, type Rotation, type VideoFit } from "./render.js";
 import { clipPath, ensureDirs, mediaPath, mimeLike, previewPath, writeAtomic } from "./storage.js";
 import { loadNews } from "./news.js";
 import { HEIGHT, WIDTH, getTemplate, pick, resolveFields, templates, type Brand, type LiveData, type ResolvedImages, type SlideFields, type TemplateDef } from "./templates.js";
@@ -94,6 +94,12 @@ export async function loadBrand(db: Db, org: OrgRow, orientation?: string | null
  */
 export async function loadLive(def: TemplateDef, fields: SlideFields, shape?: ClipShape, ctx?: { db: Db; orgId: string }): Promise<LiveData | undefined> {
   if (def.daily) return { today: todayIn(config.timezone) };
+  if (def.feedFor) {
+    const own = def.feedFor(fields);
+    if (!own) return undefined;
+    if (own.feed === "news") return { news: await loadNews(own.fields) };
+    return own.feed === "weather" ? { weather: await loadWeather(own.fields) } : { agenda: await loadAgenda(own.fields) };
+  }
   if (def.feed === "menu") return ctx ? { menu: await loadMenu(ctx.db, ctx.orgId, fields.categories) } : undefined;
   if (def.feed === "news") return { news: await loadNews(fields) };
   if (def.feed === "weather") return { weather: await loadWeather(fields) };
@@ -200,7 +206,7 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
   if (!slide) return false;
 
   try {
-    const orgRes = await db.query("SELECT o.*, p.default_duration_s, p.orientation, p.transition FROM organizations o JOIN presentations p ON p.id = $2 WHERE o.id = $1", [
+    const orgRes = await db.query("SELECT o.*, p.default_duration_s, p.orientation, p.transition, p.clock_enabled, p.clock_position FROM organizations o JOIN presentations p ON p.id = $2 WHERE o.id = $1", [
       slide.org_id,
       slide.presentation_id,
     ]);
@@ -242,16 +248,24 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       durationS = pageS * pages.length;
       imageShas.pdf = pdf.sha256;
     }
+    // Lichtkrant: zonder eigen duur en zonder video duurt de dia minstens zo lang dat de hele tekst voorbijkomt.
+    const clock: string | null = def.clockSpot && org.clock_enabled && slide.show_clock ? org.clock_position : null;
+    const ticker = def.ticker?.(fields, brand, clock) ?? null;
+    const tickerW = ticker ? await tickerWidth(ticker, fonts.files) : 0;
+    if (ticker && !video && !slide.duration_s) durationS = Math.min(Math.max(durationS, tickerSeconds(tickerW)), MAX_VIDEO_S);
+    const plan = ticker ? planTicker(tickerW, ticker.box.w, durationS) : null;
+    if (plan?.tooLong) pageNote = "De lichtkrant is te lang: het einde komt niet in beeld. Maak de tekst korter of de dia langer.";
     const clipExists = slide.clip_sha && (await fs.stat(clipPath(slide.clip_sha)).catch(() => null));
 
     // Nieuws, weer, agenda of webpagina: de gegevens ophalen. Lukt dat niet, dan blijft de vorige versie op de tv staan.
     let live: LiveData | undefined;
     let placeholder = false;
-    if (def.feed || def.daily) {
+    const feed = def.feed ?? def.feedFor?.(fields)?.feed;
+    if (feed || def.daily) {
       try {
         live = await loadLive(def, fields, shape, { db, orgId: slide.org_id });
       } catch (err) {
-        const reason = `${FEED_NAMES[def.feed!]} mislukt (${(err as Error).message})`;
+        const reason = `${FEED_NAMES[feed!]} mislukt (${(err as Error).message})`;
         if (clipExists && !slide.clip_placeholder) {
           await db.query(
             "UPDATE slides SET render_status = 'done', render_error = $2, data_refreshed_at = now() WHERE id = $1 AND render_status = 'rendering'",
@@ -267,6 +281,8 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       }
     }
 
+    if (def.clockSpot) live = { ...live, clock };
+
     const hash = renderHash({
       template: slide.template,
       fields,
@@ -275,6 +291,7 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       imageShas: video ? { ...imageShas, [videoField!.name]: video.sha256 } : imageShas,
       ...liveHash(live),
       webError: live?.webError,
+      ...(clock ? { clock } : {}),
       fonts: fonts.key,
       orientation: org.orientation,
       ...(org.transition === "direct" ? { transition: "direct" } : {}),
@@ -312,6 +329,18 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       const opts = { fit: fit as VideoFit, color: brand.primary };
       await writeAtomic(previewPath(slide.id), await videoFrame(input, videoMs, { ...opts, portrait: brand.portrait }));
       clip = await videoToClip(input, durationS, { ...opts, shape, fade });
+    } else if (def.ticker) {
+      // Scherm in vakken: de opgemaakte dia, met de video in zijn vak en de lichtkrant eroverheen.
+      const input = video && mediaPath(video.stored_name);
+      if (input) images[videoField!.name] = `data:image/png;base64,${(await videoFrame(input, videoMs)).toString("base64")}`;
+      const png = await renderSlidePng(slide.template, fields, images, brand, live, fonts.files);
+      await writeAtomic(previewPath(slide.id), png);
+      clip = await composeClip(png, durationS, {
+        video: input ? { input, box: def.videoFrame!(fields, brand.portrait), fit: fit === "passend" ? "kleur" : "vullen", color: brand.primary } : undefined,
+        ticker: ticker && plan ? { png: await tickerPng(ticker, plan, fonts.files), box: ticker.box, plan } : undefined,
+        shape,
+        fade,
+      });
     } else if (video && def.videoFrame) {
       // Video in een kader: de dia met een beeld uit de video als voorbeeld, en de video speelt
       // in de clip precies binnen de rand van het kader.
@@ -353,6 +382,8 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
         WHERE id = $1 AND render_status = 'rendering'`,
       [slide.id, hash, clipSha, Math.round(durationS * 1000), renderError, placeholder],
     );
+    // Een lange video die elk half uur opnieuw gemaakt wordt, zou de schijf anders snel vullen.
+    if (def.feedFor && slide.clip_sha) await removeUnusedClips(db, [slide.clip_sha]);
   } catch (err) {
     console.error(`Renderen van dia ${slide.id} mislukt:`, err);
     await db.query("UPDATE slides SET render_status = 'error', render_error = $2 WHERE id = $1 AND render_status = 'rendering'", [
@@ -373,7 +404,7 @@ export async function queueFeedRefresh(db: Db, orgId?: string): Promise<number> 
   const defaults: Record<string, number> = {};
   for (const t of Object.values(templates)) {
     // De menudia ververst niet op tijd: hij wordt opnieuw gemaakt als de menukaart verandert.
-    if (!t.feed || t.feed === "menu") continue;
+    if ((!t.feed && !t.feedFor) || t.feed === "menu") continue;
     const refresh = t.fields.find((f) => f.name === "refresh");
     defaults[t.id] = Number(refresh?.options?.[0]?.[0] ?? 15);
   }
@@ -381,6 +412,8 @@ export async function queueFeedRefresh(db: Db, orgId?: string): Promise<number> 
     `UPDATE slides SET render_status = 'pending'
       WHERE template = ANY($1) AND enabled AND render_status IN ('done', 'error')
         AND ($2::uuid IS NULL OR org_id = $2)
+        -- Scherm in vakken met eigen tekst: er valt niets op te halen.
+        AND NOT (template = 'vakken' AND fields->>'side' IS NOT DISTINCT FROM 'tekst')
         AND (data_refreshed_at IS NULL OR data_refreshed_at < now() - make_interval(mins =>
               CASE WHEN fields->>'refresh' ~ '^[0-9]{1,4}$' THEN (fields->>'refresh')::int ELSE ($3::jsonb->>template)::int END))`,
     [Object.keys(defaults), orgId ?? null, JSON.stringify(defaults)],

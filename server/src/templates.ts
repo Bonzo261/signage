@@ -104,8 +104,8 @@ export type MenuData = {
 /** Momentopname van een webpagina (zie webpage.ts), op schermformaat. */
 export type WebData = { png: Buffer; sha: string };
 
-/** Gegevens die een dia niet zelf bevat: nieuws, weer, agenda, een momentopname van een webpagina, de menukaart, of de dag waarvoor de dia is ('YYYY-MM-DD', bij `daily`). */
-export type LiveData = { news?: NewsData; weather?: WeatherData; agenda?: AgendaData; web?: WebData; webError?: string; menu?: MenuData; today?: string };
+/** Gegevens die een dia niet zelf bevat: nieuws, weer, agenda, een momentopname van een webpagina, de menukaart, of de dag waarvoor de dia is ('YYYY-MM-DD', bij `daily`). `clock` is de plek van de klok op een dia met `clockSpot`. */
+export type LiveData = { news?: NewsData; weather?: WeatherData; agenda?: AgendaData; web?: WebData; webError?: string; menu?: MenuData; today?: string; clock?: string | null };
 
 export type TemplateDef = {
   id: string;
@@ -124,6 +124,15 @@ export type TemplateDef = {
    * gemaakt zodra de menukaart verandert.
    */
   feed?: "news" | "weather" | "agenda" | "web" | "menu";
+  /**
+   * Als de velden bepalen wat er wordt opgehaald (scherm in vakken): welke feed, en met welke velden.
+   * null = deze dia haalt niets op.
+   */
+  feedFor?: (fields: SlideFields) => { feed: "news" | "weather" | "agenda"; fields: SlideFields } | null;
+  /** Lichtkrant: een balk waar de tekst doorheen schuift, over de opgemaakte dia heen (zie composeClip). */
+  ticker?: (fields: SlideFields, brand: Brand, clock?: string | null) => TickerDef | null;
+  /** De opmaak houdt ruimte vrij voor de klok: opnieuw maken als de klok van de presentatie verandert. */
+  clockSpot?: boolean;
   /** De dia is elke dag anders (aftellen): de worker maakt de clips voor vandaag en de komende dagen (slides.day_clips). */
   daily?: boolean;
   /** De pagina's van een pdf na elkaar in één clip; `build` krijgt een pagina als afbeelding "pdf". */
@@ -2089,7 +2098,276 @@ const vrij: TemplateDef = {
   },
 };
 
-export const templates: Record<string, TemplateDef> = { info, lijst, foto, mededeling, kader, vrij, menu, nieuws, weer, agenda, aftellen, qr, pdf, webpagina, video };
+// ---------- Scherm in vakken ----------
+
+/** Lichtkrant: `text` is één keer de tekst (met ruimte erachter), `box` waar hij doorheen schuift. */
+export type TickerDef = { text: El; box: Omit<FrameBox, "radius">; color: string };
+
+const zoneSide: FieldDef = {
+  name: "side",
+  label: "Wat staat er in het vak ernaast?",
+  kind: "select",
+  options: [
+    ["agenda", "Agenda"],
+    ["weer", "Weer"],
+    ["nieuws", "Nieuws (RSS-feed)"],
+    ["tekst", "Eigen tekst"],
+  ],
+};
+const zonePlace: FieldDef = {
+  name: "side_place",
+  label: "Plek van dat vak",
+  kind: "select",
+  help: "Op een staand scherm staat het vak altijd onder de video of foto.",
+  options: [
+    ["rechts", "Rechts"],
+    ["links", "Links"],
+  ],
+};
+const zoneIf = (...values: string[]) => ({ field: "side", values });
+const zoneRefresh: FieldDef = {
+  name: "refresh",
+  label: "Verversen",
+  kind: "select",
+  showIf: zoneIf("agenda", "weer", "nieuws"),
+  help: "Verandert er iets, dan maakt de server de hele dia opnieuw en downloadt de speler hem. Kies bij een lange video dus liever niet te vaak.",
+  options: [
+    ["30", "Elk half uur"],
+    ["15", "Elk kwartier"],
+    ["60", "Elk uur"],
+    ["180", "Elke drie uur"],
+  ],
+};
+
+/** Waar de vakken staan. Liggend naast elkaar, staand onder elkaar; de lichtkrant altijd onderin. */
+export function zoneBoxes(f: SlideFields, portrait: boolean): { main: FrameBox; side: FrameBox; ticker: FrameBox | null } {
+  const { w, h: hgt } = canvas({ portrait });
+  const ticker = tickerLines(f).length ? { x: 0, y: hgt - FOOTER_H, w, h: FOOTER_H, radius: 0 } : null;
+  const bottom = ticker ? ticker.y : hgt;
+  if (portrait) {
+    const mainH = 608; // 16:9 over de hele breedte
+    return { main: { x: 0, y: 0, w, h: mainH, radius: 0 }, side: { x: 0, y: mainH, w, h: bottom - mainH, radius: 0 }, ticker };
+  }
+  const sideW = 600;
+  const left = pick(f, zonePlace) === "links";
+  return {
+    main: { x: left ? sideW : 0, y: 0, w: w - sideW, h: bottom, radius: 0 },
+    side: { x: left ? 0 : w - sideW, y: 0, w: sideW, h: bottom, radius: 0 },
+    ticker,
+  };
+}
+
+const tickerLines = (f: SlideFields) => (f.ticker ?? "").split(/\n+/).map((l) => l.trim()).filter(Boolean);
+
+/** Kant van de lichtkrant waar de klok van de speler staat (met wat ruimte eromheen), of null. */
+const CLOCK_W = 250;
+function clockInTicker(clock: string | null | undefined): "links" | "rechts" | null {
+  if (!clock || clock.startsWith("top")) return null;
+  return clock === "bottom-left" ? "links" : "rechts";
+}
+
+function zoneTicker(f: SlideFields, brand: Brand, clock?: string | null): TickerDef | null {
+  const bar = zoneBoxes(f, !!brand.portrait).ticker;
+  if (!bar) return null;
+  const spot = clockInTicker(clock);
+  const box = { x: spot === "links" ? CLOCK_W + 4 : 0, y: bar.y, w: bar.w - (spot ? CLOCK_W + 4 : 0), h: bar.h };
+  const color = luminance(brand.primary) > 0.5 ? INK : "#ffffff";
+  const text = h(
+    "div",
+    { display: "flex", alignItems: "center", flexShrink: 0, height: bar.h, color, fontFamily: brand.fonts?.body ?? "Inter", fontSize: 52, fontWeight: 700, whiteSpace: "nowrap" },
+    ...tickerLines(f).flatMap((line) => [
+      h("div", { display: "flex", flexShrink: 0, marginLeft: 50, whiteSpace: "nowrap" }, line),
+      h("div", { display: "flex", flexShrink: 0, width: 18, height: 18, borderRadius: 9, marginLeft: 50, backgroundColor: brand.accent }),
+    ]),
+  );
+  return { text, box, color: brand.primary };
+}
+
+/** Neemt regels tot de hoogte vol is; `more` telt de rest. */
+function takeFitting<T>(items: T[], height: number, need: (item: T, i: number) => number): T[] {
+  let used = 0;
+  const n = items.findIndex((it, i) => (used += need(it, i)) > height);
+  return n < 0 ? items : items.slice(0, n);
+}
+
+/** Inhoud van het vak naast de video. `w` en `hgt` zijn de ruimte binnen de marges. */
+function zoneContent(f: SlideFields, t: Theme, brand: Brand, data: LiveData | undefined, w: number, hgt: number): El[] {
+  const side = pick(f, zoneSide);
+  const big = t.portrait ? 1.3 : 1;
+  const heading = f.side_title || { agenda: "Agenda", weer: `Het weer in ${data?.weather?.place || f.place || "…"}`, nieuws: "Laatste nieuws", tekst: "" }[side]!;
+  let headSize = Math.round(60 * big);
+  while (headSize > 42 && linesFor(heading, headSize, w, true) > 1) headSize -= 2;
+  const headH = heading ? linesFor(heading, headSize, w, true) * headSize * 1.1 + 52 : 0;
+  const header = heading
+    ? h("div", { display: "flex", flexShrink: 0, fontFamily: t.headFont, fontSize: headSize, fontWeight: 700, lineHeight: 1.1, color: t.heading, paddingBottom: 18, marginBottom: 28, borderBottom: `6px solid ${brand.accent}` }, heading)
+    : null;
+  const avail = hgt - headH;
+  const note = (text: string) => h("div", { display: "flex", fontSize: Math.round(36 * big), lineHeight: 1.35, color: t.muted }, text);
+  const done = (...els: Array<El | null>) => [header, ...els].filter((e): e is El => !!e);
+
+  if (side === "tekst") {
+    const body = f.side_body ?? "";
+    const parts = body.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+    let size = Math.round(48 * big);
+    while (size > 24 && parts.reduce((n, p) => n + linesFor(p, size, w) * size * 1.35 + size * 0.5, 0) > avail) size -= 2;
+    return done(paragraphs(body, size, t));
+  }
+
+  if (side === "nieuws") {
+    const news = data?.news;
+    if (!news || news.error) return done(note(news?.error ?? "Het nieuws wordt opgehaald…"));
+    const source = news.source ? h("div", { display: "flex", fontSize: 26, color: t.muted, marginTop: 20 }, news.source) : null;
+    const room = avail - (source ? 56 : 0);
+    const need = (size: number) => (it: NewsData["items"][number]) => (it.time ? size * 0.72 * 1.3 : 0) + linesFor(it.title, size, w, true) * size * 1.22 + size;
+    let size = Math.round(42 * big);
+    while (size > 32 && takeFitting(news.items, room, need(size)).length < Math.min(4, news.items.length)) size -= 2;
+    const items = takeFitting(news.items, room, need(size));
+    return done(
+      ...items.map((it, i) =>
+        h(
+          "div",
+          { display: "flex", flexDirection: "column", paddingBottom: Math.round(size * 0.48), marginBottom: Math.round(size * 0.48), borderBottom: i < items.length - 1 ? `2px solid ${t.line}` : "none" },
+          it.time ? h("div", { display: "flex", fontSize: Math.round(size * 0.72), lineHeight: 1.3, color: t.muted }, it.time) : null,
+          h("div", { display: "flex", fontSize: size, fontWeight: 700, lineHeight: 1.22 }, it.title),
+        ),
+      ),
+      source,
+    );
+  }
+
+  if (side === "weer") {
+    const weather = data?.weather;
+    if (!weather || weather.error) return done(note(weather?.error ?? "Het weer wordt opgehaald…"));
+    const px = (n: number) => Math.round(n * big);
+    const icon = (kind: string, night: boolean, size: number) => img(weatherIcon(kind, night), { width: size, height: size });
+    const n = weather.now;
+    const rowH = px(94);
+    const days = weather.days.slice(0, Math.max(0, Math.floor((avail - px(290) - 50) / rowH)));
+    return done(
+      h(
+        "div",
+        { display: "flex", alignItems: "center", flexShrink: 0, height: px(180) },
+        icon(n.kind, n.night, px(180)),
+        h("div", { display: "flex", fontSize: px(130), fontWeight: 700, lineHeight: 1, color: t.heading, marginLeft: px(28) }, `${n.temp}°`),
+      ),
+      h("div", { display: "flex", flexShrink: 0, fontSize: px(42), fontWeight: 700, lineHeight: 1.2, marginTop: px(8) }, n.label),
+      h("div", { display: "flex", flexShrink: 0, fontSize: px(30), lineHeight: 1.2, color: t.muted, marginBottom: px(8) }, `Windkracht ${n.wind}`),
+      ...days.map((d) =>
+        h(
+          "div",
+          { display: "flex", alignItems: "center", flexShrink: 0, height: rowH, borderTop: `2px solid ${t.line}` },
+          h("div", { display: "flex", width: px(170), fontSize: px(36), fontWeight: 700, color: t.heading }, d.label),
+          icon(d.kind, false, px(76)),
+          h("div", { display: "flex", width: px(120), justifyContent: "flex-end", fontSize: px(44), fontWeight: 700 }, `${d.max}°`),
+          h("div", { display: "flex", flex: 1, justifyContent: "flex-end", fontSize: px(32), color: t.muted }, `${d.min}°`),
+        ),
+      ),
+      h("div", { display: "flex", fontSize: 24, color: t.muted, marginTop: 14 }, "Bron: MET Norway"),
+    );
+  }
+
+  const cal = data?.agenda;
+  if (!cal || cal.error) return done(note(cal?.error ?? "De agenda wordt opgehaald…"));
+  const today = pick(f, agendaPeriod) === "1";
+  const all = cal.days.flatMap((d) => d.items.map((it, i) => ({ ...it, day: i === 0 && !today ? d.label : "" })));
+  if (!all.length) return done(note(today ? "Vandaag staan er geen afspraken meer in de agenda." : "Er staan geen afspraken in de agenda."));
+  const need = (size: number) => (it: (typeof all)[number]) =>
+    (it.day ? size * 0.8 * 1.3 + 22 : 0) + size * 0.8 * 1.3 + linesFor(it.title, size, w, true) * size * 1.2 + (it.location ? linesFor(it.location, size * 0.75, w) * size * 0.75 * 1.3 : 0) + size * 0.8 + 2;
+  const room = avail - 50; // regel "En nog … afspraken"
+  let size = Math.round(44 * big);
+  while (size > 32 && takeFitting(all, room, need(size)).length < all.length) size -= 2;
+  const items = takeFitting(all, room, need(size));
+  const more = cal.more + all.length - items.length;
+  return done(
+    ...items.flatMap((it, i) => [
+      it.day
+        ? h("div", { display: "flex", flexShrink: 0, fontSize: Math.round(size * 0.8), lineHeight: 1.3, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: t.muted, marginTop: i ? 12 : 0, marginBottom: 10 }, it.day)
+        : null,
+      h(
+        "div",
+        { display: "flex", flexDirection: "column", flexShrink: 0, paddingBottom: Math.round(size * 0.4), marginBottom: Math.round(size * 0.4), borderBottom: i < items.length - 1 && !items[i + 1]!.day ? `2px solid ${t.line}` : "none" },
+        h("div", { display: "flex", fontSize: Math.round(size * 0.8), lineHeight: 1.3, fontWeight: 700, color: t.heading }, it.time),
+        h("div", { display: "flex", fontSize: size, lineHeight: 1.2, fontWeight: 700 }, it.title),
+        it.location ? h("div", { display: "flex", fontSize: Math.round(size * 0.75), lineHeight: 1.3, color: t.muted }, it.location) : null,
+      ),
+    ]),
+    more ? h("div", { display: "flex", fontSize: 30, color: t.muted }, `En nog ${more} ${more === 1 ? "afspraak" : "afspraken"}`) : null,
+  );
+}
+
+const vakken: TemplateDef = {
+  id: "vakken",
+  label: "Scherm in vakken",
+  description: "Een video of foto met de agenda, het weer, nieuws of tekst ernaast, en een lichtkrant onderin.",
+  clockSpot: true,
+  fields: [
+    { name: "video", label: "Video in het grote vak", kind: "video", help: "Speelt zonder geluid. De dia duurt zo lang als de video, tenzij je hieronder een duur invult." },
+    { name: "image", label: "Of een foto in het grote vak", kind: "image", help: "Wordt gebruikt als er geen video gekozen is." },
+    { ...kaderFit, label: "Foto of video in het vak", options: [["vullen", "Vak helemaal vullen (randen vallen weg)"], ["passend", "Helemaal tonen, met de hoofdkleur eromheen"]] },
+    zoneSide,
+    zonePlace,
+    { name: "side_title", label: "Titel van het vak (optioneel)", kind: "text", placeholder: "Agenda" },
+    { name: "ical_url", label: "iCal-link van de agenda", kind: "text", placeholder: "https://calendar.google.com/calendar/ical/…/basic.ics", help: "Dezelfde link als bij een agendadia.", showIf: zoneIf("agenda") },
+    { ...agendaPeriod, showIf: zoneIf("agenda") },
+    { ...agendaLocation, showIf: zoneIf("agenda") },
+    { name: "place", label: "Plaats", kind: "text", placeholder: "Drunen", help: "Een plaats in Nederland, of coördinaten zoals 51.68, 5.13.", showIf: zoneIf("weer") },
+    { name: "feed_url", label: "Adres van de RSS-feed", kind: "text", placeholder: "https://www.nu.nl/rss/Algemeen", showIf: zoneIf("nieuws") },
+    { name: "side_body", label: "Tekst in het vak", kind: "textarea", help: "Een witregel begint een nieuwe alinea.", showIf: zoneIf("tekst") },
+    zoneRefresh,
+    { name: "ticker", label: "Lichtkrant onderin (optioneel)", kind: "textarea", help: "Schuift door het beeld zolang deze dia te zien is. Elke regel is een eigen bericht. Leeg = geen lichtkrant." },
+    bgMode, bgColor, bgColor2, bgDirection, bgImage, bgDim, textColor,
+  ],
+  feedFor(f) {
+    const side = pick(f, zoneSide);
+    if (side === "agenda") return { feed: "agenda", fields: { ...f, count: "8" } };
+    if (side === "weer") return { feed: "weather", fields: { ...f, days: "7" } };
+    return side === "nieuws" ? { feed: "news", fields: { ...f, count: "6" } } : null;
+  },
+  ticker: zoneTicker,
+  videoFrame: (f, portrait) => zoneBoxes(f, !!portrait).main,
+  build(f, images, brand, data) {
+    const t = theme(f, images, brand, LIGHT_BG);
+    const { main, side, ticker } = zoneBoxes(f, t.portrait);
+    const at = (b: Omit<FrameBox, "radius">): Style => ({ display: "flex", position: "absolute", left: b.x, top: b.y, width: b.w, height: b.h, overflow: "hidden" });
+    // De worker geeft bij een video een beeld uit die video mee als "video".
+    const src = images.video ?? images.image ?? null;
+    const mainEl = h(
+      "div",
+      { ...at(main), alignItems: "center", justifyContent: "center", backgroundColor: brand.primary, color: "#ffffff", fontSize: 56, fontWeight: 700 },
+      src ? img(src, { width: main.w, height: main.h, objectFit: pick(f, kaderFit) === "passend" ? "contain" : "cover" }) : "Kies een video of foto",
+    );
+    // De klok staat in een hoek van het scherm: daar in het vak ruimte vrijhouden.
+    const clock = data?.clock;
+    const onSide = !!clock && (t.portrait || (clock.endsWith("left") ? side.x === 0 : side.x > 0));
+    const pad = { x: t.portrait ? 64 : 48, top: onSide && clock!.startsWith("top") && !t.portrait ? 120 : 48, bottom: onSide && !clock!.startsWith("top") && !ticker ? 120 : 40 };
+    const sideEl = h(
+      "div",
+      at(side),
+      // De achtergrond hoort alleen bij dit vak.
+      ...t.background.map((el) => ({ ...el, props: { ...el.props, style: { ...(el.props.style as Style), width: side.w, height: side.h } } })),
+      h(
+        "div",
+        { display: "flex", flexDirection: "column", position: "absolute", top: pad.top, left: pad.x, width: side.w - 2 * pad.x, height: side.h - pad.top - pad.bottom, overflow: "hidden" },
+        ...zoneContent(f, t, brand, data, side.w - 2 * pad.x, side.h - pad.top - pad.bottom),
+      ),
+    );
+    const strip = zoneTicker(f, brand, clock);
+    return h(
+      "div",
+      { display: "flex", position: "relative", width: t.w, height: t.h, fontFamily: t.font, color: t.ink, backgroundColor: brand.primary },
+      mainEl,
+      sideEl,
+      ticker ? h("div", { ...at(ticker), backgroundColor: brand.primary }) : null,
+      strip ? h("div", at(strip.box), strip.text) : null,
+      // Streepje tussen de lichtkrant en de klok.
+      ticker && strip && strip.box.w < ticker.w
+        ? h("div", { display: "flex", position: "absolute", left: strip.box.x ? strip.box.x - 4 : strip.box.w, top: ticker.y + 30, width: 3, height: ticker.h - 60, backgroundColor: "rgba(255,255,255,0.4)" })
+        : null,
+    );
+  },
+};
+
+export const templates: Record<string, TemplateDef> = { info, lijst, foto, mededeling, kader, vakken, vrij, menu, nieuws, weer, agenda, aftellen, qr, pdf, webpagina, video };
 
 export function getTemplate(id: string): TemplateDef {
   const t = templates[id];

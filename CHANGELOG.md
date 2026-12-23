@@ -10,6 +10,9 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
 
 ### Nieuw
 
+- **Scherm in vakken**: een dia met een video of foto in het grote vak, de agenda, het weer, nieuws of eigen tekst
+  ernaast, en een lichtkrant onderin. Werkt op elke speler, ook op een Pi Zero en zonder internet; spelers hoeven
+  niet bijgewerkt te worden.
 - **Dagplanning per scherm of groep**: bij Spelers plan je op vaste dagen en tijden een andere presentatie in,
   bijvoorbeeld van 11:00 tot 16:00 de lunchkaart en vanaf 17:00 de dinerkaart. Een weekoverzicht laat zien wat
   er wanneer draait. De speler downloadt alles vooraf en wisselt ook zonder internet. Dat geldt nu ook voor de

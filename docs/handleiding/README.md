@@ -19,20 +19,21 @@ nodig, behalve bij het [installeren van een speler](#een-speler-aansluiten).
 8. [De klok](#de-klok)
 9. [Foto's en video's](#fotos-en-videos)
 10. [Agenda en webpagina's](#agenda-en-webpaginas)
-11. [Aftellen, QR-code en pdf](#aftellen-qr-code-en-pdf)
-12. [Menukaart voor horeca](#menukaart-voor-horeca)
-13. [Een staand scherm](#een-staand-scherm)
-14. [Spoedmelding](#spoedmelding)
-15. [Delen voor review](#delen-voor-review)
-16. [Een speler aansluiten](#een-speler-aansluiten)
-17. [Spelers beheren](#spelers-beheren)
-18. [Koppelingen met andere systemen](#koppelingen-met-andere-systemen)
-19. [Gebruikers en rollen](#gebruikers-en-rollen)
-20. [Meerdere organisaties](#meerdere-organisaties)
-21. [PowerPoint importeren](#powerpoint-importeren)
-22. [Exporteren en importeren](#exporteren-en-importeren)
-23. [Backups](#backups)
-24. [Problemen oplossen](#problemen-oplossen)
+11. [Scherm in vakken](#scherm-in-vakken)
+12. [Aftellen, QR-code en pdf](#aftellen-qr-code-en-pdf)
+13. [Menukaart voor horeca](#menukaart-voor-horeca)
+14. [Een staand scherm](#een-staand-scherm)
+15. [Spoedmelding](#spoedmelding)
+16. [Delen voor review](#delen-voor-review)
+17. [Een speler aansluiten](#een-speler-aansluiten)
+18. [Spelers beheren](#spelers-beheren)
+19. [Koppelingen met andere systemen](#koppelingen-met-andere-systemen)
+20. [Gebruikers en rollen](#gebruikers-en-rollen)
+21. [Meerdere organisaties](#meerdere-organisaties)
+22. [PowerPoint importeren](#powerpoint-importeren)
+23. [Exporteren en importeren](#exporteren-en-importeren)
+24. [Backups](#backups)
+25. [Problemen oplossen](#problemen-oplossen)
 
 ## Inloggen
 
@@ -156,6 +157,7 @@ eventueel een naam (die zie alleen jij) en klik op **Toevoegen**.
 | **Foto** | Een foto over het hele scherm met een bijschrift en een langzame zoom. |
 | **Mededeling** | Grote tekst op een gekleurde achtergrond, voor korte en belangrijke berichten. |
 | **Kader met foto of video** | Tekst met een kader waarin een foto staat of een video speelt. |
+| **Scherm in vakken** | Een video of foto met de agenda, het weer, nieuws of tekst ernaast, en een lichtkrant onderin. Zie [Scherm in vakken](#scherm-in-vakken). |
 | **Vrij indelen** | Zelf titel, tekst, afbeeldingen, video, logo en vlakken op de dia slepen. Voor als de andere soorten niet passen. Zie [Een dia zelf indelen](#een-dia-zelf-indelen). |
 | **Video** | Een filmpje over het hele scherm, zonder geluid. |
 | **Nieuws (RSS-feed)** | De laatste berichten uit een RSS- of Atom-feed, bijvoorbeeld van een nieuwssite of je eigen website. Vul het adres van de feed in en kies hoe vaak hij ververst (elk kwartier tot elke drie uur). Alleen bij echt nieuws komt er een nieuwe versie op de tv. |
@@ -370,6 +372,27 @@ Overgeslagen op Kantine (geen browser)*. Bij **Spelers** staat het ook bij elk s
 ![Een webpagina-dia in de presentatie, met per scherm wat het toont](img/webpagina-presentatie.png)
 
 Op een staand scherm tonen alle spelers de momentopname, ook spelers met een browser.
+
+## Scherm in vakken
+
+Met de dia **Scherm in vakken** laat je meer dingen tegelijk zien: een video of foto in het grote vak, iets ernaast
+en een lichtkrant onderin.
+
+![Een video met de agenda ernaast en een lichtkrant onderin](img/dia-vakken.png)
+
+- **Grote vak**: kies een video of een foto die je bij **Media** hebt geüpload. De dia duurt zo lang als de video.
+- **Vak ernaast**: de agenda, het weer, nieuws of je eigen tekst. Je kiest of het rechts of links staat. Past niet
+  alles erin, dan staat er bijvoorbeeld *En nog 2 afspraken*.
+- **Lichtkrant**: elke regel is een eigen bericht. Laat het veld leeg als je geen lichtkrant wilt. Is de tekst te lang
+  voor de duur van de dia, dan staat dat bij de dia.
+- Op een staand scherm staan de vakken onder elkaar.
+
+Goed om te weten:
+
+- De vakken en de lichtkrant horen bij deze ene dia. Bij de volgende dia zijn ze weg. Wil je ze altijd in beeld, maak
+  dan een presentatie met alleen deze dia en zet de overgang op *Direct*.
+- Verandert de agenda of het weer, dan maakt de server de hele dia opnieuw en downloadt de speler hem. Gebruik daarom
+  liever een korte video, zeker als de speler via mobiel internet werkt.
 
 ## Aftellen, QR-code en pdf
 
