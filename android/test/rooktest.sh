@@ -143,6 +143,15 @@ wait_updated || { echo "FOUT: bijwerken in kioskmodus mislukt"; update_fail=1; }
 sleep 5
 shot 7-kiosk-na-bijwerken
 
+# ---------- Dagplanning ----------
+
+# Wachten tot de speler na het wisselmoment heeft gemeld wat hij toont (zie mockserver.py), hoogstens 4 minuten.
+for _ in $(seq 1 48); do
+  if grep -q "^na:" "$OUT/planning.log" 2>/dev/null; then break; fi
+  sleep 5
+done
+shot 8-na-wisselen
+
 echo "::group::Logcat (Dialoop)"
 adb logcat -d -s Dialoop:V AndroidRuntime:E ExoPlayerImplInternal:E MediaCodecVideoRenderer:E | tail -200 || true
 echo "::endgroup::"
