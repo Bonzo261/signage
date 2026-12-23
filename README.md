@@ -31,6 +31,10 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   achtergrond (huisstijlkleur, eigen kleur, kleurverloop of foto, eventueel donkerder of lichter gemaakt),
   de tekstkleur, een wit of donker vlak achter de tekst, en de rand, hoeken en schaduw van kaders. De
   streep links en de balk met logo onderin kunnen uit.
+- **Vrij indelen.** Een dia waarop je zelf titel, tekst, lijst, afbeeldingen, video, logo en vlakken sleept en
+  vergroot. Van een gewone dia maakt *Zelf indelen* een kopie met alles al op zijn plek.
+- **PowerPoint importeren.** Van een `.pptx` maak je een presentatie met bewerkbare dia's. Animaties en
+  grafieken gaan niet mee.
 - **Vooraf gerenderd.** De server maakt van elke dia een korte H.264-clip (1080p, 30 fps, per presentatie met fade via zwart of een directe overgang).
   De Pi Zero 2 W speelt die vloeiend af met hardware-decodering; er draait geen browser op de Pi.
 - **Delen voor review.** Bij een presentatie maak je een deellink (`/bekijk/<code>`): wie hem opent, ziet de
@@ -85,7 +89,8 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
 - **Dia dupliceren.** Maak een kopie (uitgezet) om een variant te maken.
 - **Platformbeheer.** Voor wie het systeem aan meerdere organisaties aanbiedt: overzicht van alle
   organisaties (gebruikers, schermen online, laatst ingelogd), nieuwe organisaties aanmaken, per
-  organisatie een redacteur of beheerder toevoegen en zelf aanmelden open of dicht zetten.
+  organisatie een redacteur of beheerder toevoegen, een organisatie verwijderen (met backup vooraf) en zelf
+  aanmelden open of dicht zetten.
 - **Status per speler.** Bij *Spelers* zie je welke dia nu op de tv staat (met voorbeeldplaatje), of de
   tv aan staat, het adres van de speler en meldingen zoals een mislukte download.
 - **Op afstand.** Per speler: schermafbeelding maken (wat er echt op de tv staat, met klok), speler
@@ -93,6 +98,8 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   volgende moment in het schema). De speler voert het binnen een halve minuut uit.
 - **Mail bij storing.** Gaat een scherm offline (binnen zijn tv-schema), dan krijgt de beheerder een
   mail, en nog een als het weer online is. De mailserver stel je in bij Platformbeheer > Instellingen.
+- **Storing melden.** Per speler maak je een sticker met het wachtwoord en een QR-code naar `/storing/<code>`,
+  waar iedereen zonder inloggen een storing meldt. Meldingen staan bij *Spelers* en gaan per mail door.
 - **Zelfherstel.** De speler start mpv opnieuw als het niet reageert of het beeld stilstaat; systemd
   herstart de hele speler als die vastloopt (watchdog), en op een Pi herstart de hardware-watchdog het
   apparaat als dat helemaal hangt.
@@ -117,7 +124,7 @@ Beheerder (browser) ──HTTPS──▶ Server ──▶ Render-worker ──�
   toont en binnen een minuut bijwerkt als de kaart verandert. Kassasystemen kunnen de kaart lezen en
   producten op uitverkocht zetten via `GET /api/v1/menu` en `POST /api/v1/menu/items/<id>`.
 - **Backups.** De platformbeheerder laat de server elke dag of week een volledige backup (database en
-  media, optioneel versleuteld) naar S3-compatibele opslag, WebDAV of een map zetten, en kan die in de
+  media, optioneel versleuteld) naar S3-compatibele opslag, WebDAV, SFTP of een map zetten, en kan die in de
   browser terugzetten. Een beheerder downloadt bij *Instellingen > Backup* de eigen organisatie als één
   bestand en zet die terug als nieuwe presentaties.
 
