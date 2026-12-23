@@ -9,9 +9,11 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
@@ -21,10 +23,16 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
-/** Instellingen op het apparaat zelf: serveradres, opnieuw koppelen en automatisch starten. Werkt met touch en afstandsbediening. */
+/**
+ * Instellingen op het apparaat zelf: serveradres, opnieuw koppelen en automatisch starten. Werkt met touch en
+ * afstandsbediening. Is de speler gekoppeld, dan vraagt het scherm eerst de pincode (zie PinLock.kt).
+ */
 class SettingsActivity : Activity() {
     private companion object {
         val BACKGROUND = Color.parseColor("#0B1B2E")
+        const val UNLOCKED = "unlocked"
+        const val PIN_IDLE_MS = 30_000L
+        const val SETTINGS_IDLE_MS = 5 * 60_000L
     }
 
     private val controller get() = (application as App).controller
@@ -33,10 +41,38 @@ class SettingsActivity : Activity() {
     private lateinit var update: TextView
     private lateinit var url: EditText
     private lateinit var leaveKiosk: Button
+    /** Het pincodescherm, zolang de instellingen nog op slot zitten. */
+    private var pinView: PinView? = null
+    private val closeWhenIdle = Runnable { finish() }
+    private var pausedAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedOrientation = Kiosk.orientation(controller.manifest?.rotation)
+        // Altijd een dichte achtergrond: zonder die tekenen sommige GPU-stuurprogramma's (o.a. LineageOS op de
+        // Lenovo ThinkSmart) het oude beeld niet weg, waardoor tekst en knoppen over elkaar heen schuiven.
+        window.setBackgroundDrawable(ColorDrawable(BACKGROUND))
+        if (controller.store.settingsPin == null || savedInstanceState?.getBoolean(UNLOCKED) == true) showSettings() else showPin()
+    }
+
+    private fun showPin() {
+        val view = PinView(
+            this,
+            controller.pinLock,
+            pin = { controller.store.settingsPin },
+            onUnlock = {
+                pinView = null
+                showSettings()
+                openSettings()
+                restartIdleTimer()
+            },
+            onCancel = { finish() },
+        )
+        pinView = view
+        show(view)
+    }
+
+    private fun showSettings() {
         val pad = (24 * resources.displayMetrics.density).toInt()
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -89,26 +125,60 @@ class SettingsActivity : Activity() {
         ).apply { setTextColor(Color.parseColor("#B8C7D9")) })
 
         col.addView(button("Terug naar de speler") { finish() }.apply { requestFocus() })
-        // Altijd een dichte achtergrond: zonder die tekenen sommige GPU-stuurprogramma's (o.a. LineageOS op de
-        // Lenovo ThinkSmart) het oude beeld niet weg, waardoor tekst en knoppen over elkaar heen schuiven.
-        window.setBackgroundDrawable(ColorDrawable(BACKGROUND))
+        show(col)
+    }
+
+    private fun show(content: View) {
         setContentView(ScrollView(this).apply {
             setBackgroundColor(BACKGROUND)
             isFillViewport = true
-            addView(col)
+            addView(content)
         })
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(UNLOCKED, pinView == null)
     }
 
     override fun onResume() {
         super.onResume()
-        refresh()
-        controller.updater.onChange = { update.text = it }
-        controller.updater.check()
+        // Lang weg geweest (bijvoorbeeld via de Home-knop): niet open blijven staan voor de volgende.
+        if (controller.store.settingsPin != null && pausedAt > 0 && SystemClock.elapsedRealtime() - pausedAt > SETTINGS_IDLE_MS) {
+            finish()
+            return
+        }
+        if (pinView == null) openSettings()
+        restartIdleTimer()
     }
 
     override fun onPause() {
         controller.updater.onChange = null
+        pausedAt = SystemClock.elapsedRealtime()
+        window.decorView.removeCallbacks(closeWhenIdle)
         super.onPause()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        restartIdleTimer()
+    }
+
+    /** Met een pincode sluit het scherm vanzelf: anders blijft de tv op het pincodescherm of open op de instellingen staan. */
+    private fun restartIdleTimer() {
+        window.decorView.removeCallbacks(closeWhenIdle)
+        if (controller.store.settingsPin == null) return
+        window.decorView.postDelayed(closeWhenIdle, if (pinView != null) PIN_IDLE_MS else SETTINGS_IDLE_MS)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
+        pinView?.handleKey(keyCode) == true || super.onKeyDown(keyCode, event)
+
+    /** De instellingen staan (weer) in beeld: gegevens verversen en kijken of er een nieuwe versie is. */
+    private fun openSettings() {
+        refresh()
+        controller.updater.onChange = { update.text = it }
+        controller.updater.check()
     }
 
     private fun refresh() {

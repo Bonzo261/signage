@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Rooktest van de Android-speler in een emulator: koppelen, clips downloaden, afspelen, live webpagina,
-# status melden, een schermafbeelding op afstand en de app bijwerken vanaf de server. Draait in .github/workflows/android.yml.
+# status melden, een schermafbeelding op afstand, de pincode op de instellingen en de app bijwerken vanaf de
+# server. Draait in .github/workflows/android.yml.
 # Gebruik: rooktest.sh <apk> <werkmap> <nieuwere apk>
 set -euo pipefail
 APK="$1"
@@ -41,6 +42,31 @@ for i in $(seq 1 48); do
   sleep 5
 done
 shot 3-einde
+
+# ---------- Pincode ----------
+
+# Vindt alleen tekst die in beeld staat.
+screen_has() {
+  adb shell "rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml" > /dev/null 2>&1 || true
+  adb exec-out cat /sdcard/ui.xml 2>/dev/null | grep -q "$1"
+}
+
+# De goede pincode (4827, zie mockserver.py) typen op het pincodescherm; daarna naar boven schuiven, want na
+# cijfertoetsen staat de onderste knop in beeld.
+pin_fail=0
+unlock() {
+  screen_has "Je vindt de pincode" || { echo "FOUT: geen pincodescherm"; pin_fail=1; }
+  if screen_has "Als startscherm gebruiken"; then echo "FOUT: instellingen open zonder pincode"; pin_fail=1; fi
+  adb shell input keyevent 11 15 9 14
+  sleep 2
+  screen_has "Als startscherm gebruiken" || { echo "FOUT: instellingen niet open met de goede pincode"; pin_fail=1; }
+  local size a b h w
+  size="$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)"
+  a="${size%x*}" b="${size#*x}"
+  h=$((a < b ? a : b)) w=$((a < b ? b : a))
+  for _ in 1 2 3 4; do adb shell input swipe $((w / 2)) $((h * 30 / 100)) $((w / 2)) $((h * 85 / 100)) 200; done
+  sleep 1
+}
 
 # ---------- Bijwerken ----------
 
@@ -87,6 +113,12 @@ adb shell am start -n "$APP/.PlayerActivity"
 sleep 25
 adb shell input keyevent KEYCODE_MENU
 sleep 5
+shot 4-pincode
+adb shell input keyevent 7 7 7 7
+sleep 1
+shot 4-verkeerde-pincode
+screen_has "Verkeerde pincode" || { echo "FOUT: verkeerde pincode niet geweigerd"; pin_fail=1; }
+unlock
 shot 4-instellingen
 tap Bijwerken || update_fail=1
 sleep 8
@@ -105,6 +137,7 @@ adb shell am start -n "$APP/.PlayerActivity" --es server http://10.0.2.2:8000
 sleep 25
 adb shell input keyevent KEYCODE_MENU
 sleep 5
+unlock
 tap Bijwerken || update_fail=1
 wait_updated || { echo "FOUT: bijwerken in kioskmodus mislukt"; update_fail=1; }
 sleep 5
@@ -117,7 +150,7 @@ echo "::group::Nepserver"
 cat "$OUT/server.log"
 echo "::endgroup::"
 
-fail=$update_fail
+fail=$((update_fail | pin_fail))
 grep -q "caps=video,web" "$OUT/requests-1.log" || { echo "FOUT: speler meldt geen video,web"; fail=1; }
 grep -q '"clipSha": "[0-9a-f]' "$OUT/status.jsonl" 2>/dev/null || { echo "FOUT: speler meldt geen spelende clip"; fail=1; }
 grep -q '"commandDone": {"id": "shot1", "ok": true' "$OUT/status.jsonl" 2>/dev/null || { echo "FOUT: schermafbeelding niet gemeld als gelukt"; fail=1; }

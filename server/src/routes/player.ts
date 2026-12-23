@@ -5,7 +5,7 @@ import { randomToken, sha256 } from "../auth.js";
 import { recordUsage } from "../billing.js";
 import { config } from "../config.js";
 import type { Db } from "../db.js";
-import { generatePairingCode } from "../pairing.js";
+import { generatePairingCode, generateSettingsPin } from "../pairing.js";
 import { playerPackage } from "../player-package.js";
 import { manifestVersion } from "../playlist.js";
 import { currentPlaylist, webMode } from "../presentation-playlist.js";
@@ -35,10 +35,12 @@ type PlayerRow = {
   schedule: unknown;
   command: { id: string; type: PlayerCommand } | null;
   capabilities: string[];
+  /** Pincode van het instellingenscherm op het apparaat (mogelijkheid "pin"). */
+  settings_pin: string | null;
 };
 
-/** Wat een speler kan: 'video' (alle spelers) en 'web' (live webpagina's). */
-export const CAPABILITIES = ["video", "web"] as const;
+/** Wat een speler kan: 'video' (alle spelers), 'web' (live webpagina's) en 'pin' (pincode op zijn instellingenscherm). */
+export const CAPABILITIES = ["video", "web", "pin"] as const;
 
 /** Mogelijkheden uit de kop X-Player-Capabilities (bijv. "video,web"), of null als die er niet is. */
 export function parseCapabilities(header: string | string[] | undefined): string[] | null {
@@ -152,6 +154,15 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
         ];
       });
     }
+    // Pincode voor het instellingenscherm: maken zodra een gekoppelde speler ermee overweg kan.
+    let settingsPin: string | null = null;
+    if (caps.includes("pin")) {
+      settingsPin =
+        player.settings_pin ??
+        (await db.query("UPDATE players SET settings_pin = coalesce(settings_pin, $2) WHERE id = $1 RETURNING settings_pin", [player.id, generateSettingsPin()])).rows[0]
+          ?.settings_pin ??
+        null;
+    }
     const schedule = player.schedule ?? null;
     const rotation = player.rotation ?? "auto";
     return {
@@ -170,6 +181,8 @@ export async function playerRoutes(app: FastifyInstance, { db }: { db: Db }) {
       screen,
       // Stand van het apparaat (Android-speler): auto, normaal of omgekeerd.
       rotation,
+      // Alleen voor een speler die erom vraagt; niet in `version`, want er verandert niets aan het beeld.
+      ...(settingsPin ? { settingsPin } : {}),
       // Opdracht van de beheerder (herstarten, schermafbeelding, enz.); niet in `version`.
       command: player.command ? { id: player.command.id, type: player.command.type } : null,
     };
