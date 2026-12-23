@@ -13,6 +13,10 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
 - **Overgang tussen dia's** per presentatie, bij *Instellingen*: *Via zwart* (zoals tot nu toe: elke dia
   komt op uit zwart en zakt weer weg) of *Direct* (geen zwart tussen de dia's). Bestaande presentaties blijven via zwart.
   Gaat mee in export, import en backup.
+- De platformbeheerder kan een **organisatie verwijderen** (Platformbeheer > Organisaties > Verwijderen), na
+  het intypen van de naam. Vooraf komt er automatisch een backup van de organisatie, die onderaan
+  Platformbeheer te downloaden is. Presentaties, dia's, media (ook de bestanden), spelers, menukaart en
+  deellinks gaan mee; gebruikers die nergens anders bij hoorden ook. Facturen blijven bewaard.
 - De Android-speler is te downloaden vanaf je eigen Dialoop-server: open `https://<jouw-server>/apk` in de
   browser van het apparaat of in de app *Downloader*. De server-image bevat steeds de APK van dezelfde versie.
 - **Delen voor review**: bij een presentatie maak je een deellink (`/bekijk/<code>`) waarmee iemand de
@@ -20,6 +24,11 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
   link geldig is (1, 7 of 30 dagen of tot je hem intrekt) en of de kijker ook dia's ziet die uit staan.
   De kijker kan per dia een opmerking achterlaten; die staan bij de presentatie onder *Opmerkingen van
   kijkers*, met een teller bij de dia en een knop *Afgehandeld*. Links zijn in te trekken.
+- **Wifi wijzigen op de instelpagina van de Pi**: kies een netwerk uit de lijst of typ de naam van een verborgen
+  netwerk. Lukt verbinden niet, of is de server via het nieuwe netwerk niet bereikbaar, dan gaat de speler
+  terug naar het oude netwerk en staat op de instelpagina waarom. Een netwerk is ook alvast te bewaren voor
+  later, en bewaarde netwerken zijn te vergeten. **Let op:** voer op bestaande spelers het installatiecommando
+  één keer opnieuw uit; dit onderdeel komt niet mee met de automatische update.
 - Elke dia heeft in de lijst van de presentatie een knop **Verwijderen**, met een bevestiging ervoor.
   Voorheen kon dat alleen onder in de dia-editor. Bij het verwijderen gaan ook het filmpje voor de tv (als
   geen andere dia het gebruikt) en het voorbeeld weg; open opmerkingen van kijkers over die dia worden

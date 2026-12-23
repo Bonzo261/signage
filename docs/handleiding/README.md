@@ -531,7 +531,24 @@ De code is 15 minuten geldig. Is hij verlopen, dan toont de tv vanzelf een nieuw
 
 ### Wifi wijzigen
 
-Vindt de speler geen bekende wifi, dan start hij een eigen wifi-netwerk **Signage-Setup-…**. Maak met je
+1. Open de instelpagina van de speler (`http://<adres-van-de-speler>:8080`; het adres staat bij **Spelers**) en log in met het
+   wachtwoord van de sticker.
+2. Klik op **Wifi wijzigen**, kies het netwerk en vul het wifi-wachtwoord in.
+3. Klik op **Nu wisselen**. De presentatie blijft spelen.
+
+Lukt het niet binnen een paar minuten, dan gaat de speler vanzelf terug naar het oude netwerk. Open de
+instelpagina opnieuw om te zien waarom. Lukt het wel, dan vergeet de speler het oude netwerk, tenzij je
+**Het huidige netwerk bewaren als reserve** aanvinkt.
+
+**Gaat de speler naar een andere plek?** Typ de naam en het wachtwoord van de wifi daar en klik op **Alleen
+bewaren voor later**. De speler verbindt ermee zodra je hem daar aanzet.
+
+Netwerken waar je met een gebruikersnaam op inlogt (zoals eduroam) kan de speler niet gebruiken.
+
+Staat er dat dit pas kan na het installatiecommando? Dan is de speler ingericht met een oudere versie. Voer
+het installatiecommando van de Pi één keer opnieuw uit; instellingen en koppeling blijven bewaard.
+
+**De oude wifi is al weg?** Vindt de speler geen bekende wifi, dan start hij een eigen wifi-netwerk **Signage-Setup-…**. Maak met je
 telefoon verbinding (wachtwoord van de sticker) en kies het nieuwe wifi-netwerk. De presentatie die al op
 de speler staat, blijft intussen spelen.
 
@@ -652,6 +669,25 @@ menu onder je naam. Het tabblad **Organisaties** toont alle organisaties met hun
   aanmaken en versturen (zie hieronder);
 - op het tabblad **Instellingen** de contactgegevens, de prijs en de mailserver invullen (zie hieronder);
 - met **Openen**, of bovenin met de bedrijfskiezer, in elke organisatie werken als beheerder.
+- een organisatie **verwijderen** (zie hieronder).
+
+#### Een organisatie verwijderen
+
+Klik bij de organisatie op **Verwijderen**. Je ziet wat er verdwijnt: de presentaties, dia's, media, huisstijl,
+menukaart, deellinks en gekoppelde schermen. Typ ter bevestiging de naam van de organisatie en klik op
+**Definitief verwijderen**.
+
+- Vlak ervoor maakt Dialoop een backup van de organisatie (zoals bij **Instellingen > Backup**). Die staat
+  daarna onderaan **Platformbeheer** onder *Backups van verwijderde organisaties*, om te downloaden. Lukt de
+  backup niet, dan wordt er niets verwijderd.
+- Schermen van de organisatie tonen daarna het koppelscherm en moeten opnieuw gekoppeld worden.
+- Gebruikers die alleen bij deze organisatie hoorden, worden ook verwijderd. Wie ook bij een andere
+  organisatie hoort, verliest alleen de toegang tot deze. Platformbeheerders blijven altijd bestaan.
+- Facturen blijven bewaard bij **Facturatie**.
+- De laatste organisatie kun je niet verwijderen.
+
+Spijt? Maak een nieuwe organisatie aan en zet de backup terug bij **Instellingen > Backup**. Gebruikers en
+schermen zitten niet in de backup; die voeg je opnieuw toe.
 
 Als platformbeheerder hoef je zelf geen lid of beheerder van een organisatie te zijn. Je staat dan niet in
 de gebruikerslijst van die organisatie en de eigen beheerder doet het dagelijkse werk. Ben je al lid van
