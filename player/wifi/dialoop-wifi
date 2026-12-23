@@ -1,0 +1,383 @@
+#!/usr/bin/python3 -I
+"""
+Wifi bekijken en wijzigen voor de instelpagina van de speler.
+
+De speler draait zonder rootrechten en mag alleen deze opdrachten met sudo uitvoeren (install.sh zet
+de regel in /etc/sudoers.d). Dit bestand is van root en wordt niet door de speler zelf bijgewerkt.
+Gegevens komen als JSON via stdin, zodat een wifi-wachtwoord nooit in de proceslijst staat; het
+antwoord is JSON op stdout.
+
+  status   huidig netwerk, bewaarde netwerken en het resultaat van de laatste wissel
+  scan     netwerken in de buurt
+  connect  {ssid, password, keep_old, force, check_url}: wisselen van netwerk (op de achtergrond)
+  save     {ssid, password}: netwerk bewaren zonder nu te verbinden
+  forget   {uuid}: bewaard netwerk vergeten
+
+Een wissel draait als aparte systemd-dienst, los van de speler. Lukt het verbinden niet, of is de
+server via het nieuwe netwerk niet bereikbaar, dan gaat de Pi terug naar het vorige netwerk. Comitup
+(de hotspot) staat zolang uit, want dat zou zelf ook van netwerk gaan wisselen; zonder werkend netwerk
+start Comitup daarna weer de hotspot.
+"""
+
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+import uuid as uuidlib
+from pathlib import Path
+
+RUN_DIR = Path("/run/dialoop-wifi")
+RESULT_FILE = RUN_DIR / "result.json"
+PROFILE_DIR = Path("/etc/NetworkManager/system-connections")
+UNIT = "dialoop-wifi"
+MAX_SECONDS = 300
+CHECK_SECONDS = 40
+ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8", "LANGUAGE": "C"}
+
+
+class WifiError(Exception):
+    """Fout met een melding voor de gebruiker."""
+
+
+def run(*cmd: str, timeout: float = 20) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(cmd, capture_output=True, timeout=timeout, env=ENV, encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return subprocess.CompletedProcess(cmd, 127, "", f"{cmd[0]} ontbreekt")
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(cmd, 124, "", "duurde te lang")
+
+
+# ---------- Bekijken ----------
+
+
+def wifi_device() -> str:
+    res = run("nmcli", "-t", "-f", "DEVICE,TYPE", "device")
+    if res.returncode != 0:
+        raise WifiError("NetworkManager draait niet op deze speler; wifi wijzigen kan hier niet.")
+    for line in res.stdout.splitlines():
+        name, _, kind = line.partition(":")
+        if kind == "wifi":
+            return name
+    raise WifiError("Deze speler heeft geen wifi.")
+
+
+def profiles() -> list[dict]:
+    """Alle wifi-profielen: uuid, ssid en of het een eigen hotspot is."""
+    found = []
+    for line in run("nmcli", "-t", "-f", "UUID,TYPE", "connection", "show").stdout.splitlines():
+        uuid, _, kind = line.partition(":")
+        if kind != "802-11-wireless":
+            continue
+        out = run("nmcli", "-e", "no", "-g", "802-11-wireless.ssid,802-11-wireless.mode", "connection", "show", "uuid", uuid).stdout.split("\n")
+        if len(out) >= 2:
+            found.append({"uuid": uuid, "ssid": out[0], "hotspot": out[1] == "ap"})
+    return found
+
+
+def active_uuid(device: str) -> str:
+    return run("nmcli", "-g", "GENERAL.CON-UUID", "device", "show", device).stdout.strip()
+
+
+def current(device: str, known: list[dict]) -> dict | None:
+    uuid = active_uuid(device)
+    return next((p for p in known if p["uuid"] == uuid), None)
+
+
+def parse_scan(text: str) -> list[dict]:
+    """Uitvoer van 'iw dev <wifi> scan' naar netwerken, sterkste eerst, elke naam één keer."""
+    best: dict[str, dict] = {}
+    for block in re.split(r"^BSS ", text, flags=re.M)[1:]:
+        name = re.search(r"^\s+SSID: (.*)$", block, re.M)
+        power = re.search(r"^\s+signal: (-?[\d.]+)", block, re.M)
+        if not name or not power:
+            continue
+        # iw schrijft bijzondere tekens als \xNN (een backslash zelf ook).
+        raw = re.sub(rb"\\x([0-9a-fA-F]{2})", lambda m: bytes([int(m[1], 16)]), name[1].encode())
+        ssid = raw.decode("utf-8", errors="replace")
+        if not ssid.strip("\0"):
+            continue  # verborgen netwerk
+        suites = " ".join(re.findall(r"Authentication suites: (.*)", block))
+        if "PSK" in suites:
+            security = "psk"
+        elif "SAE" in suites:
+            security = "sae"
+        elif "802.1X" in suites:
+            security = "enterprise"
+        elif suites or re.search(r"^\s+capability:.*\bPrivacy\b", block, re.M):
+            security = "other"
+        else:
+            security = "open"
+        strength = max(0, min(100, round((float(power[1]) + 100) * 2)))
+        if ssid not in best or strength > best[ssid]["strength"]:
+            best[ssid] = {"ssid": ssid, "strength": strength, "security": security}
+    return sorted(best.values(), key=lambda n: -n["strength"])
+
+
+def scan(device: str) -> list[dict]:
+    # Met iw en niet met nmcli: NetworkManager ziet geen andere netwerken zolang de hotspot aan staat.
+    for attempt in range(3):
+        res = run("iw", "dev", device, "scan", timeout=15)
+        if res.returncode == 0:
+            return parse_scan(res.stdout)
+        time.sleep(2)  # meestal: er loopt al een scan
+    raise WifiError("Zoeken naar wifi-netwerken lukt nu niet. Probeer het zo nog eens, of typ de naam zelf.")
+
+
+def read_result() -> dict | None:
+    try:
+        result = json.loads(RESULT_FILE.read_text())
+    except (OSError, ValueError):
+        return None
+    if result.get("state") == "busy" and time.time() - result["at"] > MAX_SECONDS + 30:
+        return {**result, "state": "failed", "message": "De wissel is afgebroken."}
+    return result
+
+
+def write_result(state: str, ssid: str, message: str) -> None:
+    write_private(RESULT_FILE, json.dumps({"state": state, "ssid": ssid, "message": message, "at": time.time()}))
+
+
+def write_private(path: Path, text: str) -> None:
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.unlink(missing_ok=True)
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def status() -> dict:
+    device = wifi_device()
+    known = profiles()
+    cur = current(device, known)
+    return {
+        "current": cur,
+        "saved": [p for p in known if not p["hotspot"]],
+        "last": read_result(),
+    }
+
+
+# ---------- Wijzigen ----------
+
+
+def validate(data: dict) -> tuple[str, str]:
+    ssid, password = data.get("ssid"), data.get("password") or ""
+    if not isinstance(ssid, str) or not isinstance(password, str):
+        raise WifiError("Kies een netwerk of typ de naam.")
+    if not 1 <= len(ssid.encode()) <= 32 or not ssid.isprintable():
+        raise WifiError("Kies een netwerk of typ de naam (hooguit 32 tekens).")
+    if password:
+        is_hex_key = re.fullmatch(r"[0-9a-fA-F]{64}", password)
+        if not is_hex_key and not re.fullmatch(r"[\x20-\x7e]{8,63}", password):
+            raise WifiError("Een wifi-wachtwoord heeft 8 tot 63 gewone tekens (geen letters met accenten).")
+    return ssid, password
+
+
+def keyfile_escape(value: str) -> str:
+    return value.replace("\\", "\\\\").replace(" ", "\\s")
+
+
+def keyfile(uuid: str, ssid: str, password: str, security: str) -> str:
+    """Profiel voor NetworkManager. De naam gaat als losse bytes, zodat elk teken goed gaat."""
+    lines = [
+        "[connection]", f"id=dialoop-{uuid[:8]}", f"uuid={uuid}", "type=wifi", "",
+        # hidden: ook verbinden met een netwerk dat zijn naam niet uitzendt.
+        "[wifi]", "mode=infrastructure", "ssid=" + "".join(f"{b};" for b in ssid.encode()), "hidden=true", "",
+    ]
+    if password:
+        lines += ["[wifi-security]", f"key-mgmt={'sae' if security == 'sae' else 'wpa-psk'}", f"psk={keyfile_escape(password)}", ""]
+    return "\n".join(lines + ["[ipv4]", "method=auto", "", "[ipv6]", "method=auto", ""])
+
+
+def add_profile(ssid: str, password: str, security: str) -> str:
+    uuid = str(uuidlib.uuid4())
+    path = PROFILE_DIR / f"dialoop-{uuid}.nmconnection"
+    write_private(path, keyfile(uuid, ssid, password, security))
+    res = run("nmcli", "connection", "load", str(path))
+    if res.returncode != 0 or run("nmcli", "connection", "show", "uuid", uuid).returncode != 0:
+        path.unlink(missing_ok=True)
+        raise WifiError("NetworkManager accepteert deze gegevens niet.")
+    return uuid
+
+
+def delete_profile(uuid: str) -> None:
+    run("nmcli", "connection", "delete", "uuid", uuid)
+
+
+def check_security(ssid: str, password: str, networks: list[dict]) -> str:
+    """Beveiliging van het netwerk volgens de scan. Een netwerk dat niet gevonden is, kan verborgen zijn."""
+    security = next((n["security"] for n in networks if n["ssid"] == ssid), "psk" if password else "open")
+    if security in ("enterprise", "other"):
+        raise WifiError("Dit soort beveiliging (bijvoorbeeld inloggen met een gebruikersnaam) kan de speler niet aan.")
+    if security != "open" and not password:
+        raise WifiError("Dit netwerk heeft een wachtwoord nodig.")
+    if security == "open" and password:
+        raise WifiError("Dit netwerk heeft geen wachtwoord. Laat het wachtwoord leeg.")
+    return security
+
+
+def up(uuid: str) -> None:
+    res = run("nmcli", "--wait", "60", "connection", "up", "uuid", uuid, timeout=75)
+    if res.returncode == 0:
+        return
+    err = res.stderr.lower()
+    if "secrets" in err or "802.1x supplicant" in err:
+        raise WifiError("Verbinden lukt niet. Waarschijnlijk klopt het wachtwoord niet.")
+    if "could not be found" in err:
+        raise WifiError("Het netwerk is niet gevonden. Klopt de naam en staat de speler dichtbij genoeg?")
+    if "ip configuration" in err:
+        raise WifiError("De speler krijgt geen adres van dit netwerk.")
+    raise WifiError("Verbinden met dit netwerk lukt niet.")
+
+
+def server_reachable(url: str, device: str) -> bool:
+    """Test de server via de wifi zelf (niet via een netwerkkabel). Kort na het verbinden kan het nog haperen."""
+    end = time.monotonic() + CHECK_SECONDS
+    while True:
+        res = run("curl", "-fsS", "-o", "/dev/null", "--proto", "=http,https", "--interface", device, "-m", "10", "--", url + "/healthz", timeout=15)
+        if res.returncode == 0:
+            return True
+        if time.monotonic() > end:
+            return False
+        time.sleep(3)
+
+
+def switch(data: dict) -> str:
+    """Wisselt van netwerk. Geeft een melding terug, of WifiError als de speler op het oude netwerk blijft."""
+    ssid, password = validate(data)
+    device = wifi_device()
+    known = profiles()
+    old = current(device, known)
+    if old and old["hotspot"]:
+        old = None  # de hotspot beheert Comitup
+    same = [p for p in known if p["ssid"] == ssid and not p["hotspot"]]
+    reuse = bool(same) and not password
+
+    security = "open"
+    if not reuse:
+        try:
+            networks = scan(device)
+        except WifiError:
+            networks = []
+        security = check_security(ssid, password, networks)
+
+    comitup = run("systemctl", "is-active", "--quiet", "comitup").returncode == 0
+    target = None
+    try:
+        if comitup:
+            run("systemctl", "stop", "comitup", timeout=60)
+        run("nmcli", "radio", "wifi", "on")
+        target = same[0]["uuid"] if reuse else add_profile(ssid, password, security)
+        try:
+            up(target)
+            url = data.get("check_url")
+            if url and not data.get("force") and not server_reachable(url, device):
+                raise WifiError("De verbinding met de wifi lukt, maar de server is via dit netwerk niet bereikbaar.")
+        except BaseException:
+            if not reuse:
+                delete_profile(target)
+            if old:
+                run("nmcli", "--wait", "60", "connection", "up", "uuid", old["uuid"], timeout=75)
+            elif reuse:
+                run("nmcli", "connection", "down", "uuid", target)
+            raise
+        # Gelukt. Comitup kiest bij het opstarten zelf uit de bewaarde netwerken, dus het oude moet weg.
+        drop = {p["uuid"] for p in same}
+        if old and not data.get("keep_old"):
+            drop.add(old["uuid"])
+        for uuid in drop - {target}:
+            delete_profile(uuid)
+        return f"De speler is verbonden met {ssid}."
+    finally:
+        if comitup:
+            run("systemctl", "start", "comitup", timeout=60)
+
+
+def background(request: Path) -> None:
+    """Draait in de eigen systemd-dienst; de instelpagina leest het resultaat via 'status'."""
+    # Stopt systemd ons, dan toch netjes terug naar het oude netwerk en de hotspot weer aan.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+    data = json.loads(request.read_text())
+    request.unlink()
+    ssid = data["ssid"]
+    time.sleep(2)  # de instelpagina eerst laten antwoorden: de verbinding valt zo weg
+    try:
+        write_result("ok", ssid, switch(data))
+    except WifiError as err:
+        write_result("failed", ssid, str(err))
+    except BaseException:
+        write_result("failed", ssid, "Er ging iets mis bij het wisselen.")
+        raise
+
+
+def connect(data: dict) -> dict:
+    ssid, _ = validate(data)
+    url = data.get("check_url")
+    if url is not None and not re.fullmatch(r"https?://[^\s\x00-\x1f]+", str(url)):
+        raise WifiError("Het serveradres klopt niet.")
+    wifi_device()
+    if run("systemctl", "is-active", "--quiet", UNIT).returncode == 0:
+        raise WifiError("De speler is al bezig met wisselen. Wacht twee minuten.")
+    request = RUN_DIR / f"request-{uuidlib.uuid4()}.json"
+    write_private(request, json.dumps(data))
+    write_result("busy", ssid, "De speler is bezig met wisselen.")
+    res = run("systemd-run", f"--unit={UNIT}", "--collect", "-p", f"RuntimeMaxSec={MAX_SECONDS}", "-p", "TimeoutStopSec=120",
+              os.path.abspath(__file__), "_switch", str(request))
+    if res.returncode != 0:
+        request.unlink(missing_ok=True)
+        write_result("failed", ssid, "Het wisselen kon niet starten.")
+        raise WifiError("Het wisselen kon niet starten.")
+    return {}
+
+
+def save(data: dict) -> dict:
+    ssid, password = validate(data)
+    device = wifi_device()
+    known = profiles()
+    cur = current(device, known)
+    if cur and cur["ssid"] == ssid:
+        raise WifiError("De speler is al verbonden met dit netwerk.")
+    # Het netwerk is er nu niet, dus de beveiliging is onbekend: WPA2 (of WPA2/WPA3) met wachtwoord, anders open.
+    add_profile(ssid, password, "psk" if password else "open")
+    for p in known:
+        if p["ssid"] == ssid and not p["hotspot"]:
+            delete_profile(p["uuid"])
+    return {}
+
+
+def forget(data: dict) -> dict:
+    known = profiles()
+    profile = next((p for p in known if p["uuid"] == data.get("uuid") and not p["hotspot"]), None)
+    if not profile:
+        raise WifiError("Dat netwerk is al vergeten.")
+    if profile["uuid"] == active_uuid(wifi_device()):
+        raise WifiError("De speler gebruikt dit netwerk nu. Kies eerst een ander netwerk.")
+    delete_profile(profile["uuid"])
+    return {}
+
+
+def main() -> None:
+    os.umask(0o077)
+    command = sys.argv[1] if len(sys.argv) > 1 else ""
+    if command == "_switch":
+        return background(Path(sys.argv[2]))
+    try:
+        if command == "status":
+            answer = status()
+        elif command == "scan":
+            answer = {"networks": scan(wifi_device())}
+        elif command in ("connect", "save", "forget"):
+            answer = {"connect": connect, "save": save, "forget": forget}[command](json.loads(sys.stdin.read(10_000)))
+        else:
+            sys.exit("Gebruik: dialoop-wifi status|scan|connect|save|forget")
+    except WifiError as err:
+        answer = {"error": str(err)}
+    print(json.dumps(answer))
+
+
+if __name__ == "__main__":
+    main()

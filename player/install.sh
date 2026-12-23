@@ -81,8 +81,8 @@ fi
 
 echo "==> Pakketten installeren"
 apt-get update
-apt-get install -y --no-install-recommends mpv v4l-utils python3 curl sudo fonts-inter ||
-  apt-get install -y --no-install-recommends mpv v4l-utils python3 curl sudo
+apt-get install -y --no-install-recommends mpv v4l-utils python3 curl sudo iw fonts-inter ||
+  apt-get install -y --no-install-recommends mpv v4l-utils python3 curl sudo iw
 
 if [[ $WEB -eq 1 ]]; then
   echo "==> Browser voor live webpagina's (Chromium in cage)"
@@ -195,6 +195,11 @@ echo "0 4 * * * root /sbin/shutdown -r now" > /etc/cron.d/signage-reboot
 # De beheerder kan de speler op afstand opnieuw laten opstarten; alleen dit ene commando mag.
 echo "signage ALL=(root) NOPASSWD: /usr/bin/systemctl reboot" > /etc/sudoers.d/signage-reboot
 chmod 440 /etc/sudoers.d/signage-reboot
+# Wifi wijzigen vanaf de instelpagina: een hulpprogramma van root, met alleen deze opdrachten voor de speler.
+install -m 755 -o root -g root "$SRC/wifi/dialoop-wifi" /usr/local/sbin/dialoop-wifi
+echo "signage ALL=(root) NOPASSWD: $(printf '/usr/local/sbin/dialoop-wifi %s, ' status scan connect save)/usr/local/sbin/dialoop-wifi forget" \
+  > /etc/sudoers.d/signage-wifi
+chmod 440 /etc/sudoers.d/signage-wifi
 # Hardware-watchdog: loopt het hele apparaat vast, dan start het vanzelf opnieuw op.
 if [[ -e /dev/watchdog ]]; then
   mkdir -p /etc/systemd/system.conf.d
