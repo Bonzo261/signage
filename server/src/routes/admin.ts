@@ -31,6 +31,7 @@ import { integrationRoutes } from "./integrations.js";
 import { billingRoutes } from "./billing.js";
 import { backupRoutes } from "./backup.js";
 import { openCommentCounts, shareAdminRoutes, shareSections } from "./share.js";
+import { reportsSection, supportAdminRoutes } from "./support.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -191,6 +192,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
   await integrationRoutes(app, { db });
   await menuRoutes(app, { db });
   await shareAdminRoutes(app, { db });
+  await supportAdminRoutes(app, { db });
 
   const setSessionCookie = (reply: FastifyReply, token: string) =>
     reply.setCookie(SESSION_COOKIE, token, { path: "/", httpOnly: true, sameSite: "lax", secure: config.secureCookies, maxAge: 30 * 86400 });
@@ -1073,6 +1075,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       "Spelers",
       html`<h1>Spelers</h1>
       ${players.length === 0 ? html`<p class="muted">Nog geen spelers gekoppeld.</p>` : ""}
+      ${await reportsSection(db, orgId)}
       ${players.map((pl) => {
         const sch = pl.schedule as { on: string; off: string; days: number[] } | null;
         return html`<form class="card" method="post" action="/players/${pl.id}">
@@ -1093,7 +1096,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           <label><input type="checkbox" name="schedule_enabled" value="1" ${sch ? raw("checked") : ""}> Tv automatisch aan en uit (via HDMI-CEC)</label>
           <div class="row"><div><label>Aan om</label><input type="time" name="on" value="${sch?.on ?? "07:00"}"></div><div><label>Uit om</label><input type="time" name="off" value="${sch?.off ?? "21:00"}"></div>
             <div><label>Dagen</label>${DAY_NAMES.map((d, i) => html`<label style="display:inline;font-weight:400;margin-right:8px"><input type="checkbox" name="days" value="${i + 1}" ${!sch || sch.days.includes(i + 1) ? raw("checked") : ""}> ${d}</label>`)}</div></div>
-          <p class="row"><button type="submit">Opslaan</button><button class="danger" type="submit" formaction="/players/${pl.id}/delete" onclick="return confirm('Speler ontkoppelen? Het scherm toont dan weer een koppelcode.')">Ontkoppelen</button></p>
+          <p class="row"><button type="submit">Opslaan</button><a class="btn secondary" href="/players/${pl.id}/sticker">Sticker maken</a><button class="danger" type="submit" formaction="/players/${pl.id}/delete" onclick="return confirm('Speler ontkoppelen? Het scherm toont dan weer een koppelcode.')">Ontkoppelen</button></p>
         </form>`;
       })}
       <h2>Speler koppelen</h2>

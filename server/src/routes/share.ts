@@ -37,7 +37,7 @@ const COMMENTS_MAX = 1000;
 
 const TOKEN = /^[A-Za-z0-9_-]{20,64}$/;
 
-const serverUrl = (req: FastifyRequest) => config.publicUrl || `${req.protocol}://${req.headers.host ?? "localhost"}`;
+export const serverUrl = (req: FastifyRequest) => config.publicUrl || `${req.protocol}://${req.headers.host ?? "localhost"}`;
 export const shareUrl = (req: FastifyRequest, token: string) => `${serverUrl(req)}/bekijk/${token}`;
 
 const fmt = (d: Date | string) =>
