@@ -51,6 +51,8 @@ describe("redacteur voor één organisatie", () => {
     const res = await post(app, beheer, `/platform/orgs/${eigen.org_id}/users`, { name: "Redacteur", email: "Redacteur@Eigen.nl", role: "editor" });
     expect(res.statusCode).toBe(200);
     const password = /Tijdelijk wachtwoord: <span class="code">([^<]+)</.exec(res.body)?.[1];
+    // Het wachtwoord is hoofdlettergevoelig, dus de opmaak mag het niet in hoofdletters tonen.
+    expect(res.body).not.toMatch(/(^|[},\s])\.code\{[^}]*text-transform/);
     expect(password).toBeTruthy();
     const { rows } = await db.query("SELECT m.org_id, m.role FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = 'redacteur@eigen.nl'");
     expect(rows).toEqual([{ org_id: eigen.org_id, role: "editor" }]);
