@@ -4,6 +4,7 @@ gewone netwerk (http://<ip-van-de-pi>:8080).
 
 - Beveiligd met het wachtwoord van de speler (staat op de bootpartitie en op de sticker).
 - Toont de status en het serveradres, en laat het serveradres wijzigen (na een verbindingstest).
+- Laat het wifi-netwerk wijzigen (zie wifi.py); lukt dat niet, dan gaat de speler terug naar het oude.
 - 'Opnieuw koppelen' vergeet de koppeling, zodat de tv weer een koppelcode toont.
 
 Alleen de standaardbibliotheek; draait in een eigen thread naast de hoofdlus.
@@ -25,6 +26,8 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable, Protocol
+
+from .wifi import Wifi
 
 log = logging.getLogger("signage.setup")
 
@@ -95,6 +98,9 @@ label{display:block;font-weight:600;margin:.6rem 0 .2rem}input[type=text],input[
 button{padding:.6rem 1rem;font-size:1rem;border:0;border-radius:6px;background:#1b2a6b;color:#fff;font-weight:600;margin-top:.8rem}
 button.secondary{background:#eef0f7;color:#1b2a6b}.msg{padding:.6rem;border-radius:6px;background:#fff1ec;border:1px solid #ff6b4a}.err{background:#fde8e8}
 dt{color:#5b6b7b;font-size:.9rem}dd{margin:0 0 .5rem}.help{color:#5b6b7b;font-size:.9rem}
+a.button{display:inline-block;padding:.6rem 1rem;border-radius:6px;background:#eef0f7;color:#1b2a6b;font-weight:600;text-decoration:none;margin-top:.8rem}
+h2{font-size:1.1rem;color:#1b2a6b;margin:0 0 .5rem}.net{display:flex;align-items:center;gap:.6rem;font-weight:400;margin:0;padding:.55rem 0;border-bottom:1px solid #eef0f7}
+.net span{flex:1;overflow-wrap:anywhere}.net small{color:#5b6b7b;text-align:right}.saved{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.4rem 0}.saved span{overflow-wrap:anywhere}.saved button{margin:0}
 """
 
 
@@ -117,10 +123,11 @@ def page(title: str, body: str) -> bytes:
 
 class SetupServer:
     def __init__(self, controls: Controls, password_file: Path, port: int = 8080, host: str = "0.0.0.0",
-                 check: Callable[[str], str | None] = check_server):
+                 check: Callable[[str], str | None] = check_server, wifi: Wifi | None = None):
         self.controls = controls
         self.password_file = password_file
         self.check = check
+        self.wifi = wifi or Wifi()
         self.sessions: dict[str, float] = {}
         self.failures: list[float] = []
         self.lock = threading.Lock()
@@ -229,7 +236,9 @@ class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urllib.parse.urlsplit(self.path)
         msg = urllib.parse.parse_qs(path.query).get("msg", [""])[0]
-        if path.path != "/":
+        if path.path == "/wifi" and self.app.valid(self.token()):
+            return self.wifi_page(msg)
+        if path.path not in ("/", "/wifi"):
             return self.send_page("Niet gevonden", "<h1>Niet gevonden</h1><p><a href='/'>Naar de instelpagina</a></p>", 404)
         if not self.app.valid(self.token()):
             return self.login_page(msg)
@@ -268,6 +277,7 @@ class _Handler(BaseHTTPRequestHandler):
         body = (
             "<h1>Speler instellen</h1>" + note +
             f"<div class=card><dl>{dl}</dl></div>"
+            + self.wifi_card() +
             "<form class=card method=post action=/server><label for=url>Serveradres</label>"
             f"<input id=url type=url name=server_url value='{html.escape(st.get('server_url') or '', quote=True)}' "
             "placeholder='https://signage.voorbeeld.nl' required>"
@@ -279,6 +289,115 @@ class _Handler(BaseHTTPRequestHandler):
             "<form method=post action=/logout><button class=secondary type=submit>Uitloggen</button></form>"
         )
         self.send_page("Speler instellen", body)
+
+    # Wifi
+
+    def wifi_card(self) -> str:
+        """Kaart op de instelpagina: huidig netwerk en hoe de laatste wissel afliep."""
+        if not self.app.wifi.installed():
+            return ("<div class=card><h2>Wifi</h2><div class=help>Wifi wijzigen vanaf deze pagina kan pas nadat het "
+                    "installatiecommando nog een keer is uitgevoerd op deze speler.</div></div>")
+        st = self.app.wifi.call("status")
+        if st.get("error"):
+            return f"<div class=card><h2>Wifi</h2><div class=help>{html.escape(st['error'])}</div></div>"
+        return (f"<div class=card><h2>Wifi</h2>{self.wifi_result(st)}<div>{html.escape(self.wifi_current(st))}</div>"
+                "<a class=button href=/wifi>Wifi wijzigen</a></div>")
+
+    @staticmethod
+    def wifi_current(st: dict) -> str:
+        cur = st.get("current")
+        if not cur:
+            return "Niet verbonden met wifi."
+        return f"Eigen hotspot {cur['ssid']} staat aan." if cur["hotspot"] else f"Verbonden met {cur['ssid']}."
+
+    @staticmethod
+    def wifi_result(st: dict) -> str:
+        last = st.get("last")
+        if not last or last["state"] == "ok":
+            return ""
+        if last["state"] == "busy":
+            return f"<p class=msg>De speler wisselt nu naar {html.escape(last['ssid'])}. Ververs deze pagina over een minuut.</p>"
+        return f"<p class='msg err'>Wisselen naar {html.escape(last['ssid'])} is niet gelukt. {html.escape(last['message'])}</p>"
+
+    def wifi_page(self, msg: str) -> None:
+        wifi = self.app.wifi
+        back = "<p><a href='/'>Terug naar de instelpagina</a></p>"
+        if not wifi.installed():
+            return self.redirect("/")
+        st = wifi.call("status")
+        if st.get("error"):
+            return self.send_page("Wifi wijzigen", f"<h1>Wifi wijzigen</h1><div class='card msg err'>{html.escape(st['error'])}</div>{back}")
+        found = wifi.call("scan")
+        saved = st["saved"]
+        known = {p["ssid"] for p in saved}
+        cur = st.get("current")
+        nets = ""
+        for n in found.get("networks", []):
+            if cur and n["ssid"] == cur["ssid"]:
+                continue
+            usable = n["security"] in ("psk", "sae", "open")
+            notes = [f"{n['strength']}%"]
+            if not usable:
+                notes.append("niet geschikt")
+            elif n["ssid"] in known:
+                notes.append("bewaard")
+            elif n["security"] == "open":
+                notes.append("zonder wachtwoord")
+            nets += (f"<label class=net><input type=radio name=ssid value='{html.escape(n['ssid'], quote=True)}'{'' if usable else ' disabled'}>"
+                     f"<span>{html.escape(n['ssid'])}</span><small>{', '.join(notes)}</small></label>")
+        scan_note = f"<p class='msg err'>{html.escape(found['error'])}</p>" if found.get("error") else ""
+        note = f"<p class=msg>{html.escape(msg)}</p>" if msg else ""
+        forget = "".join(
+            f"<form class=saved method=post action=/wifi/forget><span>{html.escape(p['ssid'])}</span>"
+            f"<input type=hidden name=uuid value='{html.escape(p['uuid'], quote=True)}'><button class=secondary type=submit>Vergeten</button></form>"
+            for p in saved if not (cur and p["uuid"] == cur["uuid"])
+        )
+        body = (
+            "<h1>Wifi wijzigen</h1>" + note + f"<div class=card>{self.wifi_result(st)}{html.escape(self.wifi_current(st))}</div>"
+            "<form class=card method=post action=/wifi><h2>Kies een netwerk</h2>" + scan_note + nets +
+            "<label class=net><input type=radio name=ssid value=''><span>Ander netwerk, naam zelf typen</span></label>"
+            "<label for=other>Naam van het andere netwerk</label><input id=other type=text name=other autocapitalize=none autocorrect=off autocomplete=off spellcheck=false>"
+            # Zichtbaar, want een tikfout in een lang wifi-wachtwoord is op een telefoon snel gemaakt.
+            "<label for=wpw>Wifi-wachtwoord</label><input id=wpw type=text name=password autocapitalize=none autocorrect=off autocomplete=off spellcheck=false>"
+            "<div class=help>Leeg laten bij een bewaard netwerk of een netwerk zonder wachtwoord.</div>"
+            "<label class=net><input type=checkbox name=keep value=1><span>Het huidige netwerk bewaren als reserve</span></label>"
+            "<label class=net><input type=checkbox name=force value=1><span>Ook wisselen als de server via het nieuwe netwerk niet bereikbaar is</span></label>"
+            "<button type=submit name=action value=connect>Nu wisselen</button> "
+            "<button class=secondary type=submit name=action value=save>Alleen bewaren voor later</button>"
+            "<div class=help>Lukt het wisselen niet, dan gaat de speler vanzelf terug naar het huidige netwerk. "
+            "<b>Alleen bewaren</b> is handig als de speler naar een andere plek gaat.</div></form>"
+            + (f"<div class=card><h2>Bewaarde netwerken</h2>{forget}</div>" if forget else "") + back
+        )
+        self.send_page("Wifi wijzigen", body)
+
+    def wifi_post(self, data: dict[str, str]) -> None:
+        wifi = self.app.wifi
+        ssid = data.get("ssid") or data.get("other", "").strip()
+        password = data.get("password", "")
+        if data.get("action") == "save":
+            res = wifi.call("save", {"ssid": ssid, "password": password})
+            text = res.get("error") or f"{ssid} is bewaard. De speler verbindt ermee zodra hij opstart op een plek met dit netwerk."
+            return self.redirect("/wifi?msg=" + urllib.parse.quote(text))
+        before = wifi.call("status").get("current")
+        res = wifi.call("connect", {
+            "ssid": ssid, "password": password, "keep_old": data.get("keep") == "1", "force": data.get("force") == "1",
+            "check_url": self.app.controls.status().get("server_url") or None,
+        })
+        if res.get("error"):
+            return self.redirect("/wifi?msg=" + urllib.parse.quote(res["error"]))
+        log.info("Wifi wisselen via de instelpagina")
+        port = "" if self.app.port == 80 else f":{self.app.port}"
+        address = html.escape(f"http://{socket.gethostname()}.local{port}")
+        old = f"het netwerk {before['ssid']}" if before and not before["hotspot"] else "zijn eigen hotspot"
+        # Geen redirect: de verbinding valt zo weg, dus alles wat je moet weten staat in dit antwoord.
+        self.send_page("Wifi wisselen", (
+            f"<h1>De speler wisselt naar {html.escape(ssid)}</h1><div class=card><p>Dit duurt hooguit een paar minuten. "
+            "Deze pagina valt intussen weg; de presentatie blijft spelen.</p>"
+            f"<p><b>Gelukt?</b> Dan vind je de speler op {html.escape(ssid)}. Verbind je telefoon met dat netwerk en open "
+            f"<a href='{address}'>{address}</a>. Werkt dat niet, dan staat het nieuwe adres in de beheeromgeving bij Spelers.</p>"
+            f"<p><b>Niet gelukt?</b> Dan komt de speler terug op {html.escape(old)}. Open daar deze pagina opnieuw; dan zie je waarom.</p></div>"
+            "<p><a href='/'>Naar de instelpagina</a></p>"
+        ))
 
     def do_POST(self):
         path = urllib.parse.urlsplit(self.path).path
@@ -310,6 +429,13 @@ class _Handler(BaseHTTPRequestHandler):
             log.info("Serveradres gewijzigd via de instelpagina: %s", url)
             done = "Opgeslagen. De tv toont zo een nieuwe koppelcode."
             return self.redirect("/?msg=" + urllib.parse.quote(done if not problem else f"{done} Let op: {problem}"))
+        if path in ("/wifi", "/wifi/forget") and not self.app.wifi.installed():
+            return self.redirect("/")
+        if path == "/wifi":
+            return self.wifi_post(data)
+        if path == "/wifi/forget":
+            res = self.app.wifi.call("forget", {"uuid": data.get("uuid", "")})
+            return self.redirect("/wifi?msg=" + urllib.parse.quote(res.get("error") or "Het netwerk is vergeten."))
         if path == "/repair":
             self.app.controls.request_repair()
             return self.redirect("/?msg=" + urllib.parse.quote("De koppeling is vergeten. De tv toont zo een nieuwe koppelcode."))

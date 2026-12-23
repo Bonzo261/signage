@@ -119,11 +119,32 @@ De code is 15 minuten geldig. Is hij verlopen, dan toont de tv vanzelf een nieuw
 
 ## Later: wifi of serveradres wijzigen
 
-**Wifi wijzigen of de Pi op een ander netwerk zetten.** Vindt de Pi geen bekend wifi-netwerk, dan start hij zijn
+### Wifi wijzigen
+
+1. Open de instelpagina van de speler (adressen hieronder) en log in met het
+   wachtwoord van de sticker.
+2. Klik op **Wifi wijzigen**, kies het netwerk en vul het wifi-wachtwoord in.
+3. Klik op **Nu wisselen**. De presentatie blijft spelen.
+
+Lukt het niet binnen een paar minuten, dan gaat de speler vanzelf terug naar het oude netwerk. Open de
+instelpagina opnieuw om te zien waarom. Lukt het wel, dan vergeet de speler het oude netwerk, tenzij je
+**Het huidige netwerk bewaren als reserve** aanvinkt.
+
+**Gaat de speler naar een andere plek?** Typ de naam en het wachtwoord van de wifi daar en klik op **Alleen
+bewaren voor later**. De speler verbindt ermee zodra je hem daar aanzet.
+
+Netwerken waar je met een gebruikersnaam op inlogt (zoals eduroam) kan de speler niet gebruiken.
+
+Staat er dat dit pas kan na het installatiecommando? Dan is de speler ingericht met een oudere versie. Voer
+het installatiecommando uit stap 4 één keer opnieuw uit; instellingen en koppeling blijven bewaard.
+
+**De oude wifi is al weg?** Vindt de Pi geen bekend wifi-netwerk, dan start hij zijn
 eigen hotspot **Signage-Setup-xxxx**. Verbind er met je telefoon mee (wachtwoord van de sticker). Er opent
 een pagina waar je een wifi-netwerk kiest. Een presentatie die al op de Pi staat, blijft intussen spelen.
 
-**Serveradres wijzigen of opnieuw koppelen.** Open de instelpagina van de speler en log in met het
+### Serveradres wijzigen of opnieuw koppelen
+
+Open de instelpagina van de speler en log in met het
 wachtwoord van de sticker:
 
 - via het gewone netwerk: `http://<adres-van-de-pi>:8080` (het adres staat op de tv bij de koppelcode, en

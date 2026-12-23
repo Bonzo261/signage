@@ -10,7 +10,7 @@ import { paths } from "./config.js";
  * versie anders is).
  */
 
-export const PACKAGE_FILES = ["install.sh", "rollback.sh", "mpv", "signage_player", "systemd"];
+export const PACKAGE_FILES = ["install.sh", "rollback.sh", "mpv", "signage_player", "systemd", "wifi"];
 /** Wat de speler zelf bijwerkt; hij berekent dezelfde versie over zijn eigen bestanden (agent.py). */
 export const UPDATABLE = ["mpv", "signage_player"];
 

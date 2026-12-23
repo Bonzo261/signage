@@ -21,6 +21,11 @@ maakt dan de server-image `:0.4.0` en `:0.4`, en zet bij een release de Android-
   link geldig is (1, 7 of 30 dagen of tot je hem intrekt) en of de kijker ook dia's ziet die uit staan.
   De kijker kan per dia een opmerking achterlaten; die staan bij de presentatie onder *Opmerkingen van
   kijkers*, met een teller bij de dia en een knop *Afgehandeld*. Links zijn in te trekken.
+- **Wifi wijzigen op de instelpagina van de Pi**: kies een netwerk uit de lijst of typ de naam van een verborgen
+  netwerk. Lukt verbinden niet, of is de server via het nieuwe netwerk niet bereikbaar, dan gaat de speler
+  terug naar het oude netwerk en staat op de instelpagina waarom. Een netwerk is ook alvast te bewaren voor
+  later, en bewaarde netwerken zijn te vergeten. **Let op:** voer op bestaande spelers het installatiecommando
+  één keer opnieuw uit; dit onderdeel komt niet mee met de automatische update.
 - Elke dia heeft in de lijst van de presentatie een knop **Verwijderen**, met een bevestiging ervoor.
   Voorheen kon dat alleen onder in de dia-editor. Bij het verwijderen gaan ook het filmpje voor de tv (als
   geen andere dia het gebruikt) en het voorbeeld weg; open opmerkingen van kijkers over die dia worden

@@ -54,6 +54,7 @@ describe("speler installeren vanaf de server", () => {
     expect(list).toContain("signage_player/agent.py");
     expect(list).toContain("signage_player/setup_web.py");
     expect(list).toContain("systemd/signage-player.service");
+    expect(list).toContain("wifi/dialoop-wifi");
     expect(list.some((f) => f.startsWith("tests"))).toBe(false);
     expect(list.some((f) => f.includes("__pycache__"))).toBe(false);
   });
