@@ -35,6 +35,7 @@ bijvoorbeeld `https://dialoop.nl/apk`. Typ dat adres op het apparaat zelf:
 - **Tablet of smart display** (zoals een Lenovo ThinkSmart of Smart Display met LineageOS): open de browser,
   typ het adres en open het gedownloade bestand. Sta *onbekende apps installeren* toe voor de browser als
   Android daarom vraagt.
+- **Lenovo Smart Clock, eerste versie**: die moet je eerst ombouwen, zie [smart-clock.md](smart-clock.md).
 - **Android TV of Google TV**: installeer uit de Play Store de app *Downloader* (van AFTVnews), typ het adres
   daarin en kies **Installeren**. Sta *onbekende apps* toe voor Downloader bij *Instellingen → Apparaatvoorkeuren
   → Beveiliging en beperkingen* (de naam verschilt per tv).
