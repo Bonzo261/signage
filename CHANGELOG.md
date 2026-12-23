@@ -14,6 +14,9 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
   wachtwoord te kiezen. De link werkt één keer en is 60 minuten geldig; daarna ben je op alle apparaten
   uitgelogd. Hiervoor zijn een mailserver (Platformbeheer > Instellingen) en `PUBLIC_URL` nodig;
   `docker-compose.yml` vult `PUBLIC_URL` nu zelf in vanuit `DOMAIN`.
+- **Pincode op de Android-speler**: het instellingenscherm van de app vraagt een pincode van vier cijfers. Je
+  vindt hem bij Spelers onder *Pincode van de instellingen* en kunt daar een nieuwe maken. Hiervoor moet zowel
+  de server als de app bijgewerkt zijn.
 
 ### Opgelost
 

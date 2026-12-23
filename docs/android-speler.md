@@ -80,6 +80,22 @@ adb shell am start -n nl.dialoop.speler/.PlayerActivity --es server https://sign
 scherm 3 seconden ingedrukt. Staat er een melding (zoals de koppelcode), dan is OK of één tik genoeg. De
 terugknop doet in de speler niets, zodat niemand hem per ongeluk wegdrukt.
 
+## Pincode op de instellingen
+
+Is de speler gekoppeld, dan vraagt de app een pincode van vier cijfers voordat de instellingen opengaan. Je
+vindt hem in de beheeromgeving bij **Spelers**, onder *Pincode van de instellingen*. Daar kun je ook een nieuwe
+maken, als de speler online is.
+
+- De pincode werkt ook zonder internet; de app onthoudt hem.
+- Na vijf verkeerde pogingen moet je een minuut wachten.
+- Het pincodescherm sluit na 30 seconden vanzelf, geopende instellingen na 5 minuten zonder aanraking.
+- Er is geen pincode zolang de speler niet gekoppeld is, of als de server nog geen pincodes kent.
+- Kom je er echt niet meer in (bijvoorbeeld omdat de server weg is), wis dan bij de Android-instellingen de
+  *opslag* van Dialoop. De app begint dan opnieuw, met een nieuwe koppelcode.
+
+De pincode beschermt alleen de instellingen van Dialoop zelf. Wie het apparaat in handen heeft, kan zonder
+kioskmodus nog steeds naar de Android-instellingen of andere apps. Gebruik daarvoor [kioskmodus](#3-kioskmodus-apparaten-bij-klanten).
+
 ## Automatisch starten
 
 Er zijn drie manieren. Bij **Instellingen → Automatisch starten** zie je wat er nu aan staat.
@@ -122,7 +138,7 @@ Krijg je de melding *Not allowed to set the device owner because there are alrea
 device*, verwijder dan eerst de accounts bij *Instellingen → Accounts*, of zet het apparaat terug naar de
 fabrieksinstellingen.
 
-**Kioskmodus uitzetten**: open de instellingen (MENU of OK lang indrukken) en kies **Kioskmodus uitzetten**.
+**Kioskmodus uitzetten**: open de instellingen (MENU of OK lang indrukken), typ de pincode en kies **Kioskmodus uitzetten**.
 Het apparaat is dan weer gewoon te gebruiken en de app kan worden verwijderd.
 
 ## Bijwerken
@@ -159,7 +175,7 @@ Dit kan helemaal op GitHub, ook op een telefoon:
 | Tv aan en uit | HDMI-CEC | Beeld zwart; na de slaaptijd van het apparaat gaat het scherm uit (Android TV: tv uit via CEC) |
 | Webpagina's | Alleen met `install.sh --web` (Pi 4/5, mini-pc) | Altijd, met de ingebouwde WebView |
 | Wifi instellen | Hotspot met instelpagina | In de Android-instellingen van het apparaat |
-| Instellingen | Instelpagina op poort 8080 | Op het apparaat zelf (MENU of OK lang indrukken) |
+| Instellingen | Instelpagina op poort 8080 | Op het apparaat zelf (MENU of OK lang indrukken), met pincode |
 | Updates | Vanzelf via de server | Nieuwe APK installeren (van `/apk` op de server) |
 | Apparaat herstarten op afstand | Ja | Alleen in kioskmodus |
 

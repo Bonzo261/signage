@@ -66,7 +66,9 @@ class Controller(private val context: Context) {
 
     /** Een Android-apparaat heeft (bijna) altijd een WebView; zonder WebView melden we alleen video. */
     val webCapable: Boolean = runCatching { WebSettings.getDefaultUserAgent(context); true }.getOrDefault(false)
-    private val capabilities = if (webCapable) "video,web" else "video"
+    private val capabilities = if (webCapable) "video,web,pin" else "video,pin"
+    /** Hier en niet in het scherm zelf, zodat opnieuw openen geen nieuwe pogingen geeft. */
+    val pinLock = PinLock()
 
     var manifest: Manifest? = store.loadManifest()
         private set
@@ -221,6 +223,8 @@ class Controller(private val context: Context) {
         if (api !== this.api) return // serveradres is intussen gewijzigd
         lastOk = System.currentTimeMillis()
         lastError = null
+        // Meteen, ook als het downloaden straks mislukt: de beheerder ziet deze pincode nu al bij Spelers.
+        store.settingsPin = if (m.active) m.settingsPin else null
 
         if (!m.active) {
             manifest = null

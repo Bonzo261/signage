@@ -21,6 +21,11 @@ class Store(context: Context) {
         get() = prefs.getString("player_id", null)
         set(value) = prefs.edit().putString("player_id", value).apply()
 
+    /** Pincode voor het instellingenscherm, van de server. Zonder pincode (niet gekoppeld, oudere server) is er geen slot. */
+    var settingsPin: String?
+        get() = prefs.getString("settings_pin", null)
+        set(value) = prefs.edit().putString("settings_pin", value).apply()
+
     /** Laatst uitgevoerde opdracht van de beheerder, zodat hij na een herstart niet nog eens gebeurt. */
     var lastCommand: String?
         get() = prefs.getString("last_command", null)
@@ -43,7 +48,7 @@ class Store(context: Context) {
     }
 
     fun forgetPairing() {
-        prefs.edit().remove("secret").remove("player_id").apply()
+        prefs.edit().remove("secret").remove("player_id").remove("settings_pin").apply()
         saveManifest(null)
     }
 }

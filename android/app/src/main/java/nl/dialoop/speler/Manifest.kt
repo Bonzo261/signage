@@ -36,6 +36,8 @@ data class Manifest(
     /** Stand van het apparaat: auto (standsensor), normaal of omgekeerd (liggend op z'n kop). */
     val rotation: String,
     val command: Command?,
+    /** Pincode voor het instellingenscherm; null bij een server die dat niet kent. */
+    val settingsPin: String?,
     val raw: String,
 ) {
     val active get() = state == "active"
@@ -87,6 +89,7 @@ data class Manifest(
                 screen = o.optString("screen").ifBlank { "liggend" },
                 rotation = o.optString("rotation").ifBlank { "auto" },
                 command = command,
+                settingsPin = o.optString("settingsPin").ifBlank { null },
                 raw = text,
             )
         }

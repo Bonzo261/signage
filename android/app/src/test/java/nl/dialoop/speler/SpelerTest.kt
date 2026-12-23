@@ -125,3 +125,34 @@ class ManifestTest {
         assertNull(m.command)
     }
 }
+
+class PinLockTest {
+    @Test
+    fun naVijfFoutePogingenEenMinuutDicht() {
+        val lock = PinLock()
+        repeat(PinLock.MAX_FAILURES - 1) { assertFalse(lock.check("4827", "0000", 1_000)) }
+        assertEquals(0, lock.blockedFor(1_000))
+        assertFalse(lock.check("4827", "0000", 1_000))
+        assertEquals(PinLock.BLOCK_MS, lock.blockedFor(1_000))
+        // Ook de goede pincode gaat er dan even niet in.
+        assertFalse(lock.check("4827", "4827", 2_000))
+        assertTrue(lock.check("4827", "4827", 1_000 + PinLock.BLOCK_MS))
+    }
+
+    @Test
+    fun goedePincodeZetDeTellerTerug() {
+        val lock = PinLock()
+        repeat(PinLock.MAX_FAILURES - 1) { lock.check("4827", "0000", 0) }
+        assertTrue(lock.check("4827", "4827", 0))
+        assertFalse(lock.check("4827", "0000", 0))
+        assertEquals(0, lock.blockedFor(0))
+    }
+}
+
+class ManifestPinTest {
+    @Test
+    fun pincodeUitHetManifest() {
+        assertEquals("0427", Manifest.parse("""{"state":"active","settingsPin":"0427"}""").settingsPin)
+        assertNull(Manifest.parse("""{"state":"active"}""").settingsPin)
+    }
+}

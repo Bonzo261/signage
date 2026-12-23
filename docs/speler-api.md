@@ -20,8 +20,8 @@ GET /api/player/manifest
 X-Player-Capabilities: video,web
 ```
 
-Met `X-Player-Capabilities` meldt de speler wat hij kan: `video` (elke speler) en `web` (live
-webpagina's). Zonder deze kop gaat de server uit van alleen `video`. Stuur de kop bij elk verzoek.
+Met `X-Player-Capabilities` meldt de speler wat hij kan: `video` (elke speler), `web` (live
+webpagina's) en `pin` (pincode op zijn eigen instellingenscherm). Zonder deze kop gaat de server uit van alleen `video`. Stuur de kop bij elk verzoek.
 
 Nog niet gekoppeld:
 
@@ -49,6 +49,7 @@ Gekoppeld:
   "schedule": {"on": "07:00", "off": "21:30", "days": [1, 2, 3, 4, 5, 6, 7]},
   "screen": "liggend",
   "rotation": "auto",
+  "settingsPin": "4827",
   "command": null,
   "agent": {"version": "…", "sha256": "…", "url": "/install/player.tar.gz"}
 }
@@ -75,6 +76,10 @@ Gekoppeld:
 - `rotation`: stand van het apparaat, in te stellen per speler bij Spelers: `auto` (liggend, de goede kant
   boven volgens de standsensor), `normaal` (vast liggend) of `omgekeerd` (liggend, 180° gedraaid). Alleen de
   Android-speler doet hier iets mee; een speler die het veld niet kent, laat het beeld zoals het is.
+- `settingsPin` (alleen bij een speler met `pin`): vier cijfers die de speler vraagt voordat hij zijn
+  instellingen opent. De server maakt de pincode na het koppelen; de beheerder ziet hem bij Spelers en kan een
+  nieuwe maken. Bewaar hem voor als er geen internet is, en vergeet hem bij `pending` of `401`. Ontbreekt het
+  veld, vraag dan niets. Een nieuwe pincode verandert `version` niet.
 - `web` (alleen bij een speler die webpagina's kan tonen): toon deze pagina live over het hele scherm
   zolang deze clip speelt, met `zoom` als schaal (1 = 100%). De clip zelf is een momentopname van de
   pagina; speel hem gewoon af, dan bepaalt hij hoe lang de pagina blijft staan en is er iets te zien

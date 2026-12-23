@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rooktest van de Android-speler in een emulator: koppelen, clips downloaden, afspelen, live webpagina,
-# status melden en een schermafbeelding op afstand. Draait in .github/workflows/android.yml.
+# status melden, een schermafbeelding op afstand en de pincode op de instellingen. Draait in .github/workflows/android.yml.
 # Gebruik: rooktest.sh <apk> <werkmap>
 set -euo pipefail
 APK="$1"
@@ -35,6 +35,25 @@ for i in $(seq 1 48); do
 done
 shot 3-einde
 
+# Instellingen openen (MENU): eerst de pincode, een verkeerde wordt geweigerd, met de goede (4827) gaan ze open.
+fail=0
+screen_has() {
+  adb shell uiautomator dump /sdcard/scherm.xml > /dev/null 2>&1 || true
+  adb shell cat /sdcard/scherm.xml 2>/dev/null | grep -q "$1"
+}
+adb shell input keyevent 82
+sleep 3
+shot 4-pincode
+if screen_has "Opslaan en koppelen"; then echo "FOUT: instellingen open zonder pincode"; fail=1; fi
+adb shell input keyevent 7 7 7 7
+sleep 1
+shot 5-verkeerde-pincode
+screen_has "Verkeerde pincode" || { echo "FOUT: verkeerde pincode niet geweigerd"; fail=1; }
+adb shell input keyevent 11 15 9 14
+sleep 1
+shot 6-instellingen
+screen_has "Opslaan en koppelen" || { echo "FOUT: instellingen niet open met de goede pincode"; fail=1; }
+
 echo "::group::Logcat (Dialoop)"
 adb logcat -d -s Dialoop:V AndroidRuntime:E ExoPlayerImplInternal:E MediaCodecVideoRenderer:E | tail -200 || true
 echo "::endgroup::"
@@ -42,7 +61,6 @@ echo "::group::Nepserver"
 cat "$OUT/server.log"
 echo "::endgroup::"
 
-fail=0
 grep -q "caps=video,web" "$OUT/requests.log" || { echo "FOUT: speler meldt geen video,web"; fail=1; }
 grep -q '"clipSha": "[0-9a-f]' "$OUT/status.jsonl" 2>/dev/null || { echo "FOUT: speler meldt geen spelende clip"; fail=1; }
 grep -q '"commandDone": {"id": "shot1", "ok": true' "$OUT/status.jsonl" 2>/dev/null || { echo "FOUT: schermafbeelding niet gemeld als gelukt"; fail=1; }

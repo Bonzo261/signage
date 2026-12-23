@@ -93,6 +93,7 @@ def handler(state: State):
                     "clock": {"enabled": True, "position": "footer"},
                     "schedule": None,
                     "screen": "liggend",
+                    "settingsPin": "4827",
                     "command": {"id": "shot1", "type": "screenshot"} if state.playing_seen else None,
                     "agent": {"version": "x", "sha256": "x", "url": "/install/player.tar.gz"},
                 }

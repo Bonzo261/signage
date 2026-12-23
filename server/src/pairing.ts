@@ -10,6 +10,11 @@ export function generatePairingCode(length = 6): string {
   return code;
 }
 
+/** Pincode voor het instellingenscherm van een speler: vier cijfers, want je typt hem met een afstandsbediening. */
+export function generateSettingsPin(): string {
+  return String(crypto.randomInt(10_000)).padStart(4, "0");
+}
+
 /** Maakt invoer van de beheerder gelijk aan het formaat op de tv (hoofdletters, zonder spaties of streepjes). */
 export function normalizePairingCode(input: string): string {
   return input.toUpperCase().replace(/[^A-Z0-9]/g, "");

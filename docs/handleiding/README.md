@@ -548,6 +548,10 @@ app na het aanzetten vanzelf start: als startscherm (tablets), met *weergeven ov
 en Google TV) of in kioskmodus (apparaten bij klanten, ingesteld door je leverancier). Een nieuwe versie
 installeer je gewoon over de oude heen, weer via `/apk`; de koppeling blijft staan.
 
+Is de speler gekoppeld, dan vraagt de app eerst een **pincode** van vier cijfers. Je vindt hem bij **Spelers**,
+onder *Pincode van de instellingen*. Daar maak je ook een nieuwe, als de speler online is. De pincode werkt ook
+als het apparaat geen internet heeft.
+
 Hang je een tablet of tv staand op, kies dan bij de presentatie een [staand scherm](#een-staand-scherm),
 net als bij een Pi.
 
@@ -968,4 +972,5 @@ De spelers hoeven niet opnieuw gekoppeld te worden als de server hetzelfde adres
 | De weerdia toont *Plaats niet gevonden* | Vul een plaatsnaam in Nederland in, of coördinaten zoals `51.68, 5.13`. |
 | Op een staande tv staat alles op z'n kop | Kies bij de presentatie, onder **Scherm**, de andere draairichting. |
 | De Android-speler start niet vanzelf na het aanzetten | Open de instellingen van de app (MENU, of OK lang indrukken) en kies bij **Automatisch starten** een manier. |
+| De Android-speler vraagt een pincode | Kijk bij **Spelers**, onder *Pincode van de instellingen* van die speler. Na vijf verkeerde pogingen moet je een minuut wachten. |
 | Wat staat er nu echt op de tv? | Klik bij **Spelers** op **Op afstand** en dan op **Schermafbeelding maken**. |

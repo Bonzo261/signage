@@ -7,7 +7,7 @@ import { SESSION_COOKIE, createSession, deleteSession, getSessionUser, isPlatfor
 import { config } from "../config.js";
 import type { Db } from "../db.js";
 import { createOrganization } from "../orgs.js";
-import { normalizePairingCode } from "../pairing.js";
+import { generateSettingsPin, normalizePairingCode } from "../pairing.js";
 import { todayIn } from "../playlist.js";
 import { MAX_VIDEO_BYTES, storeUpload } from "../media.js";
 import { clipPath, mediaPath, previewPath, screenshotPath } from "../storage.js";
@@ -1136,6 +1136,17 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         <div class="help">Heeft de speler geen wifi, dan start een Raspberry Pi zelf het netwerk <strong>Signage-Setup-…</strong>. Verbind daarmee met dit wachtwoord en kies het nieuwe wifi-netwerk op de pagina die opent.
           De instelpagina van de speler staat dan op <strong>http://10.41.0.1:${pl.status?.setupPort || 8080}</strong>, met hetzelfde wachtwoord.</div></details>`
         : "";
+    // Pincode van het instellingenscherm (Android-speler). Pas zichtbaar na openklappen.
+    const settingsPin = (pl: Record<string, any>) =>
+      pl.settings_pin && (pl.capabilities ?? []).includes("pin")
+        ? html`<details class="opts"><summary>Pincode van de instellingen</summary>
+        <p>Pincode: <code style="font-size:18px;font-weight:700;letter-spacing:3px;user-select:all">${pl.settings_pin}</code></p>
+        <div class="help">Het apparaat vraagt deze pincode als iemand de instellingen van de speler opent.
+          ${pl.online ? "Na een nieuwe pincode vraagt het apparaat die binnen een halve minuut." : "Een nieuwe pincode maken kan als de speler weer online is; tot dan geldt deze."}</div>
+        ${pl.online
+          ? html`<p><button class="secondary" type="submit" formaction="/players/${pl.id}/pin" formnovalidate onclick="return confirm('Nieuwe pincode maken? De oude werkt dan niet meer.')">Nieuwe pincode</button></p>`
+          : ""}</details>`
+        : "";
     // Opdrachten op afstand en de laatste schermafbeelding van een speler.
     const remote = (pl: Record<string, any>) => {
       const res = pl.command_result as { type: PlayerCommand; ok: boolean; message: string | null; at: string } | null;
@@ -1169,6 +1180,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
           ${playerStatus(pl)}
           ${webLine(pl)}
           ${hotspot(pl)}
+          ${settingsPin(pl)}
           ${remote(pl)}
           <div class="row"><div class="grow"><label>Naam</label><input type="text" name="name" value="${pl.name}" required></div>
             <div class="grow"><label>Presentatie</label><select name="presentation_id">${presOptions(pl.presentation_id)}</select></div></div>
@@ -1236,6 +1248,21 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const { rows } = await db.query("UPDATE players SET command = $3 WHERE id = $1 AND org_id = $2 RETURNING name", [req.params.id, req.user!.orgId, command]);
     if (!rows[0]) return reply.code(404).send("Niet gevonden");
     return go(reply, "/players", `${COMMAND_LABELS[type].button}: ${rows[0].name} doet dit binnen een halve minuut.`);
+  });
+
+  app.post<{ Params: { id: string } }>("/players/:id/pin", async (req, reply) => {
+    if (!uuid.safeParse(req.params.id).success) return reply.code(404).send("Niet gevonden");
+    const { rows } = await db.query(
+      "SELECT settings_pin, (last_seen_at > now() - interval '2 minutes') AS online FROM players WHERE id = $1 AND org_id = $2",
+      [req.params.id, req.user!.orgId],
+    );
+    if (!rows[0]) return reply.code(404).send("Niet gevonden");
+    // Offline kent het apparaat alleen de oude pincode; die moet dan hier op te zoeken blijven.
+    if (!rows[0].settings_pin || !rows[0].online) return go(reply, "/players", "Een nieuwe pincode maken kan alleen als de speler online is.");
+    let pin = generateSettingsPin();
+    while (pin === rows[0].settings_pin) pin = generateSettingsPin();
+    await db.query("UPDATE players SET settings_pin = $3 WHERE id = $1 AND org_id = $2", [req.params.id, req.user!.orgId, pin]);
+    return go(reply, "/players", "Nieuwe pincode gemaakt. Het apparaat vraagt hem binnen een halve minuut.");
   });
 
   app.get<{ Params: { id: string } }>("/players/:id/screenshot.jpg", async (req, reply) => {
