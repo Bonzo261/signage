@@ -57,26 +57,33 @@ export async function measureSlide(template: string, fields: SlideFields, images
 }
 
 /**
- * Klein scherm: kiest het kleinste vlak (dus de grootste letters) waar de inhoud op past. Geeft `brand` met
- * die maat terug. Een vrije dia en een scherm in vakken hebben een vaste indeling en houden de gewone maat.
+ * Klein scherm: kiest van de vlakken waar de inhoud op past dat met de grootste letters. Meestal is dat het
+ * kleinste; een volle menukaart of agenda past de letters zelf aan en heeft soms meer aan een groter vlak,
+ * omdat de kop dan minder ruimte inneemt. Geeft `brand` met die maat terug.
+ * Een vrije dia en een scherm in vakken hebben een vaste indeling en houden de gewone maat.
  */
 export async function fitSmall(template: string, fields: SlideFields, images: ResolvedImages, brand: Brand, data?: LiveData, fontFiles?: SatoriFont[]): Promise<Brand> {
   const def = getTemplate(template);
   if (!brand.small || template === "vrij" || def.ticker) return brand;
+  let best: { small: number; letter: number } | null = null;
   for (const small of SMALL_WIDTHS) {
     const { w, h: hgt } = canvas({ small });
     let fits = true;
+    // De kleinste letter op de dia, als deel van de breedte.
+    let letter = 1;
     await satori(def.build(fields, images, { ...brand, small }, data) as unknown as Parameters<typeof satori>[0], {
       width: w,
       height: hgt,
       fonts: fontFiles ?? (await builtinFont("inter")),
       onNodeDetected: (n) => {
         if (n.key === TOO_MUCH || n.top + n.height > hgt + 2 || n.left + n.width > w + 2 || n.top < -2 || n.left < -2) fits = false;
+        const size = Number((n.props.style as { fontSize?: number } | undefined)?.fontSize);
+        if (size) letter = Math.min(letter, size / w);
       },
     });
-    if (fits) return { ...brand, small };
+    if (fits && (!best || letter > best.letter * 1.02)) best = { small, letter };
   }
-  return { ...brand, small: SMALL_WIDTHS.at(-1) };
+  return { ...brand, small: best?.small ?? SMALL_WIDTHS.at(-1) };
 }
 
 /** Hoogte die een onderdeel nodig heeft als het `width` pixels breed is. */

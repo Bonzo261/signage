@@ -545,7 +545,8 @@ eigen presentatie.
 ![Een staande dia in de editor](img/staand-scherm.png)
 
 Voor een schermpje van 4 tot 5 inch, zoals een Lenovo Smart Clock, kies je **Klein scherm**. De letters worden dan
-groter en de clips kleiner. Houd de teksten kort: past het niet, dan maakt Dialoop de letters weer kleiner. Het weer
+groter en de clips kleiner. Houd de teksten kort: past het niet, dan maakt Dialoop de letters weer kleiner,
+tot zo groot als op een tv. Zet daarom ook niet te veel producten op één menudia. Het weer
 toont drie dagen of vier uren, de agenda vier afspraken en het nieuws hoogstens vier berichten. Een dia die je zelf
 hebt ingedeeld houdt zijn indeling.
 
