@@ -76,8 +76,8 @@ export function expandDays(r: Row): PlaylistRow[] {
 /** Kan een speler met deze mogelijkheden de dia tonen, en hoe? */
 export function webMode(s: Pick<PlaylistRow, "web" | "clip_placeholder">, capabilities: string[], orientation: string): "live" | "clip" | "overslaan" {
   if (!s.web) return "clip";
-  // Live alleen liggend: een staand scherm krijgt de (gedraaide) momentopname.
-  if (capabilities.includes("web") && orientation === "liggend" && /^https?:\/\//i.test(s.web.url)) return "live";
+  // Live niet op een staand scherm: dat krijgt de (gedraaide) momentopname.
+  if (capabilities.includes("web") && !orientation.startsWith("staand") && /^https?:\/\//i.test(s.web.url)) return "live";
   return s.web.withoutBrowser === "overslaan" || s.clip_placeholder ? "overslaan" : "clip";
 }
 

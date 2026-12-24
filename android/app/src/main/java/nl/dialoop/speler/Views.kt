@@ -43,6 +43,9 @@ private val PORTRAIT_CENTER = mapOf(
 /** Hoogte van de balk onderin (server/src/templates.ts, FOOTER_H); een klok in een hoek onderin staat erboven. */
 private const val BAR_H = 120f
 
+/** Klein scherm: zoveel groter staat alles op de dia (server/src/templates.ts, SMALL_WIDTHS). */
+private const val SMALL = 1.5f
+
 fun clockSpec(position: String, screen: String, inBar: Boolean): ClockSpec {
     if (screen == "staand-rechtsom" || screen == "staand-linksom") {
         val footer = position == "footer" && inBar
@@ -56,12 +59,14 @@ fun clockSpec(position: String, screen: String, inBar: Boolean): ClockSpec {
             ClockSpec(1920f - py, px, 90f, 0, 0, size, !footer)
         }
     }
-    if (position == "footer" && inBar) return ClockSpec(960f, 1020f, 0f, 0, 0, 56f, false)
+    val k = if (screen == "klein") SMALL else 1f
+    if (position == "footer" && inBar) return ClockSpec(960f, 1080f - 60f * k, 0f, 0, 0, 56f * k, false)
+    val bottom = 1080f - (32f + (if (inBar) BAR_H else 0f)) * k
     return when (position) {
-        "top-left" -> ClockSpec(40f, 32f, 0f, -1, -1, 64f, true)
-        "top-right" -> ClockSpec(1880f, 32f, 0f, 1, -1, 64f, true)
-        "bottom-left" -> ClockSpec(40f, 1048f - (if (inBar) BAR_H else 0f), 0f, -1, 1, 64f, true)
-        else -> ClockSpec(1880f, 1048f - (if (inBar) BAR_H else 0f), 0f, 1, 1, 64f, true)
+        "top-left" -> ClockSpec(40f * k, 32f * k, 0f, -1, -1, 64f * k, true)
+        "top-right" -> ClockSpec(1920f - 40f * k, 32f * k, 0f, 1, -1, 64f * k, true)
+        "bottom-left" -> ClockSpec(40f * k, bottom, 0f, -1, 1, 64f * k, true)
+        else -> ClockSpec(1920f - 40f * k, bottom, 0f, 1, 1, 64f * k, true)
     }
 }
 

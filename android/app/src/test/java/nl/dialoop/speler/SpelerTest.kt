@@ -63,6 +63,19 @@ class ClockSpecTest {
     }
 
     @Test
+    fun kleinSchermAnderhalfKeerZoGroot() {
+        val bar = clockSpec("footer", "klein", inBar = true)
+        assertEquals(960f, bar.x)
+        assertEquals(990f, bar.y)
+        assertEquals(84f, bar.size)
+        val corner = clockSpec("bottom-right", "klein", inBar = true)
+        assertEquals(1860f, corner.x)
+        assertEquals(1080f - 48f - 180f, corner.y)
+        assertEquals(96f, corner.size)
+        assertEquals(60f, clockSpec("top-left", "klein", inBar = false).x)
+    }
+
+    @Test
     fun hoekOnderinStaatBovenDeBalk() {
         assertEquals(1048f - 120f, clockSpec("bottom-left", "liggend", inBar = true).y)
         assertEquals(1048f, clockSpec("bottom-left", "liggend", inBar = false).y)

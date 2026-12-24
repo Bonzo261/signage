@@ -16,6 +16,7 @@ import { importPptx } from "../pptx-import.js";
 import { PptxError } from "../pptx-package.js";
 import { deckName } from "../pptx.js";
 import { CLOCK_POSITIONS, TRANSITIONS } from "../presentation-playlist.js";
+import { ORIENTATIONS } from "../worker.js";
 import { go, uuid } from "./common.js";
 
 /**
@@ -38,8 +39,8 @@ export const exportSchema = z.object({
   presentation: z.object({
     name: z.string().trim().min(1).max(100),
     default_duration_s: z.number().int().min(3).max(600),
-    // Liggend of staand scherm; ontbreekt in oudere bestanden.
-    orientation: z.enum(["liggend", "staand-rechtsom", "staand-linksom"]).default("liggend"),
+    // Liggend, staand of klein scherm; ontbreekt in oudere bestanden.
+    orientation: z.enum(ORIENTATIONS).default("liggend"),
     // Klok op de dia's; ontbreekt in oudere bestanden (dan uit).
     clock_enabled: z.boolean().default(false),
     clock_position: z.enum(CLOCK_POSITIONS.map(([v]) => v) as [string, ...string[]]).default("footer"),

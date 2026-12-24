@@ -82,7 +82,7 @@ describe("indeling van de vakken", () => {
     const area = (b: { w: number; h: number } | null) => (b ? b.w * b.h : 0);
     for (const portrait of [false, true])
       for (const f of [{}, { ticker: "Hallo" }, { ticker: "Hallo", side_place: "links" }]) {
-        const { main, side, ticker } = zoneBoxes(f as Record<string, string>, portrait);
+        const { main, side, ticker } = zoneBoxes(f as Record<string, string>, { portrait });
         expect(area(main) + area(side) + area(ticker)).toBe(1920 * 1080);
         expect(ticker !== null).toBe("ticker" in f);
         for (const v of [main.x, main.y, main.w, main.h]) expect(v % 2).toBe(0);

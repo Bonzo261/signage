@@ -18,6 +18,7 @@ import { storeUpload } from "./media.js";
 import { mediaPath } from "./storage.js";
 import { CLOCK_POSITIONS, TRANSITIONS } from "./presentation-playlist.js";
 import { templates } from "./templates.js";
+import { ORIENTATIONS } from "./worker.js";
 
 export const ORG_BACKUP_FORMAT = "dialoop-organisatie";
 
@@ -130,7 +131,7 @@ const manifestSchema = z.object({
       z.object({
         name: z.string().trim().min(1).max(100),
         default_duration_s: z.number().int().min(3).max(600),
-        orientation: z.enum(["liggend", "staand-rechtsom", "staand-linksom"]),
+        orientation: z.enum(ORIENTATIONS),
         // Klok; ontbreekt in oudere backups (dan uit).
         clock_enabled: z.boolean().default(false),
         clock_position: z.enum(CLOCK_POSITIONS.map(([v]) => v) as [string, ...string[]]).default("footer"),

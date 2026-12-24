@@ -9,8 +9,9 @@ import { config } from "../src/config.js";
 import type { Db } from "../src/db.js";
 import { sentMail } from "../src/mail.js";
 import { checkPlayers, tvShouldBeOn } from "../src/monitor.js";
-import { probeVideo } from "../src/render.js";
+import { fitSmall, probeVideo } from "../src/render.js";
 import { clipPath, previewPath } from "../src/storage.js";
+import { SMALL_WIDTHS, templates, type LiveData } from "../src/templates.js";
 import { beaufort, summarize, weatherKind } from "../src/weather.js";
 import { queueFeedRefresh, renderNext } from "../src/worker.js";
 import { multipart, post, setupTestApp, signup } from "./helpers.js";
@@ -112,6 +113,54 @@ describe("staand scherm", () => {
     const exp = (await app.inject({ method: "GET", url: `/presentations/${pres_id}/export.json`, headers: { cookie } })).json();
     expect(exp.presentation.orientation).toBe("staand-rechtsom");
     expect(exp.brand.fonts).toEqual({ heading: "inter", body: "inter" });
+  });
+});
+
+describe("klein scherm", () => {
+  it("maakt kleine clips met grotere letters, en kleinere letters als er veel tekst is", async () => {
+    const cookie = await signup(app, "Klein", "klein@test.nl");
+    const { org_id, pres_id } = await orgOf("Klein");
+    const { rows: slides } = await db.query("SELECT id FROM slides WHERE presentation_id = $1 ORDER BY position", [pres_id]);
+    const save = (i: number, body: string) => post(app, cookie, `/slides/${slides[i].id}`, { label: "Dia", f_title: "Betalen", f_body: body, enabled: "1", duration_s: "3" });
+    await save(0, "Tekst");
+    await save(1, Array.from({ length: 8 }, () => "Dit is een regel met behoorlijk wat tekst voor een klein scherm.").join("\n"));
+    await post(app, cookie, `/presentations/${pres_id}`, { name: "Presentatie", default_duration_s: "10", orientation: "klein" });
+    while (await renderNext(db, org_id));
+
+    expect(pngSize(fs.readFileSync(previewPath(slides[0].id)))).toEqual([1280, 720]);
+    expect(pngSize(fs.readFileSync(previewPath(slides[1].id)))[0]).toBeGreaterThan(1280);
+    for (const s of slides.slice(0, 2)) {
+      const { clip_sha } = (await db.query("SELECT clip_sha FROM slides WHERE id = $1", [s.id])).rows[0];
+      const info = await probeVideo(clipPath(clip_sha));
+      expect([info!.width, info!.height]).toEqual([800, 450]);
+    }
+
+    const m = await (await pairPlayer(cookie, pres_id)).manifest();
+    expect(m.screen).toBe("klein");
+    expect((await app.inject({ method: "GET", url: `/presentations/${pres_id}/export.json`, headers: { cookie } })).json().presentation.orientation).toBe("klein");
+  });
+
+  const small = (template: string, fields: Record<string, string>, data?: LiveData) =>
+    fitSmall(template, fields, {}, { orgName: "Test", primary: "#0b5fa5", accent: "#f5b301", logo: null, small: SMALL_WIDTHS[0] }, data);
+
+  it("kiest het kleinste vlak waar de inhoud op past", async () => {
+    expect((await small("mededeling", { headline: "Welkom" })).small).toBe(1280);
+    expect((await small("info", { title: "Titel", body: "Veel tekst op deze dia. ".repeat(40) })).small).toBeGreaterThan(1280);
+    // Een vrije dia heeft een vaste indeling.
+    expect((await small("vrij", {})).small).toBe(1280);
+  });
+
+  it("een volle menukaart krijgt eerst kleinere letters voordat er producten afvallen", async () => {
+    const items = Array.from({ length: 24 }, (_, i) => ({ name: `Broodje ${i}`, description: "Met sla", prices: [450], badge: "", soldOut: false }));
+    expect((await small("menu", { title: "Lunch" }, { menu: { categories: [{ name: "Lunch", note: "", priceLabels: [], items }] } })).small).toBeGreaterThan(1280);
+  });
+
+  it("agenda: hoogstens vier afspraken, de rest wordt geteld", () => {
+    const items = Array.from({ length: 6 }, (_, i) => ({ time: `1${i}:00`, title: `Les ${i}`, location: "" }));
+    const el = JSON.stringify(templates.agenda!.build({}, {}, { orgName: "Test", primary: "#0b5fa5", accent: "#f5b301", logo: null, small: 1280 }, { agenda: { days: [{ label: "Vandaag", items }], more: 1 } }));
+    expect(el).toContain("Les 3");
+    expect(el).not.toContain("Les 4");
+    expect(el).toContain("En nog 3 afspraken");
   });
 });
 

@@ -96,20 +96,14 @@ erin: de speler hoort vanzelf terug te komen.
 
 ## Wat je kunt verwachten
 
-- Het scherm is 4 inch, 800×480. Een dia van 1920×1080 wordt 2,4 keer verkleind, met een smal zwart randje boven en
-  onder. Gebruik dia's met weinig, grote tekst.
+- Het scherm is 4 inch, 800×480. Maak voor de klok een eigen presentatie en kies bij **Instellingen**, **Scherm**,
+  *Klein scherm van 4 tot 5 inch*: de server maakt dan grotere letters en kleine clips. Boven en onder blijft een smal
+  zwart randje.
 - De klok heeft een hardwaredecoder voor H.264 tot 1920×1088, dus de clips van de server passen. Hoe soepel het loopt,
   moet de test uitwijzen.
 - Live webpagina's draaien op een oude WebView (Chromium 87) met 1 GB geheugen; zware pagina's zijn waarschijnlijk traag.
 
-## Waarom niet met Alpine Linux?
+## Liever met Alpine Linux?
 
-[kortregt/lenovo-smart-clock-linux](https://github.com/kortregt/lenovo-smart-clock-linux) zet Alpine Linux op dezelfde
-klok, maar de Linux-speler van Dialoop past daar niet op:
-
-- `player/install.sh` gebruikt `apt` en systemd; Alpine heeft geen van beide.
-- De speler tekent met mpv via DRM. De klok heeft onder Alpine alleen `/dev/fb0`, gedraaid, en het beeld ververst pas
-  na een extra opdracht per frame.
-- Videodecodering door de hardware wordt in dat project niet genoemd. De clips zouden dan op de processor draaien.
-
-Het zou dus een aparte speler worden. Beide routes openen de klok op dezelfde manier, dus later overstappen kan nog.
+Dat kan ook, met [een eigen speler voor Alpine](smart-clock-linux.md). Je moet daarvoor zelf een kernel en systeem
+bouwen, dus de Android-app is de makkelijkste weg. Beide routes openen de klok op dezelfde manier.

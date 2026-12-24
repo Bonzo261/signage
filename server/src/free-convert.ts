@@ -2,7 +2,7 @@
  * "Zelf indelen": maakt van een gewone dia de velden van een vrije dia (zie free.ts), met alle
  * onderdelen op de plek waar ze op die dia al stonden.
  */
-import { freeItem, itemsFor, type FreeItem } from "./free.js";
+import { freeCanvas, freeItem, itemsFor, type FreeItem } from "./free.js";
 import { measureSlide, type PlacedNode } from "./render.js";
 import type { SatoriFont } from "./fonts.js";
 import { STYLE_FIELDS, canvas, getTemplate, pick, type Brand, type ResolvedImages, type SlideFields } from "./templates.js";
@@ -20,9 +20,11 @@ export async function toFree(template: string, own: SlideFields, fields: SlideFi
   const def = getTemplate(template);
   const portrait = !!brand.portrait;
   const { w: W, h: H } = canvas(brand);
+  // De indeling van een vrije dia staat altijd in tv-maten; op een klein scherm is de dia op een kleiner vlak opgemaakt.
+  const k = freeCanvas(portrait).w / W;
   const items: FreeItem[] = [];
   const out: SlideFields = {};
-  const add = (i: Parameters<typeof freeItem>[0]) => items.push(freeItem(i));
+  const add = (i: Parameters<typeof freeItem>[0]) => items.push(freeItem(k === 1 ? i : { ...i, x: i.x! * k, y: i.y! * k, w: i.w! * k, h: i.h! * k, ...(i.size ? { size: Math.round(i.size * k) } : {}) }));
 
   if (template === "foto") {
     // Een foto over het hele scherm heeft geen achtergrond, streep of balk.

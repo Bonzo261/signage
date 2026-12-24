@@ -23,7 +23,7 @@ nodig, behalve bij het [installeren van een speler](#een-speler-aansluiten).
 12. [Aftellen, QR-code en pdf](#aftellen-qr-code-en-pdf)
 13. [Instagram en Canva](#instagram-en-canva)
 14. [Menukaart voor horeca](#menukaart-voor-horeca)
-15. [Een staand scherm](#een-staand-scherm)
+15. [Een staand of klein scherm](#een-staand-of-klein-scherm)
 16. [Spoedmelding](#spoedmelding)
 17. [Delen voor review](#delen-voor-review)
 18. [Een speler aansluiten](#een-speler-aansluiten)
@@ -514,7 +514,7 @@ Voeg bij een presentatie een dia van de soort **Menukaart** toe. Kies welke **ca
 komen; niets aangevinkt is de hele menukaart. Dialoop verdeelt de producten zelf over één tot drie kolommen
 met de tekst zo groot mogelijk. Je kunt ook een titel, een foto (liggend rechts, staand bovenaan) en het
 aantal kolommen kiezen, en of uitverkochte producten doorgestreept of helemaal niet getoond worden. Kleuren
-en lettertypen komen uit je huisstijl. Een menudia werkt ook op een [staand scherm](#een-staand-scherm).
+en lettertypen komen uit je huisstijl. Een menudia werkt ook op een [staand scherm](#een-staand-of-klein-scherm).
 
 ![Een menudia in de editor](img/dia-menukaart-editor.png)
 
@@ -531,7 +531,7 @@ Tips:
 - **Kassasysteem**: een kassa kan via de [API](#koppelingen-met-andere-systemen) zelf een product op
   uitverkocht zetten of een prijs aanpassen.
 
-## Een staand scherm
+## Een staand of klein scherm
 
 Hangt een tv staand (portrait), bijvoorbeeld naast een deur? Open de presentatie voor die tv en kies onderaan
 bij **Instellingen**, **Scherm**, aan welke kant de tv gedraaid is: *rechtsom* of *linksom*. Kijk
@@ -543,6 +543,12 @@ elkaar. De speler hoeft niets in te stellen, ook de klok draait mee. Zet dia's v
 eigen presentatie.
 
 ![Een staande dia in de editor](img/staand-scherm.png)
+
+Voor een schermpje van 4 tot 5 inch, zoals een Lenovo Smart Clock, kies je **Klein scherm**. De letters worden dan
+groter en de clips kleiner. Houd de teksten kort: past het niet, dan maakt Dialoop de letters weer kleiner,
+tot zo groot als op een tv. Zet daarom ook niet te veel producten op één menudia. Het weer
+toont drie dagen of vier uren, de agenda vier afspraken en het nieuws hoogstens vier berichten. Een dia die je zelf
+hebt ingedeeld houdt zijn indeling.
 
 ## Spoedmelding
 
@@ -687,7 +693,7 @@ Is de speler gekoppeld, dan vraagt de app eerst een **pincode** van vier cijfers
 onder *Pincode van de instellingen*. Daar maak je ook een nieuwe, als de speler online is. De pincode werkt ook
 als het apparaat geen internet heeft.
 
-Hang je een tablet of tv staand op, kies dan bij de presentatie een [staand scherm](#een-staand-scherm),
+Hang je een tablet of tv staand op, kies dan bij de presentatie een [staand scherm](#een-staand-of-klein-scherm),
 net als bij een Pi.
 
 ### Koppelen
