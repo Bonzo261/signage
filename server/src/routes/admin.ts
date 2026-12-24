@@ -20,12 +20,12 @@ import { STYLE_FIELDS, freeStage, getTemplate, isStyleField, oneByOne, pick, res
 import { CLOCK_POSITIONS, TRANSITIONS, webMode, webSlide } from "../presentation-playlist.js";
 import { branchPicker, html, raw } from "../views.js";
 import { applyBranch, getBranch } from "../branches.js";
-import { renderSlidePng, videoFrame, type VideoFit } from "../render.js";
+import { fitSmall, renderSlidePng, videoFrame, type VideoFit } from "../render.js";
 import { BUILTIN_FONTS, CUSTOM_FONT, FONT_CHOICES, builtinFont } from "../fonts.js";
 import { MAX_LAYOUT, itemsFor, parseLayout } from "../free.js";
 import { CONVERTIBLE, toFree } from "../free-convert.js";
 import { VRIJ_EDITOR_URL, editorRoutes, freeEditor } from "./free-editor.js";
-import { dataUri, loadBrand, loadLive, loadMedia, removeUnusedClips } from "../worker.js";
+import { ORIENTATIONS, dataUri, isPortrait, loadBrand, loadLive, loadMedia, removeUnusedClips, type Orientation } from "../worker.js";
 import { menuCategories } from "../menu.js";
 import { menuRoutes } from "./menu.js";
 import { ADMIN_ONLY_PREFIXES, go, send, uuid } from "./common.js";
@@ -63,10 +63,11 @@ const COMMAND_LABELS: Record<PlayerCommand, { button: string; done: string; conf
 };
 
 /** Stand van het scherm bij een presentatie (zie migratie 009). */
-const ORIENTATIONS: Array<[string, string]> = [
+const ORIENTATION_LABELS: Array<[Orientation, string]> = [
   ["liggend", "Liggend (gewoon)"],
   ["staand-rechtsom", "Staand: tv een kwartslag rechtsom gedraaid"],
   ["staand-linksom", "Staand: tv een kwartslag linksom gedraaid"],
+  ["klein", "Klein scherm van 4 tot 5 inch (zoals een Lenovo Smart Clock)"],
 ];
 
 /** Stand van het apparaat per speler (zie migratie 016); alleen de Android-speler doet hier iets mee. */
@@ -329,7 +330,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       html`<h1>Presentaties</h1>
       ${rows.map(
         (p) => html`<div class="card row"><div class="grow"><a href="/presentations/${p.id}"><strong>${p.name}</strong></a>
-          <div class="muted">${p.enabled} van ${p.slides} dia's aan · ${p.default_duration_s} seconden per dia${p.orientation !== "liggend" ? " · staand scherm" : ""}</div></div>
+          <div class="muted">${p.enabled} van ${p.slides} dia's aan · ${p.default_duration_s} seconden per dia${isPortrait(p.orientation) ? " · staand scherm" : p.orientation === "klein" ? " · klein scherm" : ""}</div></div>
           <a class="btn secondary" href="/presentations/${p.id}">Openen</a></div>`,
       )}
       <h2>Nieuwe presentatie</h2>
@@ -413,7 +414,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       const part = (label: string, names: string[]) => (names.length ? html`<span>${label}: ${names.join(", ")}</span>` : "");
       return html`<div class="webnote">${part("Live op", by.live!)}${part("Momentopname op", by.clip!)}${by.overslaan!.length
         ? html`<span class="warn">Overgeslagen op ${by.overslaan!.join(", ")} (${s.clip_placeholder ? "geen momentopname" : "geen browser"})</span>`
-        : ""}${pres.orientation !== "liggend" && presPlayers.some((pl: { capabilities?: string[] }) => pl.capabilities?.includes("web"))
+        : ""}${isPortrait(pres.orientation) && presPlayers.some((pl: { capabilities?: string[] }) => pl.capabilities?.includes("web"))
         ? html`<span class="muted">Staand scherm: ook spelers met browser tonen de momentopname</span>`
         : ""}</div>`;
     };
@@ -479,10 +480,10 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       <form class="card" method="post" action="/presentations/${pres.id}">
         <label for="name">Naam</label><input id="name" type="text" name="name" value="${pres.name}" required>
         <label for="dur">Standaardduur per dia (seconden)</label><input id="dur" type="number" name="default_duration_s" min="3" max="600" value="${pres.default_duration_s}">
-        <label for="orient">Scherm</label><select id="orient" name="orientation">${ORIENTATIONS.map(
+        <label for="orient">Scherm</label><select id="orient" name="orientation">${ORIENTATION_LABELS.map(
           ([v, l]) => html`<option value="${v}" ${v === pres.orientation ? raw("selected") : ""}>${l}</option>`,
         )}</select>
-        <div class="help">Hangt de tv staand (portrait)? Kies dan aan welke kant hij gedraaid is. De dia's worden dan staand opgemaakt en gedraaid naar de tv gestuurd; de speler hoeft niets in te stellen.</div>
+        <div class="help">Hangt de tv staand (portrait)? Kies dan aan welke kant hij gedraaid is. De dia's worden dan staand opgemaakt en gedraaid naar de tv gestuurd; de speler hoeft niets in te stellen. Bij <strong>klein scherm</strong> maakt de server grotere letters en kleine, lichte clips (800×450). Gebruik daarvoor een eigen presentatie met korte teksten; dia's uit een andere presentatie kun je er zo bij zetten.</div>
         <label for="transition">Overgang tussen dia's</label><select id="transition" name="transition">${TRANSITIONS.map(
           ([v, l]) => html`<option value="${v}" ${v === pres.transition ? raw("selected") : ""}>${l}</option>`,
         )}</select>
@@ -500,7 +501,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       .object({
         name: z.string().trim().min(1).max(100),
         default_duration_s: z.coerce.number().int().min(3).max(600),
-        orientation: z.enum(ORIENTATIONS.map(([v]) => v) as [string, ...string[]]).default(pres.orientation),
+        orientation: z.enum(ORIENTATIONS).default(pres.orientation),
         transition: z.enum(TRANSITIONS.map(([v]) => v) as [string, ...string[]]).default(pres.transition),
       })
       .safeParse(req.body);
@@ -558,7 +559,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const { rows } = await db.query(
       `INSERT INTO slides (org_id, presentation_id, position, label, template, fields, enabled)
        VALUES ($1, $2, (SELECT coalesce(max(position) + 1, 0) FROM slides WHERE presentation_id = $2), $3, $4, $5, false) RETURNING id`,
-      [req.user!.orgId, pres.id, body.data.label, body.data.template, def.initialFor?.(pres.orientation !== "liggend") ?? def.initial ?? {}],
+      [req.user!.orgId, pres.id, body.data.label, body.data.template, def.initialFor?.(isPortrait(pres.orientation)) ?? def.initial ?? {}],
     );
     return go(reply, `/slides/${rows[0].id}`, "Vul de dia in en zet hem aan.");
   });
@@ -635,7 +636,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       const ms = video.duration_ms ?? 0;
       if (def.video) {
         const fitField = def.fields.find((f) => f.name === "fit");
-        return videoFrame(input, ms, { fit: (fitField ? pick(fields, fitField) : "vullen") as VideoFit, color: brand.primary, portrait: brand.portrait });
+        return videoFrame(input, ms, { fit: (fitField ? pick(fields, fitField) : "vullen") as VideoFit, color: brand.primary, portrait: brand.portrait, small: brand.small });
       }
       images[videoField!.name] = `data:image/png;base64,${(await videoFrame(input, ms)).toString("base64")}`;
     }
@@ -670,7 +671,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       });
     }
     if (def.clockSpot) live = { ...live, clock: opts.clock ?? null };
-    return renderSlidePng(template, fields, images, brand, live, fonts.files);
+    return renderSlidePng(template, fields, images, await fitSmall(template, fields, images, brand, live, fonts.files), live, fonts.files);
   }
 
   const STYLE_SAMPLE = { title: "Voorbeeld", body: "Zo zien je dia's eruit met deze opmaak.\nPer dia kun je nog afwijken." };
@@ -748,7 +749,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         : "";
     const uses = (await sharedUses(db, s.org_id, s.presentation_id)).get(s.id) ?? [];
     const shared = await sharedCard(db, s.org_id, s, uses);
-    const portrait = s.orientation !== "liggend";
+    const portrait = isPortrait(s.orientation);
     const layout = free ? parseLayout(s.fields.layout) : null;
     const editor = free
       ? freeEditor({
@@ -891,7 +892,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
     if (!s) return reply.code(404).send("Niet gevonden");
     if (!CONVERTIBLE.includes(s.template)) return go(reply, `/slides/${s.id}`, "Deze soort dia kun je niet zelf indelen.");
     const { fields, brand, fonts, images } = await slideInput(req.user!.orgId, s.template, s.fields, { orientation: s.orientation });
-    const free = await toFree(s.template, s.fields, fields, images, brand, fonts.files);
+    const free = await toFree(s.template, s.fields, fields, images, await fitSmall(s.template, fields, images, brand, undefined, fonts.files), fonts.files);
     await db.query("UPDATE slides SET position = position + 1 WHERE presentation_id = $1 AND position > $2", [s.presentation_id, s.position]);
     const { rows } = await db.query(
       `INSERT INTO slides (org_id, presentation_id, position, label, template, fields, enabled, show_from, show_until, duration_s,

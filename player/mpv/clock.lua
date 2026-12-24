@@ -3,7 +3,8 @@
 -- <plek> is top-left, top-right, bottom-left, bottom-right of footer. [clips] is een kommalijst
 -- met de sha's van de clips die de balk onderin hebben. Bij footer staat de klok midden in die
 -- balk (op een dia zonder balk rechtsonder); bij een hoek onderin staat hij net boven de balk.
--- [scherm] is liggend (standaard), staand-rechtsom of staand-linksom. Bij een staand scherm
+-- [scherm] is liggend (standaard), klein (zoals een Smart Clock: alles anderhalf keer zo groot),
+-- staand-rechtsom of staand-linksom. Bij een staand scherm
 -- staat de dia (1080x1920) gedraaid in de clip; de klok draait dan mee.
 -- [verborgen] is een kommalijst met sha's van clips waarop de klok uit staat.
 
@@ -27,6 +28,8 @@ local anchor = { [7] = { 40, 32 }, [9] = { 1880, 32 }, [1] = { 40, 1048 }, [3] =
 -- Balk onderin is 120 px hoog (server/src/templates.ts, FOOTER_H): midden op y = 1020.
 local BAR_Y = 1020
 local BAR_H = 120
+-- Klein scherm: zoveel groter staat alles op de dia (server/src/templates.ts, SMALL_WIDTHS).
+local SMALL = 1.5
 
 local function current_sha()
     local path = mp.get_property("path") or ""
@@ -91,23 +94,26 @@ local function draw()
         return
     end
     local now = os.date("%H:%M")
-    if screen ~= "liggend" then
+    if screen ~= "liggend" and screen ~= "klein" then
         draw_portrait(now)
         return
     end
+    local k = screen == "klein" and SMALL or 1
     if position == "footer" and current_in_bar() then
         -- Wit op de hoofdkleur van de balk, net als de naam ernaast; geen rand nodig.
-        overlay.data = string.format("{\\an5\\pos(960,%d)\\fs56\\b1\\bord0\\shad0\\1c&HFFFFFF&\\fnInter}%s", BAR_Y, now)
+        overlay.data = string.format("{\\an5\\pos(960,%d)\\fs%d\\b1\\bord0\\shad0\\1c&HFFFFFF&\\fnInter}%s", 1080 - (1080 - BAR_Y) * k, 56 * k, now)
     else
         local a = align[position] or 3
         local p = anchor[a]
-        local y = p[2]
+        -- Klein scherm: ook de marge tot de rand en de balk zijn groter.
+        local x = p[1] > 960 and 1920 - (1920 - p[1]) * k or p[1] * k
+        local y = p[2] > 540 and 1080 - (1080 - p[2]) * k or p[2] * k
         -- Hoek onderin op een dia met balk: net boven de balk, niet over de naam erin.
         if a <= 3 and current_in_bar() then
-            y = y - BAR_H
+            y = y - BAR_H * k
         end
         -- Witte tijd met een donkere rand, zodat hij op elke achtergrond leesbaar is.
-        overlay.data = string.format("{\\an%d\\pos(%d,%d)\\fs64\\b1\\bord4\\3c&H000000&\\1c&HFFFFFF&\\shad0\\fnInter}%s", a, p[1], y, now)
+        overlay.data = string.format("{\\an%d\\pos(%d,%d)\\fs%d\\b1\\bord4\\3c&H000000&\\1c&HFFFFFF&\\shad0\\fnInter}%s", a, x, y, 64 * k, now)
     end
     overlay:update()
 end
@@ -118,7 +124,7 @@ mp.register_script_message("signage-clock", function(state, pos, clips, scr, hid
     local new_clips = clips or ""
     local new_screen = scr or "liggend"
     local new_hidden = hidden or ""
-    if new_screen ~= "staand-rechtsom" and new_screen ~= "staand-linksom" then
+    if new_screen ~= "staand-rechtsom" and new_screen ~= "staand-linksom" and new_screen ~= "klein" then
         new_screen = "liggend"
     end
     if new_enabled == enabled and new_position == position and new_clips == footer_clips and new_screen == screen and new_hidden == hidden_clips then

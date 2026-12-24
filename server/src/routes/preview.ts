@@ -167,7 +167,9 @@ function placeClock() {
   if (!cfg.clock) return;
   const clip = clips[i];
   clockEl.style.display = clip && clip.clock === false ? "none" : "";
-  const W = cfg.screen === "liggend" ? 1920 : 1080, H = cfg.screen === "liggend" ? 1080 : 1920;
+  // Klein scherm: de dia is op een kleiner vlak opgemaakt, dus de klok is in verhouding ook groter.
+  const up = cfg.screen.startsWith("staand");
+  const W = up ? 1080 : cfg.screen === "klein" ? 1280 : 1920, H = up ? 1920 : cfg.screen === "klein" ? 720 : 1080;
   const s = Math.min(innerWidth / W, innerHeight / H), ox = (innerWidth - W * s) / 2, oy = (innerHeight - H * s) / 2;
   const bar = !!(clip && clip.footer);
   const inBar = cfg.clock === "footer" && bar;
@@ -176,7 +178,7 @@ function placeClock() {
   st.left = st.right = st.top = st.bottom = st.transform = "";
   clockEl.className = inBar ? "" : "edge";
   if (pos === "bar") {
-    st.fontSize = 56 * s + "px"; st.left = ox + (cfg.screen === "liggend" ? W / 2 : W - 125) * s + "px"; st.top = oy + (H - 60) * s + "px"; st.transform = "translate(-50%,-50%)";
+    st.fontSize = 56 * s + "px"; st.left = ox + (up ? W - 125 : W / 2) * s + "px"; st.top = oy + (H - 60) * s + "px"; st.transform = "translate(-50%,-50%)";
   } else {
     const bottom = pos.startsWith("bottom");
     st.fontSize = 64 * s + "px";

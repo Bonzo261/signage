@@ -9,10 +9,10 @@ import { resolveFonts, type BrandFonts } from "./fonts.js";
 import { pagesThatFit, parsePages, pdfPageCount, pdfPagePng } from "./pdf.js";
 import { todayIn } from "./playlist.js";
 import { usesClip } from "./presentation-playlist.js";
-import { composeClip, joinClips, planTicker, pngToClip, probeVideo, renderHash, renderSlidePng, tickerPng, tickerSeconds, tickerWidth, videoFrame, videoInFrameClip, videoToClip, type ClipShape, type Rotation, type VideoFit } from "./render.js";
+import { composeClip, fitSmall, joinClips, planTicker, pngToClip, probeVideo, renderHash, renderSlidePng, tickerPng, tickerSeconds, tickerWidth, videoFrame, videoInFrameClip, videoToClip, type ClipShape, type Rotation, type VideoFit } from "./render.js";
 import { clipPath, ensureDirs, mediaPath, mimeLike, previewPath, writeAtomic } from "./storage.js";
 import { loadNews } from "./news.js";
-import { HEIGHT, WIDTH, getTemplate, oneByOne, pick, resolveFields, templates, type Brand, type LiveData, type ResolvedImages, type SlideFields, type TemplateDef } from "./templates.js";
+import { HEIGHT, SMALL_OUT, SMALL_WIDTHS, WIDTH, canvas, getTemplate, oneByOne, pick, resolveFields, templates, type Brand, type LiveData, type ResolvedImages, type SlideFields, type TemplateDef } from "./templates.js";
 import { checkPlayers } from "./monitor.js";
 import { autoBilling } from "./billing.js";
 import { loadWeather } from "./weather.js";
@@ -42,10 +42,17 @@ export async function dataUri(m: MediaRow): Promise<string> {
   return `data:${m.mime};base64,${buf.toString("base64")}`;
 }
 
-export type Orientation = "liggend" | "staand-rechtsom" | "staand-linksom";
+export type Orientation = "liggend" | "staand-rechtsom" | "staand-linksom" | "klein";
+/** Schermen waarvoor een presentatie gemaakt kan worden (presentations.orientation). */
+export const ORIENTATIONS = ["liggend", "staand-rechtsom", "staand-linksom", "klein"] as const satisfies readonly Orientation[];
+export const isPortrait = (orientation: string | null | undefined) => !!orientation?.startsWith("staand");
 
-/** Clipvorm bij een stand: staand = 1080x1920 opmaken en gedraaid in een liggende clip zetten. */
-export function clipShape(orientation: Orientation | string | null | undefined): ClipShape {
+/**
+ * Clipvorm bij een stand: staand = 1080x1920 opmaken en gedraaid in een liggende clip zetten; klein scherm =
+ * opmaken op het vlak uit `small` (zie fitSmall) en verkleinen naar de maat van het scherm.
+ */
+export function clipShape(orientation: Orientation | string | null | undefined, small: number = SMALL_WIDTHS[0]): ClipShape {
+  if (orientation === "klein") return { ...canvas({ small }), rotation: null, out: SMALL_OUT };
   const rotation: Rotation = orientation === "staand-rechtsom" ? "rechtsom" : orientation === "staand-linksom" ? "linksom" : null;
   return rotation ? { w: HEIGHT, h: WIDTH, rotation } : { w: WIDTH, h: HEIGHT, rotation: null };
 }
@@ -63,7 +70,7 @@ export type OrgRow = {
 };
 
 /**
- * Huisstijl om een dia mee te maken: kleuren, logo, lettertypen en of het scherm staand is.
+ * Huisstijl om een dia mee te maken: kleuren, logo, lettertypen en of het scherm staand of klein is.
  * `logoSha` en `fonts.key` gaan in de render-hash.
  */
 export async function loadBrand(db: Db, org: OrgRow, orientation?: string | null): Promise<{ brand: Brand; fonts: BrandFonts; logoSha: string | null }> {
@@ -82,7 +89,8 @@ export async function loadBrand(db: Db, org: OrgRow, orientation?: string | null
     accent: org.brand_accent,
     logo: logo ? await dataUri(logo) : null,
     fonts: { heading: fonts.heading, body: fonts.body },
-    portrait: clipShape(orientation).rotation !== null,
+    portrait: isPortrait(orientation),
+    ...(orientation === "klein" ? { small: SMALL_WIDTHS[0] } : {}),
   };
   return { brand, fonts, logoSha: logo?.sha256 ?? null };
 }
@@ -157,14 +165,15 @@ export async function renderNextDay(db: Db, orgId?: string): Promise<boolean> {
     const day = countdownDays(fields, todayIn(config.timezone)).find((d) => !slide.day_clips[d]);
     if (!day) continue;
     const org = (await db.query("SELECT * FROM organizations WHERE id = $1", [slide.org_id])).rows[0];
-    const { brand, fonts } = await loadBrand(db, org, slide.orientation);
+    const { brand: base, fonts } = await loadBrand(db, org, slide.orientation);
     const images: ResolvedImages = {};
     for (const f of def.fields.filter((f) => f.kind === "image")) {
       const m = await loadMedia(db, slide.org_id, fields[f.name]);
       images[f.name] = m ? await dataUri(m) : null;
     }
+    const brand = await fitSmall(slide.template, fields, images, base, { today: day }, fonts.files);
     const png = await renderSlidePng(slide.template, fields, images, brand, { today: day }, fonts.files);
-    const sha = await saveClip(await pngToClip(png, slide.clip_duration_ms / 1000, { shape: clipShape(slide.orientation), fade: slide.transition !== "direct" }));
+    const sha = await saveClip(await pngToClip(png, slide.clip_duration_ms / 1000, { shape: clipShape(slide.orientation, brand.small), fade: slide.transition !== "direct" }));
     // Niet als de dia intussen is gewijzigd: dan hoort deze clip bij de oude versie.
     const saved = await db.query(
       "UPDATE slides SET day_clips = day_clips || jsonb_build_object($2::text, $3::text) WHERE id = $1 AND render_status = 'done' AND render_hash = $4",
@@ -231,8 +240,8 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       durationS = Math.min(Math.max(1, Math.round(wanted * 10) / 10), MAX_VIDEO_S);
     }
 
-    const { brand, fonts, logoSha } = await loadBrand(db, org, org.orientation);
-    const shape = clipShape(org.orientation);
+    let { brand, fonts, logoSha } = await loadBrand(db, org, org.orientation);
+    let shape = clipShape(org.orientation);
     const images: ResolvedImages = {};
     const imageShas: Record<string, string | null> = {};
     for (const field of def.fields.filter((f) => f.kind === "image")) {
@@ -307,6 +316,10 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       ...(org.transition === "direct" ? { transition: "direct" } : {}),
     });
 
+    if (brand.small) {
+      brand = await fitSmall(slide.template, fields, images, brand, live, fonts.files);
+      shape = clipShape(org.orientation, brand.small);
+    }
     const renderError = live?.webError ?? pageNote;
     if (def.daily) {
       // De clips voor de komende dagen maakt renderNextDay, als er verder niets te doen is.
@@ -337,7 +350,7 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
     if (video && def.video) {
       const input = mediaPath(video.stored_name);
       const opts = { fit: fit as VideoFit, color: brand.primary };
-      await writeAtomic(previewPath(slide.id), await videoFrame(input, videoMs, { ...opts, portrait: brand.portrait }));
+      await writeAtomic(previewPath(slide.id), await videoFrame(input, videoMs, { ...opts, portrait: brand.portrait, small: brand.small }));
       clip = await videoToClip(input, durationS, { ...opts, shape, fade });
     } else if (def.ticker) {
       // Scherm in vakken: de opgemaakte dia, met de video in zijn vak en de lichtkrant eroverheen.
@@ -346,7 +359,7 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       const png = await renderSlidePng(slide.template, fields, images, brand, live, fonts.files);
       await writeAtomic(previewPath(slide.id), png);
       clip = await composeClip(png, durationS, {
-        video: input ? { input, box: def.videoFrame!(fields, brand.portrait), fit: fit === "passend" ? "kleur" : "vullen", color: brand.primary } : undefined,
+        video: input ? { input, box: def.videoFrame!(fields, brand), fit: fit === "passend" ? "kleur" : "vullen", color: brand.primary } : undefined,
         ticker: ticker && plan ? { png: await tickerPng(ticker, plan, fonts.files), box: ticker.box, plan } : undefined,
         shape,
         fade,
@@ -359,7 +372,7 @@ export async function renderNext(db: Db, orgId?: string): Promise<boolean> {
       images[videoField!.name] = `data:image/png;base64,${frame.toString("base64")}`;
       const png = await renderSlidePng(slide.template, fields, images, brand, undefined, fonts.files);
       await writeAtomic(previewPath(slide.id), png);
-      clip = await videoInFrameClip(png, input, def.videoFrame(fields, brand.portrait), durationS, {
+      clip = await videoInFrameClip(png, input, def.videoFrame(fields, brand), durationS, {
         fit: fit === "passend" ? "kleur" : "vullen",
         color: brand.primary,
         shape,

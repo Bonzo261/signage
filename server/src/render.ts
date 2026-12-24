@@ -7,7 +7,7 @@ import { Resvg } from "@resvg/resvg-js";
 import satori from "satori";
 import { sha256 } from "./auth.js";
 import { builtinFont, type SatoriFont } from "./fonts.js";
-import { HEIGHT, WIDTH, canvas, getTemplate, h, type Brand, type El, type FrameBox, type LiveData, type ResolvedImages, type SlideFields, type TickerDef } from "./templates.js";
+import { HEIGHT, SMALL_WIDTHS, TOO_MUCH, WIDTH, canvas, getTemplate, h, type Brand, type El, type Format, type FrameBox, type LiveData, type ResolvedImages, type SlideFields, type TickerDef } from "./templates.js";
 
 const run = promisify(execFile);
 
@@ -56,6 +56,29 @@ export async function measureSlide(template: string, fields: SlideFields, images
   return nodes;
 }
 
+/**
+ * Klein scherm: kiest het kleinste vlak (dus de grootste letters) waar de inhoud op past. Geeft `brand` met
+ * die maat terug. Een vrije dia en een scherm in vakken hebben een vaste indeling en houden de gewone maat.
+ */
+export async function fitSmall(template: string, fields: SlideFields, images: ResolvedImages, brand: Brand, data?: LiveData, fontFiles?: SatoriFont[]): Promise<Brand> {
+  const def = getTemplate(template);
+  if (!brand.small || template === "vrij" || def.ticker) return brand;
+  for (const small of SMALL_WIDTHS) {
+    const { w, h: hgt } = canvas({ small });
+    let fits = true;
+    await satori(def.build(fields, images, { ...brand, small }, data) as unknown as Parameters<typeof satori>[0], {
+      width: w,
+      height: hgt,
+      fonts: fontFiles ?? (await builtinFont("inter")),
+      onNodeDetected: (n) => {
+        if (n.key === TOO_MUCH || n.top + n.height > hgt + 2 || n.left + n.width > w + 2 || n.top < -2 || n.left < -2) fits = false;
+      },
+    });
+    if (fits) return { ...brand, small };
+  }
+  return { ...brand, small: SMALL_WIDTHS.at(-1) };
+}
+
 /** Hoogte die een onderdeel nodig heeft als het `width` pixels breed is. */
 export async function measureHeight(el: El, width: number, fontFiles?: SatoriFont[]): Promise<number> {
   const svg = await satori(el as unknown as Parameters<typeof satori>[0], { width, fonts: fontFiles ?? (await builtinFont("inter")) });
@@ -70,10 +93,15 @@ export async function measureHeight(el: El, width: number, fontFiles?: SatoriFon
  */
 export type Rotation = "rechtsom" | "linksom" | null;
 
-/** Draaiing voor een staand scherm, met een komma erachter (zoals de andere filterstukken). */
-const transpose = (rotation: Rotation) => (rotation === "rechtsom" ? "transpose=cclock," : rotation === "linksom" ? "transpose=clock," : "");
+/** `w`x`h` is het vlak waarop de dia is opgemaakt; `out` de maat van de clip als die daarvan afwijkt (klein scherm). */
+export type ClipShape = { w: number; h: number; rotation: Rotation; out?: { w: number; h: number } };
 
-export type ClipShape = { w: number; h: number; rotation: Rotation };
+/** Van de opgemaakte dia naar het beeld in de clip: draaien of verkleinen. Met een komma erachter, zoals de andere filterstukken. */
+function toScreen({ rotation, out }: Pick<ClipShape, "rotation" | "out">): string {
+  if (out) return `scale=${out.w}:${out.h}:flags=lanczos,`;
+  return rotation === "rechtsom" ? "transpose=cclock," : rotation === "linksom" ? "transpose=clock," : "";
+}
+
 const LANDSCAPE: ClipShape = { w: WIDTH, h: HEIGHT, rotation: null };
 
 /** Zwart vlak met een wit (afgerond) vlak erin: bepaalt welk deel van de video zichtbaar is. */
@@ -90,7 +118,8 @@ function maskPng(box: FrameBox): Promise<Buffer> {
  * vanuit en naar zwart (tenzij `fade: false`). Met kenBurns zoomt het beeld langzaam in.
  */
 export async function pngToClip(png: Buffer, durationS: number, opts: { kenBurns?: boolean; shape?: ClipShape; fade?: boolean } = {}): Promise<Buffer> {
-  const { w, h: hgt, rotation } = opts.shape ?? LANDSCAPE;
+  const shape = opts.shape ?? LANDSCAPE;
+  const { w, h: hgt } = shape;
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "signage-render-"));
   try {
     const input = path.join(dir, "slide.png");
@@ -105,7 +134,7 @@ export async function pngToClip(png: Buffer, durationS: number, opts: { kenBurns
       "-y", "-loglevel", "error",
       "-loop", "1", "-framerate", String(FPS), "-i", input,
       "-t", String(durationS),
-      "-vf", `${zoom}${fade}${transpose(rotation)}format=yuv420p`,
+      "-vf", `${zoom}${fade}${toScreen(shape)}format=yuv420p`,
       "-c:v", "libx264", "-preset", "veryfast", "-tune", opts.kenBurns ? "film" : "stillimage",
       "-profile:v", "high", "-level", "4.1", "-r", String(FPS),
       "-movflags", "+faststart", "-an",
@@ -225,8 +254,9 @@ export async function videoToClip(input: string, durationS: number, opts: { fit?
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "signage-video-"));
   try {
     const output = path.join(dir, "clip.mp4");
-    const { w, h: hgt, rotation } = opts.shape ?? LANDSCAPE;
-    const graph = `${fitFilter(opts.fit ?? "vullen", w, hgt, opts.color ?? "#000000")};[fit]fps=${FPS},${fadeFilter(durationS, opts.fade)}${transpose(rotation)}format=yuv420p[out]`;
+    const shape = opts.shape ?? LANDSCAPE;
+    const { w, h: hgt } = shape;
+    const graph = `${fitFilter(opts.fit ?? "vullen", w, hgt, opts.color ?? "#000000")};[fit]fps=${FPS},${fadeFilter(durationS, opts.fade)}${toScreen(shape)}format=yuv420p[out]`;
     await run(
       "ffmpeg",
       // Herhalen als de dia langer moet duren dan de video zelf.
@@ -346,7 +376,7 @@ export async function composeClip(
       );
       last = "krant";
     }
-    graph.push(`[${last}]${fadeFilter(durationS, opts.fade)}${transpose(opts.shape?.rotation ?? null)}format=yuv420p[out]`);
+    graph.push(`[${last}]${fadeFilter(durationS, opts.fade)}${toScreen(opts.shape ?? LANDSCAPE)}format=yuv420p[out]`);
     await run("ffmpeg", ["-y", "-loglevel", "error", ...args, "-filter_complex", graph.join(";"), "-map", "[out]", ...videoArgs(durationS, output)], { maxBuffer: 1024 * 1024 });
     return await fs.readFile(output);
   } finally {
@@ -356,11 +386,12 @@ export async function composeClip(
 
 /**
  * Eén beeld uit de video (na 1 seconde, of het eerste beeld bij kortere video's) als PNG.
- * Zonder `fit` op het eigen formaat (om in een kader te zetten), anders op 1920x1080 (staand 1080x1920).
+ * Zonder `fit` op het eigen formaat (om in een kader te zetten), anders op de maat van de dia (zie canvas).
  */
-export async function videoFrame(input: string, durationMs: number, fit?: { fit: VideoFit; color: string; portrait?: boolean }): Promise<Buffer> {
+export async function videoFrame(input: string, durationMs: number, fit?: { fit: VideoFit; color: string } & Format): Promise<Buffer> {
   const at = durationMs > 2000 ? "1" : "0";
-  const graph = fit ? fitFilter(fit.fit, fit.portrait ? HEIGHT : WIDTH, fit.portrait ? WIDTH : HEIGHT, fit.color) : "[0:v]null[fit]";
+  const size = canvas(fit ?? {});
+  const graph = fit ? fitFilter(fit.fit, size.w, size.h, fit.color) : "[0:v]null[fit]";
   const { stdout } = await run(
     "ffmpeg",
     ["-loglevel", "error", "-ss", at, "-i", input, "-frames:v", "1", "-filter_complex", graph, "-map", "[fit]", "-f", "image2pipe", "-c:v", "png", "-"],

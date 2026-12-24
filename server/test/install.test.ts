@@ -41,6 +41,13 @@ describe("speler installeren vanaf de server", () => {
     }
   });
 
+  it("geeft een eigen script voor een Smart Clock met Alpine", async () => {
+    const res = await app.inject({ method: "GET", url: "/install/klok", headers: { host: "signage.voorbeeld.nl", "x-forwarded-proto": "https" } });
+    expect(res.body).toContain('SERVER="https://signage.voorbeeld.nl"');
+    execFileSync("sh", ["-n"], { input: res.body });
+    expect((await app.inject({ method: "GET", url: "/install/klok", headers: { host: "x.nl;rm -rf /" } })).statusCode).toBe(400);
+  });
+
   it("weigert een vreemd host-adres (komt in een shellscript)", async () => {
     const res = await app.inject({ method: "GET", url: "/install", headers: { host: "x.nl;rm -rf /" } });
     expect(res.statusCode).toBe(400);
@@ -56,6 +63,8 @@ describe("speler installeren vanaf de server", () => {
     expect(list).toContain("signage_player/setup_web.py");
     expect(list).toContain("systemd/signage-player.service");
     expect(list).toContain("wifi/dialoop-wifi");
+    expect(list).toContain("clock/install.sh");
+    expect(list).toContain("clock/start.sh");
     expect(list.some((f) => f.startsWith("tests"))).toBe(false);
     expect(list.some((f) => f.includes("__pycache__"))).toBe(false);
   });

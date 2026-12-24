@@ -19,6 +19,7 @@ COPY player/mpv /opt/signage-player/mpv
 COPY player/signage_player /opt/signage-player/signage_player
 COPY player/systemd /opt/signage-player/systemd
 COPY player/wifi /opt/signage-player/wifi
+COPY player/clock /opt/signage-player/clock
 # Android-speler (APK), aangeboden via /apk. De workflow Server-image zet hem in android/dist.
 COPY android/dist /opt/dialoop-android
 # Handleiding (Markdown + schermafbeeldingen), getoond op /handleiding.

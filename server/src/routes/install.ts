@@ -99,6 +99,25 @@ bash "$tmp/install.sh" "$SERVER" "$@"
     return reply.type("text/x-shellscript; charset=utf-8").header("cache-control", "no-store").send(script);
   });
 
+  // Lenovo Smart Clock met Alpine Linux (docs/smart-clock-linux.md): alleen wat busybox kent, dus geen bash of curl.
+  app.get("/install/klok", async (req, reply) => {
+    const origin = serverOrigin(req);
+    if (!origin) return reply.code(400).send("Onbekend serveradres");
+    const script = `#!/bin/sh
+# Maakt van een Lenovo Smart Clock met Alpine Linux een speler van ${origin}. Op de klok, als root:
+#   wget -qO- ${origin}/install/klok | sh
+set -eu
+SERVER="${origin}"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+echo "==> Spelersoftware downloaden van $SERVER"
+wget -qO "$tmp/player.tar.gz" "$SERVER/install/player.tar.gz"
+tar -xzf "$tmp/player.tar.gz" -C "$tmp"
+sh "$tmp/clock/install.sh" "$SERVER"
+`;
+    return reply.type("text/x-shellscript; charset=utf-8").header("cache-control", "no-store").send(script);
+  });
+
   app.get("/install/player.tar.gz", async (_req, reply) => {
     const pkg = await playerPackage();
     if (!pkg) return reply.code(404).send("Spelersoftware niet gevonden op deze server");

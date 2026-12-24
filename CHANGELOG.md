@@ -10,6 +10,12 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
 
 ### Nieuw
 
+- **Klein scherm**: kies bij een presentatie *Klein scherm van 4 tot 5 inch*, bijvoorbeeld voor een Lenovo Smart
+  Clock. De server maakt dan grotere letters en kleine clips (800×450). De klok op het scherm wordt ook groter; de
+  Android-app moet daarvoor bijgewerkt zijn, een Raspberry Pi werkt zichzelf bij.
+- **Speler voor een Lenovo Smart Clock met Alpine Linux** (eerste versie, CD-24501F): tekent zonder mpv rechtstreeks
+  op het scherm. Installeren met `wget -qO- https://<server>/install/klok | sh`, zie `docs/smart-clock-linux.md`.
+  Nog niet op een echte klok getest.
 - **Scherm in vakken**: een dia met een video of foto in het grote vak, de agenda, het weer, nieuws of eigen tekst
   ernaast, en een lichtkrant onderin. Werkt op elke speler, ook op een Pi Zero en zonder internet; spelers hoeven
   niet bijgewerkt te worden.

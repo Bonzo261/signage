@@ -7,11 +7,19 @@
 import QRCode from "qrcode";
 import { canvaLink } from "./canva.js";
 import { daysUntil, isDay } from "./countdown.js";
-import { IMAGE_SLOTS, cleanFreeFields, initialLayout, itemsFor, shapeBehind, type FreeItem } from "./free.js";
+import { IMAGE_SLOTS, cleanFreeFields, freeCanvas, initialLayout, itemsFor, shapeBehind, type FreeItem } from "./free.js";
 import { formatPrice } from "./menu.js";
 
 export const WIDTH = 1920;
 export const HEIGHT = 1080;
+
+/**
+ * Klein scherm (zoals een Lenovo Smart Clock, 4 inch): de dia wordt op een kleiner vlak opgemaakt, zodat
+ * de letters in verhouding groter zijn, en de clip is SMALL_OUT groot. De eerste breedte is de gewone; past
+ * de inhoud daar niet op, dan neemt fitSmall (render.ts) een volgende. 1920 is even dicht als op een tv.
+ */
+export const SMALL_WIDTHS = [1280, 1408, 1536, 1728, 1920] as const;
+export const SMALL_OUT = { w: 800, h: 450 } as const;
 
 /**
  * "categories": vinkjes voor de categorieën van de menukaart (komma-gescheiden id's).
@@ -49,10 +57,16 @@ export type Brand = {
   fonts?: { heading: string; body: string };
   /** Staand scherm: de dia is 1080x1920 in plaats van 1920x1080. */
   portrait?: boolean;
+  /** Klein scherm: breedte van het vlak waarop de dia wordt opgemaakt (een van SMALL_WIDTHS). */
+  small?: number;
 };
 
-/** Afmetingen van een dia: liggend 1920x1080, staand 1080x1920. */
-export function canvas(brand: Pick<Brand, "portrait">): { w: number; h: number } {
+/** Vorm van het scherm waarvoor een dia wordt opgemaakt. */
+export type Format = Pick<Brand, "portrait" | "small">;
+
+/** Afmetingen van een dia: liggend 1920x1080, staand 1080x1920, klein scherm een van SMALL_WIDTHS breed (16:9). */
+export function canvas(brand: Format): { w: number; h: number } {
+  if (brand.small) return { w: brand.small, h: (brand.small * 9) / 16 };
   return brand.portrait ? { w: HEIGHT, h: WIDTH } : { w: WIDTH, h: HEIGHT };
 }
 
@@ -128,7 +142,7 @@ export type TemplateDef = {
   /** De clip komt uit een geüploade video in plaats van uit een opgemaakte afbeelding. */
   video?: boolean;
   /** Plek van het kader waarin een video speelt (alleen sjablonen met een optioneel videoveld). */
-  videoFrame?: (fields: SlideFields, portrait?: boolean) => FrameBox;
+  videoFrame?: (fields: SlideFields, format?: Format) => FrameBox;
   /**
    * De dia toont gegevens van buiten (een RSS-feed of het weer): de server haalt die op en maakt
    * de dia regelmatig opnieuw. "menu": de menukaart van de organisatie; die dia wordt opnieuw
@@ -173,6 +187,9 @@ function named(key: string, el: El): El {
   return { ...el, key };
 }
 
+/** Naam van de regel die zegt dat niet alles op de dia past; op een klein scherm probeert fitSmall dan kleinere letters. */
+export const TOO_MUCH = "te-veel";
+
 function img(src: string, style: Style): El {
   return { type: "img", props: { src, style } };
 }
@@ -181,6 +198,8 @@ const INK = "#1b2430";
 const MUTED = "#5b6675";
 const LIGHT_BG = "#f6f8fb";
 const FOOTER_H = 120;
+/** Hoogte van de balk onderin. Op een klein scherm altijd hetzelfde deel van het beeld, want de speler zet er de klok in. */
+const footerH = (f: Format) => (f.small ? (FOOTER_H * f.small) / SMALL_WIDTHS[0] : FOOTER_H);
 
 // ---------- Opmaakopties die meerdere sjablonen delen ----------
 
@@ -391,6 +410,10 @@ type Theme = {
   w: number;
   h: number;
   portrait: boolean;
+  /** Klein scherm: zie Brand. */
+  small?: number;
+  /** Hoogte van de balk onderin (ook als de dia die niet heeft). */
+  footerH: number;
   /** Marge links en rechts van de inhoud. */
   padX: number;
   /** Lettertypen voor tekst en koppen. */
@@ -449,7 +472,9 @@ function theme(f: SlideFields, images: ResolvedImages, brand: Brand, defaultBg: 
     w,
     h: hgt,
     portrait: !!brand.portrait,
-    padX: brand.portrait ? 64 : 100,
+    small: brand.small,
+    footerH: footerH(brand),
+    padX: brand.portrait || brand.small ? 64 : 100,
     font: brand.fonts?.body ?? "Inter",
     headFont: brand.fonts?.heading ?? brand.fonts?.body ?? "Inter",
   };
@@ -484,25 +509,38 @@ function logoBadge(src: string, height: number): El {
   );
 }
 
+/**
+ * Klein scherm: inhoud en balk niet laten krimpen, dan steekt te veel inhoud onder het beeld uit en probeert
+ * fitSmall een groter vlak. Op het grootste vlak wel krimpen, net als op een tv.
+ */
+const measuring = (t: Theme) => !!t.small && t.small < WIDTH;
+
 function footer(brand: Brand, t: Theme): El {
+  const k = t.footerH / FOOTER_H;
   return h(
     "div",
     {
       display: "flex",
       alignItems: "center",
       justifyContent: "space-between",
-      height: FOOTER_H,
+      height: t.footerH,
+      ...(measuring(t) ? { flexShrink: 0 } : {}),
       padding: `0 ${t.padX}px 0 ${t.padX + 28}px`,
       backgroundColor: brand.primary,
       color: "#ffffff",
-      fontSize: 40,
+      fontSize: 40 * k,
       fontWeight: 700,
     },
-    brand.logo ? logoBadge(brand.logo, 76) : h("div", { display: "flex" }, brand.orgName),
+    brand.logo ? logoBadge(brand.logo, 76 * k) : h("div", { display: "flex" }, brand.orgName),
     // Staand: rechts in de balk is plek voor de klok van de speler, dus geen naam naast het logo.
     brand.logo && !t.portrait ? h("div", { display: "flex" }, brand.orgName) : null,
   );
 }
+
+/** Ruimte boven de inhoud. */
+const padTop = (t: Theme) => (t.portrait ? 110 : t.small ? 50 : 90);
+/** Ruimte boven en onder de inhoud samen. */
+const padY = (t: Theme) => padTop(t) + (t.small ? 40 : 60);
 
 /** Scherm met achtergrondlagen; de inhoud komt er bovenop. */
 function screen(t: Theme, ...content: Array<El | null>): El {
@@ -522,7 +560,8 @@ function page(t: Theme, brand: Brand, ...content: Array<El | null>): El {
           flexGrow: 1,
           // Staand: de inhoud onder elkaar in plaats van naast elkaar.
           flexDirection: t.portrait ? "column" : "row",
-          padding: `${t.portrait ? 110 : 90}px ${t.padX}px 60px ${t.padX}px`,
+          ...(measuring(t) ? { flexShrink: 0 } : {}),
+          padding: `${padTop(t)}px ${t.padX}px ${t.small ? 40 : 60}px ${t.padX}px`,
           ...(t.sideBar ? { borderLeft: `28px solid ${brand.accent}` } : {}),
         },
         ...content,
@@ -598,6 +637,9 @@ export function parseLines(text: string): Array<{ left: string; right: string | 
     });
 }
 
+/** Deel van de breedte voor de linkerkolom van een lijst op een klein scherm: de letters zijn daar groter. */
+const SMALL_LEFT = 0.46;
+
 type ListStyle = { size: number; leftW: number; stack: boolean; left: string; right: string; line: string; bullet: string };
 
 /** Rijen van een lijst: twee kolommen als er ergens een "|" staat, anders een stip voor elke regel. */
@@ -643,7 +685,7 @@ const lijst: TemplateDef = {
     const rows = parseLines(f.lines ?? "");
     const size = rows.length <= 5 ? 54 : rows.length <= 8 ? 44 : 34;
     const twoCols = rows.some((r) => r.right !== null);
-    const list = named("list", listRows(rows, { size, leftW: 520, stack: t.portrait && twoCols, left: t.heading, right: t.ink, line: t.line, bullet: brand.accent }));
+    const list = named("list", listRows(rows, { size, leftW: t.small ? Math.round((t.w - 2 * t.padX - 28) * SMALL_LEFT) : 520, stack: t.portrait && twoCols, left: t.heading, right: t.ink, line: t.line, bullet: brand.accent }));
     return page(
       t,
       brand,
@@ -832,8 +874,8 @@ const even = (n: number) => Math.round(n / 2) * 2;
 function kaderBox(f: SlideFields, t: Theme): { outer: FrameBox; inner: FrameBox; text: Style | null } {
   const layout = pick(f, kaderLayout);
   const shape = pick(f, kaderSize);
-  const top = t.portrait ? 110 : 90;
-  const bottom = t.h - (t.footer ? FOOTER_H + 60 : 90);
+  const top = padTop(t);
+  const bottom = t.h - (t.footer ? t.footerH + (t.small ? 40 : 60) : t.small ? 50 : 90);
   const left = t.padX + (t.sideBar ? 28 : 0);
   const right = t.w - t.padX;
   let area = { x: left, y: top, w: right - left, h: bottom - top };
@@ -850,8 +892,8 @@ function kaderBox(f: SlideFields, t: Theme): { outer: FrameBox; inner: FrameBox;
     area = { x: left, y: top + textH + gap, w: right - left, h: bottom - top - textH - gap };
     text = { position: "absolute", top, left, width: right - left, height: textH, justifyContent: "flex-start" };
   } else if (layout === "rechts" || layout === "links") {
-    const textW = shape === "breed" ? 680 : 860;
-    const gap = 70;
+    const textW = Math.round(((shape === "breed" ? 680 : 860) * t.w) / WIDTH);
+    const gap = t.small ? 50 : 70;
     area = { x: layout === "rechts" ? left + textW + gap : left, y: top, w: right - left - textW - gap, h: bottom - top };
     text = { position: "absolute", top, left: layout === "rechts" ? left : right - textW, width: textW, height: bottom - top, justifyContent: "center" };
   } else if (layout === "boven") {
@@ -888,8 +930,8 @@ const kader: TemplateDef = {
     kaderFit,
     ...pageStyleFields,
   ],
-  videoFrame(f, portrait) {
-    return kaderBox(f, theme(f, {}, { orgName: "", primary: "#000000", accent: "#000000", logo: null, portrait }, LIGHT_BG)).inner;
+  videoFrame(f, format) {
+    return kaderBox(f, theme(f, {}, { orgName: "", primary: "#000000", accent: "#000000", logo: null, ...format }, LIGHT_BG)).inner;
   },
   build(f, images, brand) {
     const t = theme(f, images, brand, LIGHT_BG);
@@ -924,7 +966,7 @@ const kader: TemplateDef = {
         : null;
     return screen(
       t,
-      t.sideBar ? h("div", { display: "flex", position: "absolute", top: 0, left: 0, width: 28, height: t.footer ? t.h - FOOTER_H : t.h, backgroundColor: brand.accent }) : null,
+      t.sideBar ? h("div", { display: "flex", position: "absolute", top: 0, left: 0, width: 28, height: t.footer ? t.h - t.footerH : t.h, backgroundColor: brand.accent }) : null,
       textEl,
       frame,
       t.footer ? h("div", { display: "flex", position: "absolute", left: 0, bottom: 0, width: t.w, flexDirection: "column" }, footer(brand, t)) : null,
@@ -1014,9 +1056,10 @@ const nieuws: TemplateDef = {
     ...pageStyleFields,
   ],
   build(f, images, brand, data) {
-    const news = data?.news;
     const t = theme(f, images, brand, LIGHT_BG);
     const layout = pick(f, newsLayout);
+    // Klein scherm: minder berichten, anders worden de letters te klein.
+    const news = data?.news && t.small ? { ...data.news, items: data.news.items.slice(0, layout === "uitgelicht" ? 3 : 4) } : data?.news;
     const header = h(
       "div",
       { display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 40 },
@@ -1042,7 +1085,7 @@ const nieuws: TemplateDef = {
 
     // Ruimte onder de titel, en breedte van de tekst naast de tijd.
     const pageW = t.w - 2 * t.padX - (t.sideBar ? 28 : 0) - (t.panel ? 128 : 0);
-    const listH = t.h - (t.portrait ? 170 : 150) - (t.footer ? FOOTER_H : 0) - 132 - (t.panel ? 112 : 0);
+    const listH = t.h - padY(t) - (t.footer ? t.footerH : 0) - 132 - (t.panel ? 112 : 0);
     const timeW = (size: number) => (news.items.some((i) => i.time) ? Math.round(size * 3.6) : Math.round(size * 1.2));
 
     if (layout === "uitgelicht" && t.portrait) {
@@ -1212,6 +1255,8 @@ const weer: TemplateDef = {
     const items = uren
       ? weather.hours.map((x) => ({ label: x.label, kind: x.kind, night: x.night, main: `${x.temp}°`, sub: x.rain > 0 ? `${String(x.rain).replace(".", ",")} mm` : "droog" }))
       : weather.days.map((x) => ({ label: x.label, kind: x.kind, night: false, main: `${x.max}°`, sub: `${x.min}°${x.rain >= 0.5 ? ` · ${Math.round(x.rain)} mm` : ""}` }));
+    // Klein scherm: minder kolommen, zodat ze groot genoeg blijven.
+    if (t.small) items.splice(uren ? 4 : 3);
     const list = t.portrait
       ? // Staand: één regel per dag of uur.
         h(
@@ -1301,6 +1346,19 @@ const agendaRefresh: FieldDef = {
   ],
 };
 
+/** De eerste `max` afspraken; de rest telt mee in "En nog … afspraken". */
+function firstItems(cal: AgendaData, max: number): AgendaData {
+  let left = max;
+  let more = cal.more;
+  const days = cal.days.map((d) => {
+    const items = d.items.slice(0, left);
+    left -= items.length;
+    more += d.items.length - items.length;
+    return { ...d, items };
+  });
+  return { ...cal, days: days.filter((d) => d.items.length), more };
+}
+
 const agenda: TemplateDef = {
   id: "agenda",
   label: "Agenda",
@@ -1324,8 +1382,9 @@ const agenda: TemplateDef = {
     ...pageStyleFields,
   ],
   build(f, images, brand, data) {
-    const cal = data?.agenda;
     const t = theme(f, images, brand, LIGHT_BG);
+    // Klein scherm: hoogstens vier afspraken, anders worden de letters te klein.
+    const cal = data?.agenda && t.small ? firstItems(data.agenda, 4) : data?.agenda;
     const header = h(
       "div",
       { display: "flex", marginBottom: 40 },
@@ -1343,7 +1402,7 @@ const agenda: TemplateDef = {
     const showDays = pick(f, agendaPeriod) !== "1" || cal.days[0]!.label !== "Vandaag";
     const rows = cal.days.reduce((n, d) => n + d.items.length, 0);
     const withLocation = cal.days.reduce((n, d) => n + d.items.filter((i) => i.location).length, 0);
-    const availH = t.h - (t.portrait ? 170 : 150) - (t.footer ? FOOTER_H : 0) - 132 - (t.panel ? 112 : 0) - (cal.more ? 60 : 0);
+    const availH = t.h - padY(t) - (t.footer ? t.footerH : 0) - 132 - (t.panel ? 112 : 0) - (cal.more ? 60 : 0);
     let size = 52;
     for (; size > 26; size -= 2) {
       const rowH = size * 1.25 + Math.round(size * 0.5) * 2 + 2;
@@ -1589,7 +1648,7 @@ const menu: TemplateDef = {
     const photoH = image && t.portrait ? 480 : 0;
     const area = {
       w: t.w - 2 * t.padX - (t.sideBar ? 28 : 0) - (t.panel ? 128 : 0) - (photoW ? photoW + 60 : 0),
-      h: t.h - (t.portrait ? 110 : 90) - 60 - (t.footer ? FOOTER_H : 0) - (t.panel ? 112 : 0) - (header ? titleSize * 1.1 + 40 : 0) - (photoH ? photoH + 50 : 0),
+      h: t.h - padY(t) - (t.footer ? t.footerH : 0) - (t.panel ? 112 : 0) - (header ? titleSize * 1.1 + 40 : 0) - (photoH ? photoH + 50 : 0),
       gapX: t.portrait ? 50 : 70,
     };
     const { m, n, colW, cols, overflow } = layoutMenu(cats, area, { columns: pick(f, menuColumns), maxCols: t.portrait || photoW ? 2 : 3, euro, desc });
@@ -1664,7 +1723,7 @@ const menu: TemplateDef = {
       { flexGrow: 1, alignSelf: "stretch" },
       header,
       columns,
-      overflow ? h("div", { display: "flex", fontSize: 26, color: t.muted, marginTop: 12 }, "Niet alles past op deze dia: kies minder categorieën of maak een tweede menudia.") : null,
+      overflow ? named(TOO_MUCH, h("div", { display: "flex", fontSize: 26, color: t.muted, marginTop: 12 }, "Niet alles past op deze dia: kies minder categorieën of maak een tweede menudia.")) : null,
     );
     if (t.portrait) return page(t, brand, image ? framed(t, image, { width: "100%", height: photoH, flexShrink: 0, marginBottom: 50 }) : null, body);
     return page(t, brand, body, image ? framed(t, image, { width: photoW, flexShrink: 0, marginLeft: 60 }) : null);
@@ -1883,7 +1942,7 @@ const instagram: TemplateDef = {
     const account = (size: number) => h("div", { display: "flex", fontSize: size, fontWeight: 700, color: t.muted }, `@${ig.username}`);
     // Ruimte binnen de marges (zie page), en binnen het vlak achter de tekst als dat aan staat.
     const inW = t.w - 2 * t.padX - (t.sideBar ? 28 : 0);
-    const inH = t.h - (t.portrait ? 170 : 150) - (t.footer ? FOOTER_H : 0);
+    const inH = t.h - padY(t) - (t.footer ? t.footerH : 0);
 
     if (oneByOne(f)) {
       const post = ig.posts[ig.show ?? 0] ?? ig.posts[0]!;
@@ -1991,7 +2050,7 @@ const aftellen: TemplateDef = {
       const eventSize = fitFontSize(event.length * 3, t.portrait ? 88 : 96, 48);
       // Het getal zo groot als past, ook als de tekst eronder over meer regels loopt.
       const textW = t.w - 2 * t.padX - (t.panel ? 128 : 0) - 60;
-      const free = t.h - 170 - (t.footer ? FOOTER_H : 0) - (t.panel ? 112 : 0);
+      const free = t.h - (t.small ? padY(t) : 170) - (t.footer ? t.footerH : 0) - (t.panel ? 112 : 0);
       const rest = 2 * 64 * 1.2 + linesFor(event, eventSize, textW * 0.9, true) * eventSize * 1.1 + 12 + sub.reduce((n, s) => n + linesFor(s, 44, textW) * 44 * 1.2 + 10, 32);
       const count = String(left);
       const size = Math.round(Math.max(160, Math.min(t.portrait ? 480 : 400, free - rest, textW / (count.length * 0.65))));
@@ -2135,7 +2194,7 @@ function freeTheme(f: SlideFields, images: ResolvedImages, brand: Brand): Theme 
 /** Wat de editor nodig heeft om onderdelen tijdens het slepen te tekenen zoals op de dia. */
 export function freeStage(f: SlideFields, images: ResolvedImages, brand: Brand) {
   const t = freeTheme(f, images, brand);
-  return { ink: t.ink, heading: t.heading, line: t.line, frame: t.frame, footerTop: t.footer ? t.h - FOOTER_H : null, primary: brand.primary, accent: brand.accent, orgName: brand.orgName };
+  return { ink: t.ink, heading: t.heading, line: t.line, frame: t.frame, footerTop: t.footer ? ((t.h - t.footerH) * freeCanvas(t.portrait).h) / t.h : null, primary: brand.primary, accent: brand.accent, orgName: brand.orgName };
 }
 
 /** Kleuren voor tekst op een vrije dia; "auto" kijkt naar het vlak waar de tekst op ligt. */
@@ -2197,7 +2256,7 @@ function freeElement(items: FreeItem[], i: number, t: Theme, images: ResolvedIma
       return h(
         "div",
         { ...box, flexDirection: "column", justifyContent: VALIGN[it.valign] },
-        listRows(parseLines(it.text), { size: it.size, leftW: Math.round(it.w * 0.307), stack: it.w < 1000, left: c.heading, right: c.ink, line: c.line, bullet: brand.accent }),
+        listRows(parseLines(it.text), { size: it.size, leftW: Math.round(it.w * (t.small ? SMALL_LEFT : 0.307)), stack: (it.w * freeCanvas(t.portrait).w) / t.w < 1000, left: c.heading, right: c.ink, line: c.line, bullet: brand.accent }),
       );
     case "shape": {
       const radius = { huisstijl: t.frame.radius, recht: 0, rond: 9999 }[it.corners];
@@ -2245,6 +2304,14 @@ export function freeText(it: FreeItem, brand: Brand): El {
   return { ...el, props: { ...el.props, style } };
 }
 
+/** De onderdelen van een vrije dia op de maat van het vlak; de indeling zelf staat altijd in tv-maten (freeCanvas). */
+function freeItems(f: SlideFields, t: Theme): FreeItem[] {
+  const items = itemsFor(f.layout, t.portrait);
+  const k = t.w / freeCanvas(t.portrait).w;
+  if (k === 1) return items;
+  return items.map((i) => ({ ...i, x: Math.round(i.x * k), y: Math.round(i.y * k), w: Math.max(1, Math.round(i.w * k)), h: Math.max(1, Math.round(i.h * k)), size: Math.round(i.size * k) }));
+}
+
 const vrij: TemplateDef = {
   id: "vrij",
   label: "Vrij indelen",
@@ -2253,19 +2320,19 @@ const vrij: TemplateDef = {
   fields: [{ name: "layout", label: "Indeling", kind: "layout" }, ...freeMedia, ...pageStyleFields.filter((f) => f !== panel)],
   clean: cleanFreeFields,
   videoFit: (f) => itemsFor(f.layout, false).find((i) => i.type === "video")?.fit ?? "vullen",
-  videoFrame(f, portrait) {
-    const t = freeTheme(f, {}, { orgName: "", primary: "#000000", accent: "#000000", logo: null, portrait });
-    const it = itemsFor(f.layout, !!portrait).find((i) => i.type === "video");
+  videoFrame(f, format) {
+    const t = freeTheme(f, {}, { orgName: "", primary: "#000000", accent: "#000000", logo: null, ...format });
+    const it = freeItems(f, t).find((i) => i.type === "video");
     if (!it) return { x: 0, y: 0, w: t.w, h: t.h, radius: 0 };
     const { radius, border: b } = freeFrame(it, t);
     return { x: it.x + b, y: it.y + b, w: it.w - 2 * b, h: it.h - 2 * b, radius: Math.max(0, radius - b) };
   },
   build(f, images, brand) {
     const t = freeTheme(f, images, brand);
-    const items = itemsFor(f.layout, t.portrait);
+    const items = freeItems(f, t);
     return screen(
       t,
-      t.sideBar ? h("div", { display: "flex", position: "absolute", top: 0, left: 0, width: 28, height: t.footer ? t.h - FOOTER_H : t.h, backgroundColor: brand.accent }) : null,
+      t.sideBar ? h("div", { display: "flex", position: "absolute", top: 0, left: 0, width: 28, height: t.footer ? t.h - t.footerH : t.h, backgroundColor: brand.accent }) : null,
       t.footer ? h("div", { display: "flex", position: "absolute", left: 0, bottom: 0, width: t.w, flexDirection: "column" }, footer(brand, t)) : null,
       ...items.map((_, i) => freeElement(items, i, t, images, brand)),
     );
@@ -2314,15 +2381,16 @@ const zoneRefresh: FieldDef = {
 };
 
 /** Waar de vakken staan. Liggend naast elkaar, staand onder elkaar; de lichtkrant altijd onderin. */
-export function zoneBoxes(f: SlideFields, portrait: boolean): { main: FrameBox; side: FrameBox; ticker: FrameBox | null } {
-  const { w, h: hgt } = canvas({ portrait });
-  const ticker = tickerLines(f).length ? { x: 0, y: hgt - FOOTER_H, w, h: FOOTER_H, radius: 0 } : null;
+export function zoneBoxes(f: SlideFields, format: Format): { main: FrameBox; side: FrameBox; ticker: FrameBox | null } {
+  const { w, h: hgt } = canvas(format);
+  const bar = footerH(format);
+  const ticker = tickerLines(f).length ? { x: 0, y: hgt - bar, w, h: bar, radius: 0 } : null;
   const bottom = ticker ? ticker.y : hgt;
-  if (portrait) {
+  if (format.portrait) {
     const mainH = 608; // 16:9 over de hele breedte
     return { main: { x: 0, y: 0, w, h: mainH, radius: 0 }, side: { x: 0, y: mainH, w, h: bottom - mainH, radius: 0 }, ticker };
   }
-  const sideW = 600;
+  const sideW = format.small ? 540 : 600;
   const left = pick(f, zonePlace) === "links";
   return {
     main: { x: left ? sideW : 0, y: 0, w: w - sideW, h: bottom, radius: 0 },
@@ -2341,7 +2409,7 @@ function clockInTicker(clock: string | null | undefined): "links" | "rechts" | n
 }
 
 function zoneTicker(f: SlideFields, brand: Brand, clock?: string | null): TickerDef | null {
-  const bar = zoneBoxes(f, !!brand.portrait).ticker;
+  const bar = zoneBoxes(f, brand).ticker;
   if (!bar) return null;
   const spot = clockInTicker(clock);
   const box = { x: spot === "links" ? CLOCK_W + 4 : 0, y: bar.y, w: bar.w - (spot ? CLOCK_W + 4 : 0), h: bar.h };
@@ -2498,10 +2566,10 @@ const vakken: TemplateDef = {
     return side === "nieuws" ? { feed: "news", fields: { ...f, count: "6" } } : null;
   },
   ticker: zoneTicker,
-  videoFrame: (f, portrait) => zoneBoxes(f, !!portrait).main,
+  videoFrame: (f, format) => zoneBoxes(f, format ?? {}).main,
   build(f, images, brand, data) {
     const t = theme(f, images, brand, LIGHT_BG);
-    const { main, side, ticker } = zoneBoxes(f, t.portrait);
+    const { main, side, ticker } = zoneBoxes(f, brand);
     const at = (b: Omit<FrameBox, "radius">): Style => ({ display: "flex", position: "absolute", left: b.x, top: b.y, width: b.w, height: b.h, overflow: "hidden" });
     // De worker geeft bij een video een beeld uit die video mee als "video".
     const src = images.video ?? images.image ?? null;

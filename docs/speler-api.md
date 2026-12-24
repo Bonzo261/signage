@@ -68,8 +68,11 @@ Gekoppeld:
   met `"footer": true` 120 px hoger, net boven de balk.
 - `clips[].clock`: `false` als de klok op die dia uit staat; teken hem dan niet zolang die clip speelt.
   Ontbreekt het veld (oudere server), dan staat de klok op elke clip.
-- `screen`: `liggend`, `staand-rechtsom` (tv een kwartslag rechtsom gedraaid) of `staand-linksom`. De clips
-  zijn altijd 1920x1080; bij een staand scherm staat de staande dia (1080x1920) er al gedraaid in, zodat de
+- `screen`: `liggend`, `staand-rechtsom` (tv een kwartslag rechtsom gedraaid), `staand-linksom` of `klein`
+  (een scherm van 4 tot 5 inch). De clips zijn 1920x1080, bij `klein` 800x450 met grotere letters. Teken de klok
+  bij `klein` anderhalf keer zo groot, met anderhalf keer zo veel afstand tot de rand; de balk loopt dan,
+  omgerekend naar 1920x1080, van y 900 tot 1080. Een speler die `klein` niet
+  kent, behandelt het als `liggend`. Bij een staand scherm staat de staande dia (1080x1920) er al gedraaid in, zodat de
   speler niets hoeft te draaien. Wat de speler zelf over het beeld tekent (zoals de klok) draait hij mee:
   bij `staand-rechtsom` wordt punt (x, y) op de staande dia punt (y, 1080 - x) op het scherm, tekst 90°
   linksom; bij `staand-linksom` punt (1920 - y, x), tekst 90° rechtsom. De klok in de balk staat bij een

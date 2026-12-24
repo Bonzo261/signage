@@ -12,6 +12,7 @@ Hoofdlus van de speler.
   WatchdogSec in de systemd-dienst herstart systemd de hele speler als de hoofdlus vastloopt.
 - Telt hoe vaak elke dia is getoond en meldt dat aan de server (plays.py).
 - Biedt een instelpagina (poort 8080) om het serveradres te wijzigen of opnieuw te koppelen.
+- Tekent op een apparaat zonder DRM (Lenovo Smart Clock) zelf op het scherm in plaats van met mpv (fb.py).
 - Toont live webpagina's met Chromium als de speler daarvoor is ingericht (install.sh --web).
 """
 
@@ -59,6 +60,8 @@ MPV_STALL_SECONDS = 90
 PLAYS_SECONDS = 300
 PLAYS_RETRY_SECONDS = 3600
 REBOOT_COMMAND = ["sudo", "-n", "/usr/bin/systemctl", "reboot"]
+# Op Alpine (clock/install.sh) draait de speler als root en is er geen sudo of systemd.
+ROOT_REBOOT_COMMAND = ["/sbin/reboot"]
 
 
 def sd_notify(message: str) -> None:
@@ -87,6 +90,10 @@ class Config:
     # Live webpagina's tonen (install.sh --web): vereist Chromium en dat de speler in cage draait.
     web: bool = False
     browser: str | None = None
+    # "mpv", of "fb": rechtstreeks op de framebuffer tekenen (fb.py).
+    display: str = "mpv"
+    fb_device: str = "/dev/fb0"
+    backlight: str | None = None
 
     @property
     def settings_file(self) -> Path:
@@ -120,6 +127,9 @@ class Config:
             setup_port=int(raw.get("setup_port", 8080)),
             web=bool(raw.get("web", False)),
             browser=raw.get("browser"),
+            display=raw.get("display", "mpv"),
+            fb_device=raw.get("fb_device", "/dev/fb0"),
+            backlight=raw.get("backlight"),
         )
 
 
@@ -468,7 +478,7 @@ class Player:
                 if self.manifest:
                     self.send_status(self.manifest)
                 if kind == "reboot":
-                    subprocess.run(REBOOT_COMMAND, capture_output=True, timeout=30, check=True)
+                    subprocess.run(ROOT_REBOOT_COMMAND if self.is_root() else REBOOT_COMMAND, capture_output=True, timeout=30, check=True)
                     return
                 self.stop_browser()
                 self.mpv.stop()
@@ -483,8 +493,14 @@ class Player:
         self.command_done = {"id": command["id"], "ok": ok, "message": message}
 
     @staticmethod
-    def may_reboot() -> bool:
+    def is_root() -> bool:
+        return os.geteuid() == 0
+
+    @classmethod
+    def may_reboot(cls) -> bool:
         """Mag de speler het apparaat herstarten? install.sh zet daarvoor een regel in /etc/sudoers.d."""
+        if cls.is_root():
+            return os.access(ROOT_REBOOT_COMMAND[0], os.X_OK)
         try:
             return subprocess.run(["sudo", "-n", "-l", *REBOOT_COMMAND[2:]], capture_output=True, timeout=10).returncode == 0
         except (OSError, subprocess.SubprocessError):
@@ -527,7 +543,8 @@ class Player:
 
     def offline_notice(self) -> None:
         if not self.manifest:
-            self.show("Geen verbinding met de server.\nControleer de wifi, of verbind met de hotspot van de speler om wifi in te stellen." + self.setup_hint())
+            hotspot = "" if self.config.display == "fb" else ", of verbind met de hotspot van de speler om wifi in te stellen"
+            self.show(f"Geen verbinding met de server.\nControleer de wifi{hotspot}." + self.setup_hint())
 
     def clip_file(self, clip: dict) -> Path:
         return self.clips_dir / f"{clip['sha256']}.mp4"
@@ -727,7 +744,12 @@ def main() -> None:
 
     config = Config.load(args.config, args.boot_config)
     config.data_dir.mkdir(parents=True, exist_ok=True)
-    mpv = Mpv(config.data_dir / "mpv.sock", config.mpv_args, Path(__file__).resolve().parent.parent / "mpv")
+    if config.display == "fb":
+        from .fb import Backlight, FbPlayer, Framebuffer  # vereist Pillow, dat een gewone speler niet nodig heeft
+
+        mpv = FbPlayer(Framebuffer(config.fb_device), Backlight(Path(config.backlight) if config.backlight else None))
+    else:
+        mpv = Mpv(config.data_dir / "mpv.sock", config.mpv_args, Path(__file__).resolve().parent.parent / "mpv")
     exe = find_browser(config.browser)
     browser = Browser(exe, config.data_dir / "browser") if web_capable(config.web, exe) else None
     if config.web and not browser:
@@ -738,7 +760,10 @@ def main() -> None:
             SetupServer(player, config.password_file, config.setup_port).start()
         except OSError as err:
             log.warning("Instelpagina kan niet starten: %s", err)
-    PlayEvents(mpv.socket_path, player.plays).start()
+    if config.display == "fb":
+        mpv.counter = player.plays
+    else:
+        PlayEvents(mpv.socket_path, player.plays).start()
     try:
         player.run()
     finally:

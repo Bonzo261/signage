@@ -203,7 +203,7 @@ describe("Zelf indelen", () => {
     return file;
   }
 
-  for (const orientation of ["liggend", "staand-rechtsom"])
+  for (const orientation of ["liggend", "staand-rechtsom", "klein"])
     it.each(cases)(`ziet er hetzelfde uit als het origineel (${orientation}): %s %o`, async (template, f) => {
       await db.query("UPDATE presentations SET orientation = $2 WHERE id = $1", [pres, orientation]);
       const fields = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v === "RED" ? red : v === "VIDEO" ? video : v]));
@@ -214,13 +214,16 @@ describe("Zelf indelen", () => {
       const copyId = /\/slides\/([0-9a-f-]+)/.exec(String(res.headers.location))![1]!;
       expect(await slide(copyId)).toMatchObject({ template: "vrij", enabled: false, position: before.position + 1 });
       expect((await slide(id)).fields).toEqual(before.fields);
+      // Klein scherm: het vlak van de dia hangt af van hoeveel tekst erop staat (fitSmall).
+      const size = orientation === "klein" ? "scale=1280:720:flags=area," : "";
       // Grootste gemiddelde verschil (0-255) in een vakje van 40x40; een regel die verspringt geeft 80 of meer.
+      // Klein scherm: afronden op een kleiner vlak scheelt een pixel, bij grotere letters.
       const { stdout } = await run(
         "ffmpeg",
-        ["-loglevel", "error", "-i", await preview(id, "a.png"), "-i", await preview(copyId, "b.png"), "-filter_complex", "[0]format=gray[a];[1]format=gray[b];[a][b]blend=all_mode=difference,scale=iw/40:ih/40:flags=area", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+        ["-loglevel", "error", "-i", await preview(id, "a.png"), "-i", await preview(copyId, "b.png"), "-filter_complex", `[0]${size}format=gray[a];[1]${size}format=gray[b];[a][b]blend=all_mode=difference,scale=iw/40:ih/40:flags=area`, "-f", "rawvideo", "-pix_fmt", "gray", "-"],
         { encoding: "buffer" },
       );
-      expect(Math.max(...(stdout as unknown as Buffer))).toBeLessThanOrEqual(35);
+      expect(Math.max(...(stdout as unknown as Buffer))).toBeLessThanOrEqual(orientation === "klein" ? 60 : 35);
       await db.query("UPDATE presentations SET orientation = 'liggend' WHERE id = $1", [pres]);
     });
 
