@@ -245,6 +245,38 @@ class PlayLogTest {
     }
 }
 
+class WifiTest {
+    @Test
+    fun beveiligingUitDeGegevensVanAndroid() {
+        assertEquals(WifiSecurity.PASSWORD, wifiSecurity("[WPA2-PSK-CCMP][ESS]"))
+        assertEquals(WifiSecurity.PASSWORD, wifiSecurity("[WPA2-PSK+SAE-CCMP][ESS]"))
+        assertEquals(WifiSecurity.OPEN, wifiSecurity("[ESS]"))
+        assertEquals(WifiSecurity.UNSUPPORTED, wifiSecurity("[WPA2-EAP-CCMP][ESS]"))
+        assertEquals(WifiSecurity.UNSUPPORTED, wifiSecurity("[RSN-SAE-CCMP][ESS]"))
+        assertEquals(WifiSecurity.UNSUPPORTED, wifiSecurity("[WEP][ESS]"))
+    }
+
+    @Test
+    fun elkNetwerkEenKeerSterksteBovenaan() {
+        val found = listOf(
+            WifiNetwork("Bad", -70, WifiSecurity.PASSWORD),
+            WifiNetwork("", -30, WifiSecurity.PASSWORD),
+            WifiNetwork("Gast", -50, WifiSecurity.OPEN),
+            WifiNetwork("Bad", -40, WifiSecurity.PASSWORD),
+        )
+        assertEquals(listOf("Bad" to -40, "Gast" to -50), nearbyNetworks(found).map { it.ssid to it.level })
+    }
+
+    @Test
+    fun naamEnWachtwoordControleren() {
+        assertNull(wifiInputError("Gast", ""))
+        assertNull(wifiInputError("Bad", "12345678"))
+        assertTrue(wifiInputError(" ", "12345678") != null)
+        assertTrue(wifiInputError("Bad", "1234567") != null)
+        assertTrue(wifiInputError("é".repeat(17), "") != null)
+    }
+}
+
 class PinLockTest {
     @Test
     fun naVijfFoutePogingenEenMinuutDicht() {

@@ -24,21 +24,26 @@ import android.widget.TextView
 import android.widget.Toast
 
 /**
- * Instellingen op het apparaat zelf: serveradres, opnieuw koppelen en automatisch starten. Werkt met touch en
+ * Instellingen op het apparaat zelf: wifi, serveradres, opnieuw koppelen en automatisch starten. Werkt met touch en
  * afstandsbediening. Is de speler gekoppeld, dan vraagt het scherm eerst de pincode (zie PinLock.kt).
  */
 class SettingsActivity : Activity() {
     private companion object {
         val BACKGROUND = Color.parseColor("#0B1B2E")
         const val UNLOCKED = "unlocked"
+        const val LOCATION_REQUEST = 1
         const val PIN_IDLE_MS = 30_000L
         const val SETTINGS_IDLE_MS = 5 * 60_000L
     }
 
     private val controller get() = (application as App).controller
+    private val wifi get() = (application as App).wifi
     private lateinit var status: TextView
     private lateinit var autostart: TextView
     private lateinit var update: TextView
+    private lateinit var wifiStatus: TextView
+    private lateinit var wifiButton: Button
+    private var dialog: AlertDialog? = null
     private lateinit var url: EditText
     private lateinit var leaveKiosk: Button
     /** Het pincodescherm, zolang de instellingen nog op slot zitten. */
@@ -81,6 +86,12 @@ class SettingsActivity : Activity() {
         col.addView(text("Dialoop instellen", 26f, bold = true))
         status = text("", 16f)
         col.addView(status)
+
+        col.addView(heading("Wifi"))
+        wifiStatus = text("", 16f)
+        col.addView(wifiStatus)
+        wifiButton = button("Wifi wijzigen") { changeWifi() }
+        col.addView(wifiButton)
 
         col.addView(heading("App bijwerken"))
         update = text("", 16f)
@@ -154,9 +165,15 @@ class SettingsActivity : Activity() {
 
     override fun onPause() {
         controller.updater.onChange = null
+        wifi.onChange = null
         pausedAt = SystemClock.elapsedRealtime()
         window.decorView.removeCallbacks(closeWhenIdle)
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        dialog?.dismiss()
+        super.onDestroy()
     }
 
     override fun onUserInteraction() {
@@ -179,6 +196,94 @@ class SettingsActivity : Activity() {
         refresh()
         controller.updater.onChange = { update.text = it }
         controller.updater.check()
+        wifi.onChange = { refresh() }
+    }
+
+    // ---------- Wifi ----------
+
+    private fun changeWifi() {
+        if (!wifi.canManage) {
+            // Android 10 en nieuwer zonder kioskmodus: alleen Android zelf mag de wifi wijzigen.
+            try {
+                startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+            } catch (e: ActivityNotFoundException) {
+                toast("Wijzig de wifi in de instellingen van het apparaat")
+            }
+        } else if (wifi.canScan || Kiosk.isOwner(this)) {
+            scanWifi()
+        } else {
+            requestPermissions(wifi.scanPermissions, LOCATION_REQUEST)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // Ook zonder toestemming: dan blijft de naam van het netwerk zelf typen over.
+        if (requestCode == LOCATION_REQUEST && pinView == null) scanWifi()
+    }
+
+    private fun scanWifi() {
+        wifiButton.isEnabled = false
+        wifiStatus.text = "Netwerken zoeken…"
+        wifi.scan { found ->
+            if (isFinishing || isDestroyed) return@scan
+            wifiButton.isEnabled = true
+            refresh()
+            restartIdleTimer()
+            val labels = found.map { if (it.security == WifiSecurity.UNSUPPORTED) "${it.ssid} (kan niet: andere beveiliging)" else it.ssid }
+            dialog = AlertDialog.Builder(this)
+                .setTitle(if (found.isEmpty()) "Geen netwerken gevonden" else "Kies een netwerk")
+                .setItems((labels + "Ander netwerk…").toTypedArray()) { _, i ->
+                    val network = found.getOrNull(i)
+                    if (network?.security == WifiSecurity.UNSUPPORTED) toast("Dit netwerk heeft een beveiliging die de speler niet kan") else askWifi(network)
+                }
+                .setNegativeButton("Annuleren", null)
+                .show()
+        }
+    }
+
+    /** Vraagt het wachtwoord, en zonder [network] ook de naam. */
+    private fun askWifi(network: WifiNetwork?) {
+        restartIdleTimer()
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val name = EditText(this).apply {
+            hint = "Naam van het netwerk"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setSingleLine()
+        }
+        // Zichtbaar: op een klein scherm of met een afstandsbediening typ je anders snel iets verkeerd.
+        val password = EditText(this).apply {
+            hint = "Wachtwoord (leeg: open of al bewaard)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            setSingleLine()
+        }
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, 0, pad, 0)
+            if (network == null) addView(name)
+            if (network?.security != WifiSecurity.OPEN) addView(password)
+        }
+        val builder = AlertDialog.Builder(this)
+            .setTitle(network?.ssid ?: "Ander netwerk")
+            .setView(ScrollView(this).apply { addView(fields) })
+            .setPositiveButton("Verbinden", null)
+            .setNegativeButton("Annuleren", null)
+        if (network == null) builder.setNeutralButton("Alleen bewaren", null)
+        val asked = builder.show()
+        dialog = asked
+        // Bij een fout blijft het venster open, zodat je niet opnieuw hoeft te typen.
+        fun submit(action: (String, String) -> Unit) {
+            val ssid = network?.ssid ?: name.text.toString().trim()
+            val error = wifiInputError(ssid, password.text.toString())
+            if (error != null) {
+                toast(error)
+                return
+            }
+            asked.dismiss()
+            action(ssid, password.text.toString())
+        }
+        asked.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { submit { ssid, pw -> wifi.connect(ssid, pw, hidden = network == null) } }
+        asked.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener { submit { ssid, pw -> wifi.saveOnly(ssid, pw) } }
     }
 
     private fun refresh() {
@@ -186,6 +291,9 @@ class SettingsActivity : Activity() {
         status.text = controller.statusLabel() +
             "\nIP-adres: $addresses\nVersie: ${BuildConfig.VERSION_NAME}" +
             "\nLive webpagina's: ${if (controller.webCapable) "ja" else "nee (geen WebView op dit apparaat)"}"
+        wifiStatus.text = listOfNotNull(wifi.message, wifi.currentSsid()?.let { "Netwerk: $it" }).joinToString("\n")
+            .ifEmpty { if (wifi.canManage) "Kies een ander netwerk, ook zonder internet." else "Opent de wifi-instellingen van Android." }
+        wifiButton.isEnabled = !wifi.busy
         val yes = { b: Boolean -> if (b) "ja" else "nee" }
         autostart.text = "Startscherm: ${yes(Kiosk.isDefaultHome(this))}\n" +
             "Weergeven over andere apps: ${yes(Kiosk.canDrawOverlays(this))}\n" +

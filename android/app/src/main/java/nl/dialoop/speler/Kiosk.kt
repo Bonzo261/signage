@@ -35,6 +35,23 @@ object Kiosk {
         dpm(context).reboot(admin(context))
     }
 
+    /** In kioskmodus: netwerken in de buurt mogen zien zonder dat iemand het hoeft toe te staan. Daarvoor moet ook locatie aan staan. */
+    fun allowWifiScan(context: Context, permissions: Array<String>) {
+        val dpm = dpm(context)
+        val admin = admin(context)
+        permissions.forEach {
+            runCatching { dpm.setPermissionGrantState(admin, context.packageName, it, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED) }
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                dpm.setLocationEnabled(admin, true)
+            } else {
+                @Suppress("DEPRECATION")
+                dpm.setSecureSetting(admin, Settings.Secure.LOCATION_MODE, Settings.Secure.LOCATION_MODE_SENSORS_ONLY.toString())
+            }
+        }.onFailure { Log.w("Dialoop", "Locatie aanzetten voor wifi mislukt", it) }
+    }
+
     /** In kioskmodus: vastzetten als startscherm en de app niet laten verlaten. */
     fun enterIfOwner(activity: Activity) {
         if (!isOwner(activity)) return

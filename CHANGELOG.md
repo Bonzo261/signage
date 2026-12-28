@@ -10,6 +10,8 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
 
 ### Nieuw
 
+- **Wifi wijzigen in de Android-app**: bij de instellingen op het apparaat zelf, ook zonder internet. Lukt het niet,
+  dan gaat het apparaat terug naar het vorige netwerk. Een netwerk voor een andere plek kun je alvast bewaren.
 - **Klein scherm**: kies bij een presentatie *Klein scherm van 4 tot 5 inch*, bijvoorbeeld voor een Lenovo Smart
   Clock. De server maakt dan grotere letters en kleine clips (800×450). De klok op het scherm wordt ook groter; de
   Android-app moet daarvoor bijgewerkt zijn, een Raspberry Pi werkt zichzelf bij.

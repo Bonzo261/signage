@@ -80,6 +80,18 @@ adb shell am start -n nl.dialoop.speler/.PlayerActivity --es server https://sign
 scherm 3 seconden ingedrukt. Staat er een melding (zoals de koppelcode), dan is OK of één tik genoeg. De
 terugknop doet in de speler niets, zodat niemand hem per ongeluk wegdrukt.
 
+## Wifi wijzigen
+
+Open de instellingen en kies **Wifi wijzigen**. Dat kan ook zonder internet. Kies het netwerk en typ het wachtwoord.
+Lukt verbinden niet, dan gaat het apparaat terug naar het vorige netwerk.
+
+Gaat het apparaat naar een andere plek? Kies **Ander netwerk…**, typ de naam en het wachtwoord van de wifi daar en
+kies **Alleen bewaren**. Het verbindt dan daar vanzelf.
+
+Dit werkt op Android 8 en 9 (zoals de Lenovo Smart Clock) en in kioskmodus ook op nieuwere versies. Op andere
+apparaten opent de knop de wifi-instellingen van Android. Netwerken met alleen WPA3 of met een gebruikersnaam kunnen
+niet.
+
 ## Pincode op de instellingen
 
 Is de speler gekoppeld, dan vraagt de app een pincode van vier cijfers voordat de instellingen opengaan. Je
@@ -186,7 +198,7 @@ Dit kan helemaal op GitHub, ook op een telefoon:
 | --- | --- | --- |
 | Tv aan en uit | HDMI-CEC | Beeld zwart; na de slaaptijd van het apparaat gaat het scherm uit (Android TV: tv uit via CEC) |
 | Webpagina's | Alleen met `install.sh --web` (Pi 4/5, mini-pc) | Altijd, met de ingebouwde WebView |
-| Wifi instellen | Hotspot met instelpagina | In de Android-instellingen van het apparaat |
+| Wifi instellen | Hotspot met instelpagina | Knop **Wifi wijzigen** in de instellingen van de app |
 | Instellingen | Instelpagina op poort 8080 | Op het apparaat zelf (MENU of OK lang indrukken), met pincode |
 | Updates | Vanzelf via de server | Knop **Bijwerken** in de instellingen van de app |
 | Apparaat herstarten op afstand | Ja | Alleen in kioskmodus |

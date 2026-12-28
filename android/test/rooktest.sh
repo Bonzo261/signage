@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rooktest van de Android-speler in een emulator: koppelen, clips downloaden, afspelen, live webpagina,
-# status melden, een schermafbeelding op afstand, zelf wisselen volgens de dagplanning, de pincode op de instellingen en de app bijwerken vanaf de
+# status melden, een schermafbeelding op afstand, zelf wisselen volgens de dagplanning, de pincode op de instellingen, wifi wijzigen en de app bijwerken vanaf de
 # server. Draait in .github/workflows/android.yml.
 # Gebruik: rooktest.sh <apk> <werkmap> <nieuwere apk>
 set -euo pipefail
@@ -138,6 +138,29 @@ sleep 25
 adb shell input keyevent KEYCODE_MENU
 sleep 5
 unlock
+
+# Wifi: netwerken in de buurt zien, en na een netwerk dat er niet is terug naar het oude.
+wifi_fail=0
+wait_text() {
+  for _ in $(seq 1 "$2"); do screen_has "$1" && return 0; sleep 2; done
+  echo "FOUT: niet in beeld: $1"
+  adb exec-out cat /sdcard/ui.xml || true
+  return 1
+}
+tap "Wifi wijzigen" || wifi_fail=1
+wait_text "AndroidWifi" 8 || wifi_fail=1
+shot 7-wifi-kiezen
+tap "Ander netwerk…" || wifi_fail=1
+sleep 2
+adb shell input text "BestaatNiet"
+shot 7-wifi-naam
+tap Verbinden || wifi_fail=1
+wait_text "BestaatNiet is niet gelukt" 40 || wifi_fail=1
+sleep 10
+shot 7-wifi-terug
+adb shell dumpsys wifi | grep -m1 "mWifiInfo" || true
+adb shell dumpsys wifi | grep -m1 "mWifiInfo" | grep -q "AndroidWifi" || { echo "FOUT: niet terug op het oude netwerk"; wifi_fail=1; }
+
 tap Bijwerken || update_fail=1
 wait_updated || { echo "FOUT: bijwerken in kioskmodus mislukt"; update_fail=1; }
 sleep 5
@@ -159,7 +182,7 @@ echo "::group::Nepserver"
 cat "$OUT/server.log"
 echo "::endgroup::"
 
-fail=$((update_fail | pin_fail))
+fail=$((update_fail | pin_fail | wifi_fail))
 echo "Planning:"; sort "$OUT/planning.log" | uniq -c || true
 grep -q "^voor: goed" "$OUT/planning.log" 2>/dev/null || { echo "FOUT: speler toont niet eerst de gewone presentatie"; fail=1; }
 grep -q "^na: goed" "$OUT/planning.log" 2>/dev/null || { echo "FOUT: speler wisselt niet zelf volgens de planning"; fail=1; }

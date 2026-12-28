@@ -346,7 +346,7 @@ class Controller(private val context: Context) {
 
     private fun offlineNotice() {
         if (manifest == null) {
-            show("Geen verbinding met de server.\nControleer de wifi of het netwerk van dit apparaat.\n\n${api?.baseUrl ?: ""}")
+            show("Geen verbinding met de server.\nControleer de wifi of het netwerk van dit apparaat.\nWifi wijzigen: tik op het scherm of druk op OK.\n\n${api?.baseUrl ?: ""}")
         }
     }
 

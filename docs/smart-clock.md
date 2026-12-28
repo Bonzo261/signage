@@ -37,7 +37,8 @@ Windows komt dat hierop neer:
 
 Let op:
 
-- **Haal de USB-kabel los zodra het programma om het IP-adres van de klok vraagt.** Vanaf dan gaat alles via wifi.
+- **Haal de USB-kabel los zodra het programma om het IP-adres van de klok vraagt.** Daarna heb je hem nog
+  één keer nodig, voor de stap met Magisk; sluit hem pas weer aan als het programma erom vraagt.
   Een draaiende klok zet zelf spanning op zijn USB-poort, en die hoort niet je computer in te gaan.
 - Bewaar `backup\clock.zip` op een veilige plek. Dat is de enige weg terug naar de oude software.
 - Zet de klok nooit met zijn eigen fabrieksreset terug; gebruik `lck restore`.
@@ -92,7 +93,7 @@ erin: de speler hoort vanzelf terug te komen.
 | `unauthorized` bij `adb` | Gebruik dezelfde computer en gebruiker als bij `lck setup` (op een Mac met `sudo`) |
 | Kiosk Satellite staat er al op, maar is nog geen *device owner* | `%ADB% -s %KLOK% uninstall me.jxl.kiosk_satellite` (Mac en Linux: `$ADB -s $KLOK ...`), en dan verder met stap 3 |
 | `Not allowed to set the device owner` | Kiosk Satellite is al kioskbeheerder: je was te laat met Ctrl+C. Zoek dit eerst uit voordat je verdergaat |
-| Andere wifi | `lck\lck wifi` in dezelfde map |
+| Andere wifi | Houd het scherm 3 seconden aangeraakt en kies **Wifi wijzigen**, of `lck\lck wifi` in dezelfde map |
 
 ## Wat je kunt verwachten
 
