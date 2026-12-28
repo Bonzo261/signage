@@ -10,6 +10,8 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
 
 ### Nieuw
 
+- **Presentatie dupliceren**: maakt een losse kopie met alle dia's, video's en instellingen, bijvoorbeeld voor een klein
+  scherm naast de tv.
 - **Wifi wijzigen in de Android-app**: bij de instellingen op het apparaat zelf, ook zonder internet. Lukt het niet,
   dan gaat het apparaat terug naar het vorige netwerk. Een netwerk voor een andere plek kun je alvast bewaren.
 - **Klein scherm**: kies bij een presentatie *Klein scherm van 4 tot 5 inch*, bijvoorbeeld voor een Lenovo Smart

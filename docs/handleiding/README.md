@@ -224,6 +224,14 @@ in de editor zie je waar de dia nog meer in staat. Per presentatie kies je allee
 in die dia op **Loskoppelen**: hij wordt een eigen kopie en verandert niet meer mee. Ook **Dupliceren** maakt een
 losse kopie.
 
+### Een hele presentatie dupliceren
+
+Wil je dezelfde dia's op een ander soort scherm, bijvoorbeeld op de tv en op een klein scherm? Open de presentatie
+en klik bovenaan op **Dupliceren**. Je krijgt een losse kopie met alle dia's, foto's, video's en instellingen. Geef
+de kopie onderaan een eigen naam, kies bij **Scherm** het soort scherm en kies de kopie daarna bij **Spelers**.
+
+Een wijziging in de kopie verandert het origineel niet, en andersom. De dagplanning en deellinks gaan niet mee.
+
 ## De opmaak van een dia
 
 Een dia volgt standaard de opmaak die bij [Huisstijl](#de-huisstijl-instellen) is ingesteld. Wil je één dia

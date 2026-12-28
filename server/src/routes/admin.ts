@@ -15,6 +15,7 @@ import { parsePages, pdfPageCount, pdfPagePng } from "../pdf.js";
 import { MAX_VIDEO_BYTES, storeUpload } from "../media.js";
 import { mediaPath, mimeLike, previewPath, screenshotPath } from "../storage.js";
 import { mailConfigured, parseEmails, sendMail } from "../mail.js";
+import { API_SLIDE_LABEL } from "./api.js";
 import { PLAYER_COMMANDS, type PlayerCommand } from "./player.js";
 import { STYLE_FIELDS, freeStage, getTemplate, isStyleField, oneByOne, pick, resolveFields, templates, type FieldDef, type FieldGroup, type LiveData, type TemplateDef } from "../templates.js";
 import { CLOCK_POSITIONS, TRANSITIONS, webMode, webSlide } from "../presentation-playlist.js";
@@ -425,7 +426,8 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       html`<p><a href="/presentations">← Presentaties</a></p><h1>${pres.name}</h1>
       <p class="row"><a class="btn" href="/presentations/${pres.id}/play" target="_blank">Voorbeeld afspelen</a>
         <a class="btn secondary" href="#delen">Delen voor review</a>
-        <a class="btn secondary" href="/presentations/${pres.id}/export.json">Exporteren</a></p>
+        <a class="btn secondary" href="/presentations/${pres.id}/export.json">Exporteren</a>
+        <form class="inline" method="post" action="/presentations/${pres.id}/duplicate"><button class="secondary" type="submit" title="Maakt een losse kopie met alle dia's, bijvoorbeeld voor een ander soort scherm">Dupliceren</button></form></p>
       ${busy ? html`<p class="muted">Dia's worden gemaakt; deze pagina ververst vanzelf.</p>` : ""}
       ${urgent
         ? html`<form class="card row" method="post" action="/presentations/${pres.id}/urgent/stop" style="border:2px solid #d93025">
@@ -527,6 +529,29 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       await db.query("UPDATE slides SET render_status = 'pending', updated_at = now() WHERE presentation_id = $1 AND duration_s IS NULL", [pres.id]);
     }
     return go(reply, `/presentations/${pres.id}`, "Opgeslagen.");
+  });
+
+  // Losse kopie met alle dia's en instellingen, voor bijvoorbeeld een ander soort scherm. Spelers, dagplanning, deellinks en
+  // een lopende spoedmelding horen bij het origineel; de dia die de spoed-API zelf aanmaakt ook.
+  app.post<{ Params: { id: string } }>("/presentations/:id/duplicate", async (req, reply) => {
+    const pres = await loadPresentation(req, req.params.id);
+    if (!pres) return reply.code(404).send("Niet gevonden");
+    const { rows } = await db.query(
+      `WITH copy AS (
+         INSERT INTO presentations (org_id, name, default_duration_s, orientation, clock_enabled, clock_position, transition)
+         SELECT org_id, left(name, 92) || ' (kopie)', default_duration_s, orientation, clock_enabled, clock_position, transition
+           FROM presentations WHERE id = $1 RETURNING id
+       ), copied AS (
+         INSERT INTO slides (org_id, presentation_id, position, label, template, fields, enabled, show_from, show_until, duration_s,
+                             show_days, show_time_from, show_time_until, show_clock)
+         SELECT s.org_id, copy.id, s.position, s.label, s.template, s.fields, s.enabled, s.show_from, s.show_until, s.duration_s,
+                s.show_days, s.show_time_from, s.show_time_until, s.show_clock
+           FROM slides s, copy WHERE s.presentation_id = $1 AND s.label <> $2
+       )
+       SELECT id FROM copy`,
+      [pres.id, API_SLIDE_LABEL],
+    );
+    return go(reply, `/presentations/${rows[0].id}`, "Kopie gemaakt. Geef hem onderaan een eigen naam en kies daar het soort scherm. Wijzigingen hier veranderen het origineel niet.");
   });
 
   app.post<{ Params: { id: string } }>("/presentations/:id/clock", async (req, reply) => {
