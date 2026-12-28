@@ -66,6 +66,8 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
 
 ### Opgelost
 
+- Zolang de dia's werden gemaakt, ververste de pagina van een presentatie elke 5 seconden en was een nieuwe naam die je
+  typte weer weg. Nu wacht het verversen op je. Bovenaan staat een knop **Naam en instellingen**.
 - Aan de responstijd van het inlogscherm was te merken of er een account bij een e-mailadres hoorde.
 - Een bezoeker kon een verzonnen IP-adres meesturen (`X-Forwarded-For`). De server gelooft dat nu alleen nog van
   de eigen proxy.
