@@ -48,6 +48,13 @@ describe("speler installeren vanaf de server", () => {
     expect((await app.inject({ method: "GET", url: "/install/klok", headers: { host: "x.nl;rm -rf /" } })).statusCode).toBe(400);
   });
 
+  it("geeft een script dat een Smart Clock vanaf een Linux-pc ombouwt", async () => {
+    const res = await app.inject({ method: "GET", url: "/install/smart-clock", headers: { host: "signage.voorbeeld.nl", "x-forwarded-proto": "https" } });
+    expect(res.body).toContain('SERVER="https://signage.voorbeeld.nl"');
+    execFileSync("bash", ["-n"], { input: res.body });
+    expect((await app.inject({ method: "GET", url: "/install/smart-clock", headers: { host: "x.nl;rm -rf /" } })).statusCode).toBe(400);
+  });
+
   it("weigert een vreemd host-adres (komt in een shellscript)", async () => {
     const res = await app.inject({ method: "GET", url: "/install", headers: { host: "x.nl;rm -rf /" } });
     expect(res.statusCode).toBe(400);
@@ -65,6 +72,7 @@ describe("speler installeren vanaf de server", () => {
     expect(list).toContain("wifi/dialoop-wifi");
     expect(list).toContain("clock/install.sh");
     expect(list).toContain("clock/start.sh");
+    expect(list).toContain("clock/ombouwen.sh");
     expect(list.some((f) => f.startsWith("tests"))).toBe(false);
     expect(list.some((f) => f.includes("__pycache__"))).toBe(false);
   });
