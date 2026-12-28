@@ -10,10 +10,13 @@ import android.util.Log
 class App : Application() {
     lateinit var controller: Controller
         private set
+    lateinit var wifi: Wifi
+        private set
 
     override fun onCreate() {
         super.onCreate()
         controller = Controller(this)
+        wifi = Wifi(this)
         // Loopt de app toch vast, dan over een paar seconden opnieuw starten (lukt als de app het startscherm
         // is, in kioskmodus draait of "weergeven over andere apps" mag).
         val previous = Thread.getDefaultUncaughtExceptionHandler()
