@@ -118,6 +118,24 @@ sh "$tmp/clock/install.sh" "$SERVER"
     return reply.type("text/x-shellscript; charset=utf-8").header("cache-control", "no-store").send(script);
   });
 
+  // Lenovo Smart Clock ombouwen vanaf een Linux-pc (docs/smart-clock.md). Het script stelt vragen, dus de invoer komt van
+  // de terminal en niet uit de pipe.
+  app.get("/install/smart-clock", async (req, reply) => {
+    const origin = serverOrigin(req);
+    if (!origin) return reply.code(400).send("Onbekend serveradres");
+    const script = `#!/usr/bin/env bash
+# Bouwt een Lenovo Smart Clock (CD-24501F) om tot speler van ${origin}. Op een Linux-pc, zonder sudo:
+#   curl -fsSL ${origin}/install/smart-clock | bash
+set -euo pipefail
+SERVER="${origin}"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+curl -fsSL "$SERVER/install/player.tar.gz" | tar -xz -C "$tmp"
+bash "$tmp/clock/ombouwen.sh" "$SERVER" </dev/tty
+`;
+    return reply.type("text/x-shellscript; charset=utf-8").header("cache-control", "no-store").send(script);
+  });
+
   app.get("/install/player.tar.gz", async (_req, reply) => {
     const pkg = await playerPackage();
     if (!pkg) return reply.code(404).send("Spelersoftware niet gevonden op deze server");

@@ -21,6 +21,27 @@ Andere modellen (Smart Clock 2, CD-24502F, en Essential, CD-24503F) kunnen niet 
   de naam en het wachtwoord.
 - Ongeveer anderhalf uur, vooral wachttijd. De backup duurt zo'n 35 minuten.
 
+## Op Linux: alles met één commando
+
+Sluit de USB-kabel aan op de klok en de computer, laat de klok aanstaan en voer dit uit, zonder `sudo`:
+
+```sh
+curl -fsSL https://dialoop.nl/install/smart-clock | bash
+```
+
+Het script vraagt een naam voor de klok, haalt `lck` op en start het ombouwen. Doe wat het programma vraagt: welke
+knoppen je op de klok indrukt, wanneer de stekker eruit moet en wat het IP-adres is. Daarna zet het script Dialoop
+erop, maakt Dialoop beheerder van de klok en start de app. Kiosk Satellite komt er niet op, dus je hoeft niets af te
+breken. Stopt het onderweg, start dan hetzelfde commando opnieuw met dezelfde naam.
+
+Alles komt in de map `dialoop-klok` in je persoonlijke map. Bewaar `backup/<naam>.zip` daaruit op een veilige plek.
+Op de klok staat aan het eind een koppelcode; vul die in bij **Spelers → Speler koppelen**.
+
+> Dit script is getest met een nagebootste klok, nog niet op een echte. De losse stappen hieronder wel. Lees ook
+> het kopje *Let op* bij stap 1.
+
+De stappen 1 tot en met 3 zijn voor Windows en Mac, of als je het liever zelf doet.
+
 ## 1. De klok ombouwen met lck
 
 Volg de handleiding voor [Windows](https://github.com/TRusselo/lenovo-clock-ha-kiosk/blob/main/docs/WINDOWS.md),
