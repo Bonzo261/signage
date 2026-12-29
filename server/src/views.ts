@@ -193,11 +193,13 @@ function orgPicker(user: SessionUser): Raw {
 
 /**
  * Ververst de pagina na een paar seconden, maar niet zolang iemand een formulier invult: anders is wat je typt weg.
- * Na een wijziging in een formulier ververst hij niet meer; opslaan laadt de pagina toch opnieuw.
+ * Na een wijziging in een formulier ververst hij niet meer; opslaan laadt de pagina toch opnieuw. Ook na versturen niet:
+ * verversen zou het antwoord inhalen, en na verwijderen bestaat de pagina zelf niet meer.
  */
 const refreshScript = (seconds: number) => `<noscript><meta http-equiv="refresh" content="${seconds}"></noscript><script>(() => {
   let changed = false;
   for (const e of ["input", "change"]) document.addEventListener(e, () => { changed = true; });
+  document.addEventListener("submit", (e) => { if (!e.defaultPrevented) changed = true; });
   const typing = () => document.activeElement?.matches("input, select, textarea");
   setInterval(() => { if (!changed && !typing()) location.reload(); }, ${seconds * 1000});
 })();</script>`;
