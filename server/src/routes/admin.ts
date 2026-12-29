@@ -388,7 +388,10 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
 
   app.get<{ Params: { id: string } }>("/presentations/:id", async (req, reply) => {
     const pres = await loadPresentation(req, req.params.id);
-    if (!pres) return reply.code(404).send("Niet gevonden");
+    if (!pres)
+      return send(reply.code(404), req, "Niet gevonden", html`<h1>Presentatie niet gevonden</h1>
+      <p>Deze presentatie bestaat niet meer, of hoort bij een andere organisatie.</p>
+      <p><a class="btn" href="/presentations">Naar Presentaties</a></p>`);
     const { rows: slides } = await db.query("SELECT * FROM slides WHERE presentation_id = $1 ORDER BY position", [pres.id]);
     const today = todayIn(config.timezone);
     const busy = slides.some((s) => s.render_status === "pending" || s.render_status === "rendering");
@@ -428,7 +431,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         <a class="btn secondary" href="#instellingen">Naam en instellingen</a>
         <a class="btn secondary" href="#delen">Delen voor review</a>
         <a class="btn secondary" href="/presentations/${pres.id}/export.json">Exporteren</a>
-        <form class="inline" method="post" action="/presentations/${pres.id}/duplicate"><button class="secondary" type="submit" title="Maakt een losse kopie met alle dia's, bijvoorbeeld voor een ander soort scherm">Dupliceren</button></form></p>
+        <form class="inline" method="post" action="/presentations/${pres.id}/duplicate" data-confirm="Presentatie “${pres.name}” dupliceren? Je krijgt een losse kopie met alle dia's." onsubmit="return confirm(this.dataset.confirm)"><button class="secondary" type="submit" title="Maakt een losse kopie met alle dia's, bijvoorbeeld voor een ander soort scherm">Dupliceren</button></form></p>
       ${busy ? html`<p class="muted">Dia's worden gemaakt; deze pagina ververst vanzelf.</p>` : ""}
       ${urgent
         ? html`<form class="card row" method="post" action="/presentations/${pres.id}/urgent/stop" style="border:2px solid #d93025">
@@ -492,7 +495,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         )}</select>
         <div class="help">Via zwart: elke dia komt in een halve seconde op uit zwart en zakt aan het eind weer weg. Direct: de volgende dia staat er meteen. Na wijzigen worden alle dia's opnieuw gemaakt.</div>
         <p><button type="submit">Opslaan</button></p></form>
-      <form method="post" action="/presentations/${pres.id}/delete" onsubmit="return confirm('Presentatie en alle dia\\'s verwijderen?')"><button class="danger" type="submit">Presentatie verwijderen</button></form>`,
+      <form method="post" action="/presentations/${pres.id}/delete" data-confirm="Presentatie “${pres.name}” en alle dia's verwijderen? Dit kun je niet ongedaan maken." onsubmit="return confirm(this.dataset.confirm)"><button class="danger" type="submit">Presentatie verwijderen</button></form>`,
       busy ? 5 : undefined,
     );
   });
@@ -541,7 +544,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       `WITH copy AS (
          INSERT INTO presentations (org_id, name, default_duration_s, orientation, clock_enabled, clock_position, transition)
          SELECT org_id, left(name, 92) || ' (kopie)', default_duration_s, orientation, clock_enabled, clock_position, transition
-           FROM presentations WHERE id = $1 RETURNING id
+           FROM presentations WHERE id = $1 RETURNING id, name
        ), copied AS (
          INSERT INTO slides (org_id, presentation_id, position, label, template, fields, enabled, show_from, show_until, duration_s,
                              show_days, show_time_from, show_time_until, show_clock)
@@ -549,10 +552,10 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
                 s.show_days, s.show_time_from, s.show_time_until, s.show_clock
            FROM slides s, copy WHERE s.presentation_id = $1 AND s.label <> $2
        )
-       SELECT id FROM copy`,
+       SELECT name FROM copy`,
       [pres.id, API_SLIDE_LABEL],
     );
-    return go(reply, `/presentations/${rows[0].id}`, "Kopie gemaakt. Geef hem bij Naam en instellingen een eigen naam en kies daar het soort scherm. Wijzigingen hier veranderen het origineel niet.");
+    return go(reply, "/presentations", `Kopie gemaakt: “${rows[0].name}”. Open hem en geef hem bij Naam en instellingen een eigen naam; kies daar ook het soort scherm. Wijzigingen in de kopie veranderen het origineel niet.`);
   });
 
   app.post<{ Params: { id: string } }>("/presentations/:id/clock", async (req, reply) => {
@@ -571,9 +574,9 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
 
   app.post<{ Params: { id: string } }>("/presentations/:id/delete", async (req, reply) => {
     const pres = await loadPresentation(req, req.params.id);
-    if (!pres) return reply.code(404).send("Niet gevonden");
+    if (!pres) return go(reply, "/presentations", "Deze presentatie bestaat niet meer.");
     await db.query("DELETE FROM presentations WHERE id = $1", [pres.id]);
-    return go(reply, "/presentations", "Presentatie verwijderd.");
+    return go(reply, "/presentations", `Presentatie “${pres.name}” verwijderd.`);
   });
 
   app.post<{ Params: { id: string } }>("/presentations/:id/slides", async (req, reply) => {

@@ -66,6 +66,9 @@ maakt dan de server-image `:0.5.0` en `:0.5`, en zet bij een release de Android-
 
 ### Opgelost
 
+- **Presentatie verwijderen** eindigde soms op een lege pagina met "Niet gevonden", als de dia's nog werden gemaakt.
+  Je komt nu altijd terug bij Presentaties. Ook Dupliceren vraagt nu eerst om een bevestiging en gaat daarna terug
+  naar Presentaties.
 - Zolang de dia's werden gemaakt, ververste de pagina van een presentatie elke 5 seconden en was een nieuwe naam die je
   typte weer weg. Nu wacht het verversen op je. Bovenaan staat een knop **Naam en instellingen**.
 - Aan de responstijd van het inlogscherm was te merken of er een account bij een e-mailadres hoorde.

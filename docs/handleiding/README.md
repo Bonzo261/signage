@@ -227,8 +227,9 @@ losse kopie.
 ### Een hele presentatie dupliceren
 
 Wil je dezelfde dia's op een ander soort scherm, bijvoorbeeld op de tv en op een klein scherm? Open de presentatie
-en klik bovenaan op **Dupliceren**. Je krijgt een losse kopie met alle dia's, foto's, video's en instellingen. Geef
-de kopie bij **Naam en instellingen** een eigen naam, kies bij **Scherm** het soort scherm en kies de kopie daarna bij **Spelers**.
+en klik bovenaan op **Dupliceren**. Na je bevestiging krijg je een losse kopie met alle dia's, foto's, video's en
+instellingen. Hij staat bij **Presentaties**, met *(kopie)* achter de naam. Open hem, geef
+hem bij **Naam en instellingen** een eigen naam, kies bij **Scherm** het soort scherm en kies de kopie daarna bij **Spelers**.
 
 Een wijziging in de kopie verandert het origineel niet, en andersom. De dagplanning en deellinks gaan niet mee.
 
