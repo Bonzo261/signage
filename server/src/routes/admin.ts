@@ -425,6 +425,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
       pres.name,
       html`<p><a href="/presentations">← Presentaties</a></p><h1>${pres.name}</h1>
       <p class="row"><a class="btn" href="/presentations/${pres.id}/play" target="_blank">Voorbeeld afspelen</a>
+        <a class="btn secondary" href="#instellingen">Naam en instellingen</a>
         <a class="btn secondary" href="#delen">Delen voor review</a>
         <a class="btn secondary" href="/presentations/${pres.id}/export.json">Exporteren</a>
         <form class="inline" method="post" action="/presentations/${pres.id}/duplicate"><button class="secondary" type="submit" title="Maakt een losse kopie met alle dia's, bijvoorbeeld voor een ander soort scherm">Dupliceren</button></form></p>
@@ -478,7 +479,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
         <label for="label">Naam (alleen voor jezelf)</label><input id="label" type="text" name="label" required placeholder="Bijvoorbeeld Zomerrooster">
         <p><button type="submit">Toevoegen</button></p></form>
       ${existing}
-      <h2>Instellingen</h2>
+      <h2 id="instellingen">Instellingen</h2>
       <form class="card" method="post" action="/presentations/${pres.id}">
         <label for="name">Naam</label><input id="name" type="text" name="name" value="${pres.name}" required>
         <label for="dur">Standaardduur per dia (seconden)</label><input id="dur" type="number" name="default_duration_s" min="3" max="600" value="${pres.default_duration_s}">
@@ -551,7 +552,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: { db: Db }) {
        SELECT id FROM copy`,
       [pres.id, API_SLIDE_LABEL],
     );
-    return go(reply, `/presentations/${rows[0].id}`, "Kopie gemaakt. Geef hem onderaan een eigen naam en kies daar het soort scherm. Wijzigingen hier veranderen het origineel niet.");
+    return go(reply, `/presentations/${rows[0].id}`, "Kopie gemaakt. Geef hem bij Naam en instellingen een eigen naam en kies daar het soort scherm. Wijzigingen hier veranderen het origineel niet.");
   });
 
   app.post<{ Params: { id: string } }>("/presentations/:id/clock", async (req, reply) => {

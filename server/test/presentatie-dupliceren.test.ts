@@ -1,7 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { chromium } from "playwright-core";
 import type { Db } from "../src/db.js";
 import { API_SLIDE_LABEL } from "../src/routes/api.js";
+import { chromiumPath } from "../src/webpage.js";
 import { post, setupTestApp, signup } from "./helpers.js";
 
 let db: Db;
@@ -56,6 +58,36 @@ describe("presentatie dupliceren", () => {
     expect((await presOf(hal)).orientation).toBe("liggend");
     expect(await slidesOf(hal)).toEqual(before);
   });
+
+  it("ververst niet terwijl je de naam wijzigt", async () => {
+    const exe = chromiumPath();
+    if (!exe) return; // zonder browser op deze computer
+    const base = await app.listen({ port: 0, host: "127.0.0.1" });
+    const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
+    try {
+      const page = await browser.newPage();
+      const [name, ...value] = cookie.split(";")[0]!.split("=");
+      await page.context().addCookies([{ name: name!, value: value.join("="), url: base }]);
+      await page.clock.install();
+      let loads = 0;
+      page.on("load", () => loads++);
+      await page.goto(`${base}/presentations/${hal}`);
+      expect(await page.content()).toContain("ververst vanzelf");
+      await Promise.all([page.waitForEvent("load"), page.clock.runFor(5000)]);
+      expect(loads).toBe(2);
+
+      await page.fill("#name", "Nieuwe naam");
+      await page.locator("#name").blur();
+      await page.clock.runFor(20000);
+      expect(loads).toBe(2);
+      expect(await page.inputValue("#name")).toBe("Nieuwe naam");
+      await page.locator("form:has(#name) button").click();
+      await page.waitForURL(/msg|flash|presentations/);
+      await expect.poll(async () => (await presOf(hal)).name).toBe("Nieuwe naam");
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
 
   it("kan niet met een presentatie van een andere organisatie", async () => {
     const other = await signup(app, "Andere Kopie", "anderekopie@test.nl");

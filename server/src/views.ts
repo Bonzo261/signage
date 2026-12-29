@@ -191,6 +191,17 @@ function orgPicker(user: SessionUser): Raw {
     )}</select><noscript><button class="secondary" type="submit">Wissel</button></noscript></form>`;
 }
 
+/**
+ * Ververst de pagina na een paar seconden, maar niet zolang iemand een formulier invult: anders is wat je typt weg.
+ * Na een wijziging in een formulier ververst hij niet meer; opslaan laadt de pagina toch opnieuw.
+ */
+const refreshScript = (seconds: number) => `<noscript><meta http-equiv="refresh" content="${seconds}"></noscript><script>(() => {
+  let changed = false;
+  for (const e of ["input", "change"]) document.addEventListener(e, () => { changed = true; });
+  const typing = () => document.activeElement?.matches("input, select, textarea");
+  setInterval(() => { if (!changed && !typing()) location.reload(); }, ${seconds * 1000});
+})();</script>`;
+
 export function layout(opts: { title: string; user?: SessionUser | null; body: Raw; flash?: string | null; refresh?: number; path?: string }): string {
   const path = opts.path ?? "";
   const brand = html`<a class="brand" href="/" aria-label="${BRAND.name}, naar de startpagina">${raw(LOGO_MARK_SVG)}<span>${BRAND.name}</span></a>`;
@@ -201,7 +212,7 @@ export function layout(opts: { title: string; user?: SessionUser | null; body: R
       )}</nav>${personMenu(user, path)}</header>`
     : html`<header>${brand}<nav style="margin-left:auto">${navLink("/handleiding", "Handleiding", path)}${path === "/login" ? "" : navLink("/login", "Inloggen", path)}</nav></header>`;
   return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-${opts.refresh ? `<meta http-equiv="refresh" content="${opts.refresh}">` : ""}<title>${escapeHtml(opts.title)} · ${BRAND.name}</title>
+${opts.refresh ? refreshScript(opts.refresh) : ""}<title>${escapeHtml(opts.title)} · ${BRAND.name}</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="64x64"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#ffffff">
 <style>${css}</style></head>
 <body>${nav}<main>${user ? subnav(user, path) : ""}${opts.flash ? html`<div class="flash">${opts.flash}</div>` : ""}${opts.body}</main></body></html>`;
